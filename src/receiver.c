@@ -1740,6 +1740,17 @@ void rx_add_div_iq_samples(double i0, double q0, double i1, double q1) {
   static int split_buffer = DIV_SPLIT_OFF;
   static int split_fill = 0;
 
+  //
+  // The ear split's realignment, asked for from the GTK thread. Here,
+  // before this sample is fed to either ear, nothing can come between the
+  // two writes. See div_split_align().
+  //
+  if (div_split_realign) {
+    div_split_realign = 0;
+    receiver[0]->samples = 0;
+    receiver[1]->samples = 0;
+  }
+
   if (rx1->samples == 0) {
     const int split = div_split_active() ? div_split : DIV_SPLIT_OFF;
     if (split_buffer == DIV_SPLIT_OFF) { split_fill = 0; }
