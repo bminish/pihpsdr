@@ -1057,6 +1057,13 @@ void diversity_auto_att_changed(int a, int delta_db) {
 
   const int arm = (a == receiver[0]->adc) ? 0 : 1;
   const double shift = (arm == 1) ? (double)delta_db : -(double)delta_db;
+
+  //
+  // Running for a capture or Balance ATT in Manual or a WDSP mode: the
+  // weight in force is not this engine's to rescale (LC-086).
+  //
+  if (!div_mode_is_engine(div_auto_mode)) { return; }
+
   //
   // Scale what is being applied, then back-compute the readout, which is
   // the same order div_apply_weight() uses. Doing it the other way about
@@ -2389,6 +2396,15 @@ static void div_apply_weight(double wr, double wi) {
   }
 
   //
+  // Since upstream's 770d2824 there is one weight (div_gain/div_phase,
+  // rx_set_div_rot), shared with the manual sliders and WDSP's own modes.
+  // The engine also runs in those for a capture or Balance ATT; there it
+  // tracks (above) but applies nothing, or it would overwrite the manual
+  // setting and change what is heard (LC-086).
+  //
+  if (!div_mode_is_engine(div_auto_mode)) { return; }
+
+  //
   // The sample path reads div_cos and div_sin one after the other without
   // a lock, so a read can catch the old value of one and the new value of
   // the other. That costs a single sample computed with a mismatched pair
@@ -3437,8 +3453,14 @@ static void div_process_block(void) {
     m.live_coherence   = div_auto_coherence;
     m.live_track_gain  = div_track_gain;
     m.live_track_phase = div_track_phase;
-    m.live_cos         = div_cos;
-    m.live_sin         = div_sin;
+    //
+    // The weight applied to the audio: in Manual that is the manual one,
+    // which since upstream 770d2824 is div_gain/div_phase (one pair).
+    //
+    m.live_cos         = !div_mode_is_engine(div_auto_mode)
+                         ? pow(10.0, 0.05 * div_gain) * cos(div_phase * (M_PI / 180.0)) : div_cos;
+    m.live_sin         = !div_mode_is_engine(div_auto_mode)
+                         ? pow(10.0, 0.05 * div_gain) * sin(div_phase * (M_PI / 180.0)) : div_sin;
     diversity_capture_block(work0, work1, &m);
   }
 
@@ -4085,12 +4107,27 @@ void diversity_auto_gap(void) {
   g_atomic_int_inc(&gap_gen);
 }
 
+#ifdef DIVERSITY_CAPTURE
+//
+// DEVELOPMENT TOOL. Set while a capture has the analysis thread running in
+// Manual, where nothing else would start it. See
+// diversity_auto_capture_start().
+//
+static int div_capture_manual = 0;
+#endif
+
 void diversity_auto_start(void) {
   if (div_auto_running) { return; }
 
-  if (div_auto_mode == DIV_MANUAL
-   || div_auto_mode == DIV_WDSP_FLOOR
-   || div_auto_mode == DIV_WDSP_NNR) { return; }
+#ifdef DIVERSITY_CAPTURE
+
+  if (!div_mode_is_engine(div_auto_mode) && !div_capture_manual) { return; }
+
+#else
+
+  if (!div_mode_is_engine(div_auto_mode)) { return; }
+
+#endif
 
   if (!diversity_enabled || receivers < 1 || receiver[0] == NULL) { return; }
 
@@ -4189,6 +4226,20 @@ void diversity_auto_start(void) {
 // has to be sized for - nfft - is private to this file.
 //
 int diversity_auto_capture_start(void) {
+  //
+  // In Manual the analysis thread is not running, and the capture is
+  // written from it. Start it for the capture alone: in Manual the sample
+  // path combines with the manual weight and never reads the loop's, so
+  // the loop running changes nothing that is heard. Each block records
+  // the manual weight as the live one, since that is what was applied.
+  //
+  if (!div_auto_running && diversity_enabled && !div_mode_is_engine(div_auto_mode)) {
+    div_capture_manual = 1;
+    diversity_auto_start();
+
+    if (!div_auto_running) { div_capture_manual = 0; }
+  }
+
   if (!div_auto_running || receivers < 1 || receiver[0] == NULL) { return 0; }
 
   //
@@ -4197,6 +4248,16 @@ int diversity_auto_capture_start(void) {
   //
   divcap_haveprev = 0;
   return diversity_capture_start(receiver[0]->sample_rate, nfft);
+}
+
+//
+// The menu stops a capture through here, so that an analysis thread
+// started for it in Manual goes with it.
+//
+void diversity_auto_capture_stop(void) {
+  diversity_capture_stop();
+
+  if (div_capture_manual) { diversity_auto_stop(); }
 }
 
 #endif
@@ -4213,6 +4274,11 @@ void diversity_auto_stop(void) {
   if (!div_auto_running) { return; }
 
 #ifdef DIVERSITY_CAPTURE
+  //
+  // Whatever stops the thread ends a Manual capture's reason to run it, so
+  // a restart in Manual (a sample-rate change, say) does not bring it back.
+  //
+  div_capture_manual = 0;
   //
   // The blocks stop here, so the file has to be closed here: a capture
   // left armed across a sample-rate change would otherwise be waiting for
@@ -4263,9 +4329,7 @@ void diversity_auto_restart(void) {
 
   if (!diversity_enabled) { return; }
 
-  if (div_auto_mode == DIV_MANUAL || div_auto_mode == DIV_WDSP_FLOOR || div_auto_mode == DIV_WDSP_NNR) {
-    return;
-  }
+  if (!div_mode_is_engine(div_auto_mode)) { return; }
 
   diversity_auto_start();
 }
@@ -4438,7 +4502,7 @@ void diversity_auto_apply_settings(const DIV_SETTINGS *s, int action) {
   // pilot correlator's front end has to be built or torn down when a RADE
   // reference is selected or left.
   //
-  if ((old_mode == DIV_MANUAL) != (s->mode == DIV_MANUAL) ||
+  if (div_mode_is_engine(old_mode) != div_mode_is_engine(s->mode) ||
       old_res != div_target_hz() ||
       (old_ref != s->ref && (old_ref == DIV_REF_RADE_V1 || s->ref == DIV_REF_RADE_V1))) {
     diversity_auto_restart();
@@ -4730,7 +4794,7 @@ void diversity_auto_mode_changed(int mode) {
   }
 
   div_group_current = g;
-  const int    was_off = (div_auto_mode == DIV_MANUAL);
+  const int    was_off = !div_mode_is_engine(div_auto_mode);
   const int    old_ref = div_auto_ref;
   const double old_res = div_target_hz();
   div_settings_load(&div_group_set[g]);
@@ -4742,7 +4806,7 @@ void diversity_auto_mode_changed(int mode) {
   // correlator's front end is built or torn down when a RADE reference is
   // taken up or left.
   //
-  if (was_off != (div_auto_mode == DIV_MANUAL) ||
+  if (was_off != !div_mode_is_engine(div_auto_mode) ||
       old_res != div_target_hz() ||
       (old_ref != div_auto_ref &&
        (old_ref == DIV_REF_RADE_V1 || div_auto_ref == DIV_REF_RADE_V1))) {

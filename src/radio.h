@@ -257,6 +257,14 @@ enum {
   DIV_AUTO_BEST       // use whichever antenna has the better SNR
 };
 
+//
+// The objectives our engine applies a weight for. In Manual and in WDSP's
+// two modes it may run (a capture, Balance ATT) but applies nothing.
+//
+static inline int div_mode_is_engine(int m) {
+  return m == DIV_AUTO_SUM || m == DIV_AUTO_NULL || m == DIV_AUTO_BEST;
+}
+
 extern int diversity_enabled;
 extern int div_auto_mode;
 extern double div_gain, div_phase, div_norm;
