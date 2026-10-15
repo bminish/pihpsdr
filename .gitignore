@@ -27,3 +27,6 @@ LINUX/SoapyRTLSDR
 captures/
 *.divc
 src/.divcap-*
+
+# Fetched and built by tools/rade/build_rade.sh
+/third_party/
