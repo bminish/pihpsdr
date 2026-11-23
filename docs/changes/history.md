@@ -4,6 +4,40 @@ Part of the local-change register: [changes.md](../changes.md).
 
 Newest first.
 
+- 2026-11-23: **RADE V2 test report reviewed** against our measurements
+  ([rade/v2-test-report-review.md](../rade/v2-test-report-review.md)). No
+  sensitivity to recover (`loss_check.sh` with librade 23c3746: V2 delta
+  0.0000); the report's +44 Hz false sync is fixed by librade 23c3746.
+  Proposals listed in open-items, nothing changed.
+
+- 2026-11-21: **`devtest/everything` brought up to date by merging, not rebasing.**
+  `origin/TEST` (`a6894cb5`) merged in (`57c87d8e`; the old tip kept as tag
+  `backup/devtest-everything-pre-merge-20261121`): the paired AGC on the
+  consolidated WDSP taken from `feature/diversity-binaural`'s reconcile, the
+  38 old-layout docs the merge re-created dropped in favour of
+  `docs/archive/diversity`. Then cherry-picked: from the binaural branch
+  LC-079 to LC-081 and its test and docs commits (in `div_split_set()` the
+  RADE guard was kept above LC-080's new order); from `feature/rade-native`
+  the V2 tuning indicator and LC-076's test stub; the synth-sidetone finding
+  on the old path at quantum 1024. librade rebuilt at 23c3746. Builds with
+  `RADE_NATIVE=ON`; `test/diversity`, `test/binaural` and `test/rade_native`
+  pass (the last needs a fixture, see open-items).
+
+- 2026-11-21: **`TEST` re-synced onto `upstream/TEST` `a6894cb5`** (from
+  `60e6f8dd`; 16 upstream commits, none of them ours): the consolidated WDSP
+  (`8c915c71`, `9dd93883`, `b71a9fae`: `wdsp.h` exports as `WDSP_API`,
+  `linux_port.[ch]` replaced by `wdsp_platform.h`/`wdsp_platform_posix.c`,
+  thread naming), PipeWire FL/FR channel layout (`02dcb49c`), unused ADCs to
+  maximum attenuation (`fb3c6e7e`, `25e879fe`), the VFO menu overhaul, TCI MOX
+  wait, CAT/TCI long-jump fix and the PURESIGNAL Saturn change. Our layer
+  replayed unchanged as the one tooling commit (tree identical); backup tag
+  `backup/TEST-pre-rebase-20261121`. `feature/synth-sidetone`,
+  `feature/rade-native` and `feature/diversity-binaural` were rebased onto it
+  the same day (backup tags `backup/<branch>-pre-rebase-20261121`); the
+  binaural branch's reconcile with the consolidated WDSP is in its
+  `docs/binaural/README.md`. Details:
+  [upstream-reconcile.md](../archive/diversity/changes/upstream-reconcile.md#2026-11-21-re-sync-onto-a6894cb5-no-lc-taken).
+
 - 2026-11-03: LC-069, the time-based slew (Finding 48), written on `feature/rade-native` and measured on seven captures
   (at or above the shipped slew in 14 of 14 cells); in the working tree, not committed, not listened to. Two other ideas from
   Linrad's diversity page were tried the same day and dropped: its noise-only residual channel is 1 - coherence to 1e-7, and its
