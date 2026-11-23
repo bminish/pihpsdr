@@ -39,6 +39,11 @@ Outstanding work comes first (as of 2026-10-30), then what is closed. Nothing he
 - [ ] Pi, only if wanted: vectorise RADE V1's decimator (3.0x faster, 0.7 % of a core at 192 kHz); FFTW wisdom for dl1ycf.
 - [ ] LC-061's two seeds are chosen by what the modes carry, not by a sweep; a capture set per mode would back or change them.
 
+**Carried from the old `devtest/everything` (2026-11-21 to 11-23)**
+
+- [ ] Old (FIFO) side tone path clicks when the PipeWire graph is forced to 1024 frames ([cw_sidetone-findings.md](../cw_sidetone-findings.md)): whether to size the FIFO from `n_frames`.
+- [ ] RADE V2 against David Rowe's test report ([rade/v2-test-report-review.md](../rade/v2-test-report-review.md), 2026-11-23): sensitivity, PAPR, acquisition and EOO match; nothing changed. Proposals awaiting decision, in order: (1) latency - measure RX end to end, then `dsp_size` 512, a one-frame V2 prefill, a smaller V2 cushion; (2) V2 defined level 0.504 -> about 0.60 (+1.5 dB, per air-run-2 and the report); (3) PAPR at the PA output with and without PureSignal; (4) `agc_ab.py` for V2; (5) official verification with radae `loss.py` (radae not installed here); (6) log `rade_clock_offset_ppm()`.
+
 **Client/server: tracked, not fixed (decided 2026-10-01; take upstream there)**
 
 - [ ] The radio ignores a client's auto-diversity settings; LC-003 (client settings block starts from the settings in force) is now done in the receiver by LC-063, but its menu half and LC-004 (a client's Min coherence move) stay deferred; no menu refresh from a settings block. Detail below.
