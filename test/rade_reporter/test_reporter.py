@@ -61,6 +61,12 @@ def decisions():
     d = core.decide(cfg, live, True, "EI6IZ", "IO53hu", "v1")
     check(d[1] == "report" and d[2] == "RADEV1" and d[3] == 7053000 and d[0]["host"] == "qso.freedv.org",
           "V1 on: reported as RADEV1 on qso.freedv.org at the dial frequency")
+    check(core.report_hz(7053049) == 7053000 and core.report_hz(7053050) == 7053100 and core.report_hz(14236000) == 14236000,
+          "report_hz: to the nearest 100 Hz")
+    d = core.decide(cfg, dict(live, dial_hz=7053049), True, "EI6IZ", "IO53hu", "v1")
+    check(d[3] == 7053000, "our frequency is reported to 100 Hz, not to the Hz (%d)" % d[3])
+    d = core.decide(cfg, dict(live, dial_hz=3643251, waveform=2), True, "EI6IZ", "IO53hu", "v1")
+    check(d[3] == 3643300, "and rounded up past the half-way point (%d)" % d[3])
     d = core.decide(cfg, dict(live, tx=True), True, "EI6IZ", "IO53hu", "v1")
     check(d[4] is True, "transmitting is passed on")
     cfg0 = json.loads(json.dumps(cfg))
