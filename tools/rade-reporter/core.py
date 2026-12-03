@@ -753,6 +753,11 @@ def valid_freq(hz):
     return (isinstance(hz, (int, float)) and not isinstance(hz, bool) and hz == hz and FREQ_MIN_HZ <= hz <= FREQ_MAX_HZ)
 
 
+def report_hz(hz):
+    """Our frequency as told to the reporters: to the nearest 100 Hz (half-way rounds up), never to the Hz."""
+    return (int(hz) + 50) // 100 * 100
+
+
 def report_gate(pihpsdr):
     """May anything be reported at all? -> (True, "") or (False, why). Needs piHPSDR running and telling us now (its state file is
     fresh), and a valid dial frequency. When this is False reporting is switched off, not just paused: a station must never be listed
@@ -816,7 +821,7 @@ def decide(cfg, pihpsdr, reporting, callsign, grid, view_key, allow_inverted=Fal
             why = "not reporting: Invert is on in piHPSDR (tick Report inverted to report anyway)"
         else:
             srv = cfg["servers"][key]
-            return (srv, "report", srv["mode"], int(pihpsdr.get("dial_hz", 0)),
+            return (srv, "report", srv["mode"], report_hz(pihpsdr.get("dial_hz", 0)),
                     bool(pihpsdr.get("tx")), "reporting %s" % srv["mode"])
     else:
         why = "reporting is off"
