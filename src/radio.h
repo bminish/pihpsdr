@@ -454,6 +454,8 @@ extern void   radio_protocol_stop(void);
 extern void   radio_protocol_restart(void);
 extern void   radio_start_auto_tune(void);
 extern void   radio_set_anan10E(int new);
+extern void   radio_set_mute_all(int state);
+extern int    radio_is_muted(void);
 extern void   radio_set_squelch_enable(int id, int enable);
 extern void   radio_set_squelch(int id, double value);
 extern void   radio_set_agc_gain(int id, double value);
