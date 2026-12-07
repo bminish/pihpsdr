@@ -388,7 +388,8 @@ extern const int tx_dialog_height;
 
 //
 // All global functions declared here start with "radio_",
-// exception: my_combo_attach()
+// exception: GTK extensions such as my_combo_attach(), my_scroll_cb(),
+//            my_range_get_value_as_int()
 //
 extern gboolean radio_keypress_cb(GtkWidget *widget, GdkEventKey *event, gpointer data);
 extern void   radio_n2adr_oc_settings(void);
@@ -453,6 +454,8 @@ extern void   radio_protocol_stop(void);
 extern void   radio_protocol_restart(void);
 extern void   radio_start_auto_tune(void);
 extern void   radio_set_anan10E(int new);
+extern void   radio_set_mute_all(int state);
+extern int    radio_is_muted(void);
 extern void   radio_set_squelch_enable(int id, int enable);
 extern void   radio_set_squelch(int id, double value);
 extern void   radio_set_agc_gain(int id, double value);
@@ -478,8 +481,16 @@ extern int  radio_server_protocol_stop(gpointer data);
 extern int optimize_for_touchscreen;
 extern int smeter3dB;
 
+//
+// GTK extensions
+//
 extern void my_combo_attach(GtkGrid *grid, GtkWidget *combo, int row, int col, int spanrow, int spancol);
+extern gboolean my_scroll_cb(GtkWidget *w, GdkEventScroll *ev, gpointer data);
+extern int my_range_get_value_as_int(GtkRange *w);
 
+//
+// MOX state
+//
 static inline int radio_is_transmitting() { return mox; }
 //
 // Macro to flag an unimplemented client/server feature,
