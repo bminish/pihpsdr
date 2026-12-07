@@ -3017,6 +3017,24 @@ void radio_set_rf_gain(int id, double value) {
   }
 }
 
+//
+// The general MUTE (MUTE action, TCI "mute"): a flag over all receivers, so one that
+// comes up later (RX2 when diversity is switched on) is muted too. Unmuting clears the
+// individual mutes as well, so that the sound is really back. MUTE_RX1/MUTE_RX2 are separate.
+//
+void radio_set_mute_all(int state) {
+  mute_all = state ? 1 : 0;
+  if (!mute_all) {
+    for (int i = 0; i < receivers; i++) {
+      if (receiver[i] != NULL) { receiver[i]->mute_radio = 0; }
+    }
+  }
+}
+
+int radio_is_muted(void) {
+  return mute_all || (active_receiver != NULL && active_receiver->mute_radio);
+}
+
 void radio_set_squelch_enable(int id, int enable) {
   if (id >= receivers) { return; }
   RECEIVER *rx = receiver[id];

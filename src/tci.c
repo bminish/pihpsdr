@@ -936,7 +936,7 @@ static void tci_send_mute (CLIENT *client) {
   char msg[MAXMSGSIZE];
   int state = 0;
   if (active_receiver != NULL) {
-    state = (mute_all || active_receiver->mute_radio) ? 1 : 0;
+    state = radio_is_muted();  // LOCAL (LC-078): the general mute, see radio.c
   }
   snprintf (msg, MAXMSGSIZE, "mute:%s;", state ? "true" : "false");
   tci_send_text (client, msg);
@@ -1532,13 +1532,7 @@ static void tci_cmd_tune (CLIENT *client, const TCI_CMD *cmd) {
 static void tci_cmd_mute (CLIENT *client, const TCI_CMD *cmd) {
   if (cmd->argc >= 1) {
     int state = tci_bool (cmd->argv[0]) ? 1 : 0;
-    // as the MUTE action: all receivers, including ones that come up later
-    mute_all = state;
-    if (!state) {
-      for (int i = 0; i < receivers; i++) {
-        if (receiver[i] != NULL) { receiver[i]->mute_radio = 0; }
-      }
-    }
+    radio_set_mute_all(state);  // LOCAL (LC-078): all receivers, as the MUTE action
   }
   tci_send_mute (client);
 }

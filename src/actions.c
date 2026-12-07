@@ -1134,18 +1134,7 @@ int process_action(gpointer data) {
     break;
   case MUTE:
     if (a->mode == PRESSED) {
-      //
-      // The general mute silences everything: a flag over all receivers, so one that
-      // comes up later (RX2 when diversity is switched on) is muted too. Unmuting
-      // clears the individual mutes as well, so that the sound is really back.
-      //
-      int state = !(mute_all || active_receiver->mute_radio);
-      mute_all = state;
-      if (!state) {
-        for (int i = 0; i < receivers; i++) {
-          if (receiver[i] != NULL) { receiver[i]->mute_radio = 0; }
-        }
-      }
+      radio_set_mute_all(!radio_is_muted());  // the general mute, see radio.c
     }
     break;
   case MUTE_RX1:
