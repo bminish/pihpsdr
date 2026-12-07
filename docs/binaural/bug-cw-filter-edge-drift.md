@@ -1,6 +1,6 @@
 # Bug: CW filter edges drift by one sidetone offset per encoder click
 
-On `feature/diversity-binaural` this is LC-077 (`2993ad68`); `devtest/everything` carries it as an unnumbered fix (`e81d13c2`). Not yet re-checked on the radio on this branch.
+On `feature/diversity-binaural` this is LC-077 (`aa839613`); `devtest/everything` carries it as an unnumbered fix (`e81d13c2`). Not yet re-checked on the radio on this branch.
 
 Found 2026-11-10 while testing the Soomfon CN003 MIDI controller on the multifunction encoder. Written up here because it was found during the binaural diversity work and the ear split's filter follow (below) depends on it.
 

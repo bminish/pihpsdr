@@ -499,3 +499,18 @@ From `src/tci_audio.c`:
 6. **Stub commands** (`mon_enable`, `mon_volume`, `rx_nf_enable`, `digl_offset`, `digu_offset`) return fixed values, so a client probing for these features may think they work.
 7. **Init block typos** — `audio_stream_channels: 2` and `audio_stream_samples: 1024` have a leading space and no `;` (§3).
 8. **Write-failure cleanup loop never runs** — in `tci_lws_write_queued()`, the loop that should clear `rx_audio_enabled[]` after a failed write is `for (i = 0; i > TCI_RX_AUDIO_MAX_RECEIVERS; i++)` (`>` for `<`). The client is marked not running at the same point, so the global audio flags still update correctly; the stale per-client flags are reset when the slot is reused.
+
+---
+
+## 10. This branch (`feature/diversity-binaural`) — where it differs from TEST
+
+Everything above describes TEST, which carries dl1ycf's `tci.c` unchanged.
+This branch keeps his TCI code as it is, apart from the items below, so his
+TCI updates can be taken as they come. Each line in `tci.c` that differs is
+marked `LOCAL (LC-nnn)`; search for `LOCAL (` to find them all. Anything
+more than a call into our own code belongs outside `tci.c`.
+
+| What | Where | Behaviour on this branch |
+|---|---|---|
+| `mute` (LC-078) | `tci_cmd_mute`, `tci_send_mute` → `radio_set_mute_all()`, `radio_is_muted()` in `radio.c` | `mute:<bool>;` is the general MUTE, the same as the MUTE action: a flag over every receiver, including one that comes up later (the second ear when the split starts). Unmuting also clears the per-receiver mutes. `mute;` reports true if the general mute or the active receiver's own mute is on. As upstream, the answer goes to the asking client only. `rx_mute` is unchanged (per receiver). |
+| RX audio under the ear split | `rx_process_buffer()` in `receiver.c` (not `tci.c`) | While the diversity split is active, **stream 0** carries the pair: left = RX1's ear folded to mono × left balance, right = RX2's ear × right balance, both at RX1's TCI volume. The pair follows stream 0's `audio_start`; stream 1 gets nothing in that mode. Blocks whose sizes do not match (first block after the split starts, around sample-rate changes) are skipped. No protocol change: the frames are ordinary stereo RX audio. |
