@@ -431,9 +431,9 @@ static void enable_cb(GtkWidget *widget, gpointer data) {
 }
 
 static void att_cb(GtkWidget *widget, gpointer data) {
+  int val = my_range_get_value_as_int(GTK_RANGE(widget));
   suppress_popup_sliders++;
-  radio_set_adc_attenuation(GPOINTER_TO_INT(data),
-                            (int) (0.5+gtk_range_get_value(GTK_RANGE(widget))));
+  radio_set_adc_attenuation(GPOINTER_TO_INT(data), val);
   suppress_popup_sliders--;
 }
 
@@ -1292,7 +1292,7 @@ static gchar *tau_format_cb(GtkScale *scale, gdouble value, gpointer data) {
   (void)scale;
   (void)data;
   const double tau = div_tau_from_pos(value);
-  return g_strdup_printf(tau < 1.0 ? "%.2f" : "%.1f", tau);
+  return g_strdup_printf(tau < 1.0 ? "%.3f" : "%.2f", tau);
 }
 
 static void tau_cb(GtkWidget *widget, gpointer data) {
@@ -1444,6 +1444,8 @@ void diversity_menu(GtkWidget *parent) {
     att_scale[rxadc] = btn;
     g_signal_connect(btn, "value_changed", G_CALLBACK(att_cb), GINT_TO_POINTER(rxadc));
     gtk_grid_attach(GTK_GRID(grid), btn, 2, row, 4, 1);
+    gtk_widget_add_events(btn, GDK_SCROLL_MASK);
+    g_signal_connect(G_OBJECT(btn), "scroll-event", G_CALLBACK(my_scroll_cb), NULL);
     //
     // The other slider belongs to the converter RX1 is not on, so it is
     // ADC2 only while RX1 is on ADC1.
@@ -1458,6 +1460,8 @@ void diversity_menu(GtkWidget *parent) {
     gtk_range_set_value(GTK_RANGE(btn), adc[otheradc].attenuation);
     att_scale[otheradc] = btn;
     g_signal_connect(btn, "value_changed", G_CALLBACK(att_cb), GINT_TO_POINTER(otheradc));
+    gtk_widget_add_events(btn, GDK_SCROLL_MASK);
+    g_signal_connect(G_OBJECT(btn), "scroll-event", G_CALLBACK(my_scroll_cb), NULL);
     gtk_grid_attach(GTK_GRID(grid), btn, 7, row, 4, 1);
     row++;
     btn = gtk_button_new_with_label("Balance ATT");
@@ -1602,6 +1606,8 @@ void diversity_menu(GtkWidget *parent) {
   gtk_range_set_value(GTK_RANGE(gain_coarse_scale), gain_coarse);
   gtk_grid_attach(GTK_GRID(mgrid), gain_coarse_scale, 2, 0, 8, 1);
   g_signal_connect(G_OBJECT(gain_coarse_scale), "value_changed", G_CALLBACK(gain_coarse_changed_cb), NULL);
+  gtk_widget_add_events(gain_coarse_scale, GDK_SCROLL_MASK);
+  g_signal_connect(G_OBJECT(gain_coarse_scale), "scroll-event", G_CALLBACK(my_scroll_cb), NULL);
   GtkWidget *gain_fine_label = gtk_label_new("Gain (dB, fine)");
   gtk_widget_set_name(gain_fine_label, "boldlabel");
   gtk_widget_set_halign(gain_fine_label, GTK_ALIGN_END);
@@ -1610,6 +1616,8 @@ void diversity_menu(GtkWidget *parent) {
   gtk_range_set_value(GTK_RANGE(gain_fine_scale), gain_fine);
   gtk_grid_attach(GTK_GRID(mgrid), gain_fine_scale, 2, 1, 8, 1);
   g_signal_connect(G_OBJECT(gain_fine_scale), "value_changed", G_CALLBACK(gain_fine_changed_cb), NULL);
+  gtk_widget_add_events(gain_fine_scale, GDK_SCROLL_MASK);
+  g_signal_connect(G_OBJECT(gain_fine_scale), "scroll-event", G_CALLBACK(my_scroll_cb), NULL);
   GtkWidget *phase_coarse_label = gtk_label_new("Phase (coarse)");
   gtk_widget_set_name(phase_coarse_label, "boldlabel");
   gtk_widget_set_halign(phase_coarse_label, GTK_ALIGN_END);
@@ -1618,6 +1626,8 @@ void diversity_menu(GtkWidget *parent) {
   gtk_range_set_value(GTK_RANGE(phase_coarse_scale), phase_coarse);
   gtk_grid_attach(GTK_GRID(mgrid), phase_coarse_scale, 2, 2, 8, 1);
   g_signal_connect(G_OBJECT(phase_coarse_scale), "value_changed", G_CALLBACK(phase_coarse_changed_cb), NULL);
+  gtk_widget_add_events(phase_coarse_scale, GDK_SCROLL_MASK);
+  g_signal_connect(G_OBJECT(phase_coarse_scale), "scroll-event", G_CALLBACK(my_scroll_cb), NULL);
   GtkWidget *phase_fine_label = gtk_label_new("Phase (fine)");
   gtk_widget_set_name(phase_fine_label, "boldlabel");
   gtk_widget_set_halign(phase_fine_label, GTK_ALIGN_END);
@@ -1626,6 +1636,8 @@ void diversity_menu(GtkWidget *parent) {
   gtk_range_set_value(GTK_RANGE(phase_fine_scale), phase_fine);
   gtk_grid_attach(GTK_GRID(mgrid), phase_fine_scale, 2, 3, 8, 1);
   g_signal_connect(G_OBJECT(phase_fine_scale), "value_changed", G_CALLBACK(phase_fine_changed_cb), NULL);
+  gtk_widget_add_events(phase_fine_scale, GDK_SCROLL_MASK);
+  g_signal_connect(G_OBJECT(phase_fine_scale), "scroll-event", G_CALLBACK(my_scroll_cb), NULL);
   gtk_container_add(GTK_CONTAINER(mcontainer), mgrid);
   //
   // Container for the "automatic" case
@@ -1703,6 +1715,8 @@ void diversity_menu(GtkWidget *parent) {
   gtk_range_set_value(GTK_RANGE(btn), div_tau_to_pos(div_auto_tau));
   gtk_grid_attach(GTK_GRID(agrid), btn, 2, 3, 6, 1);
   g_signal_connect(G_OBJECT(btn), "value_changed", G_CALLBACK(tau_cb), NULL);
+  gtk_widget_add_events(btn, GDK_SCROLL_MASK);
+  g_signal_connect(G_OBJECT(btn), "scroll-event", G_CALLBACK(my_scroll_cb), NULL);
   lbl = gtk_label_new("Min coher. (%)");
   coh_label = lbl;
   gtk_widget_set_name(lbl, "boldlabel");
@@ -1717,6 +1731,8 @@ void diversity_menu(GtkWidget *parent) {
   gtk_range_set_value(GTK_RANGE(btn), 100.0 * div_auto_coherence_min);
   gtk_grid_attach(GTK_GRID(agrid), btn, 2, 4, 6, 1);
   g_signal_connect(G_OBJECT(btn), "value_changed", G_CALLBACK(coh_cb), NULL);
+  gtk_widget_add_events(btn, GDK_SCROLL_MASK);
+  g_signal_connect(G_OBJECT(btn), "scroll-event", G_CALLBACK(my_scroll_cb), NULL);
   coh_scale = btn;
   //
   // "Status" info at the bottom
