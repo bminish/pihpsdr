@@ -26,6 +26,11 @@
 #include <unistd.h>
 
 #include "rade_api.h"
+// Opus's own kiss_fft.h, before fargan.h: Opus 1.6.1's dnn/freq.h needs its
+// kiss_fft_state, and a bare "kiss_fft.h" finds rade_c's copy first (-I order).
+// Both share the KISS_FFT_H guard, so with an older rade_c, whose rade_api.h
+// already brought in its own, this is a no-op.
+#include "celt/kiss_fft.h"
 #include "fargan.h"
 #include "lpcnet.h"
 #include "rade_eoo_text.h"
