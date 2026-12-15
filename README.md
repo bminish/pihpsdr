@@ -35,7 +35,8 @@ steps 1 to 3 below. Without them you get a working piHPSDR with the diversity, b
    ```
    This leaves `third_party/rade_c-src` and `third_party/rade_c-build` (both untracked) and prints the librade commit it built
    (also in `third_party/rade_c-build/librade.rev`). Run it again to update librade, then `make clean` and rebuild piHPSDR.
-   This branch is built and tested against rade_c **`23c3746`** (2026-11-21; needed for the V2 tuning indicator, `rade_mistune()`), so use `RADE_REV=23c3746` for the same build. The RADE V2 comparison in `docs/diversity-radeV2-cp.md` was measured at rade_c `cc17222`;
+   This branch is built and tested against rade_c **`28d4483`** (2026-12-14; librade API 2.5, Opus 1.6.1; V1 and V2 checked on air 2026-12-15), so use `RADE_REV=28d4483` for the same build.
+   Builds from that revision on need `76faa001` (Opus's `kiss_fft.h` in `rade_native.c`); with it, the previous pin `23c3746` (2026-11-21, the oldest with `rade_mistune()` for the V2 tuning indicator) still builds. The RADE V2 comparison in `docs/diversity-radeV2-cp.md` was measured at rade_c `cc17222`;
    `RADE_REV=cc17222 tools/rade/build_rade.sh` reproduces that build.
 3. **Build piHPSDR with RADE switched on**, either on the command line or once in `make.config.pihpsdr` (not tracked):
    ```
