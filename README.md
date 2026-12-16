@@ -33,6 +33,9 @@ make
 
 The script follows rade_c's latest commit and prints the one it built (also in `third_party/rade_c-build/librade.rev`).
 `RADE_REV=<commit|tag|branch> tools/rade/build_rade.sh` builds a particular revision instead.
+This branch is built and tested against rade_c **`28d4483`** (2026-12-14; librade API 2.5, Opus 1.6.1; V1 and V2 checked on air
+2026-12-15), so `RADE_REV=28d4483` gives the same build. rade_c from that revision on needs `155c9b81` (Opus's own `kiss_fft.h` in
+`src/rade_native.c`); with it the previous pin `23c3746` (2026-11-21, the oldest with `rade_mistune()` for the V2 tuning indicator) still builds.
 
 **Reporter (optional)**: opened from the RADE window, a separate program (`tools/rade-reporter/rade_reporter.py`) that
 needs PyGObject (GTK 3) and `websocket-client`.
