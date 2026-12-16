@@ -142,7 +142,7 @@ Rebase `feature/rade-native` and `feature/synth-sidetone` onto `devel/wdsp220`. 
 `devel/wdsp220` becomes the integration branch that `devtest/everything` used to be. Retire
 `devtest/everything` (34 behind, an old copy of the AGC patch) once this works.
 
-### Step 5: expose the estimator (LC-083 on)
+### Step 5: expose the estimator (LC-083 on): console built, see "As built"
 
 Route A, recommended: **the estimator next to our combiner** (§8.7.6). Feed `xanullEXT` the same two
 streams the engine sees (the combine point in `receiver.c`, before `fexchange`), read
@@ -163,6 +163,39 @@ streams the engine sees (the combine point in `receiver.c`, before `fexchange`),
 - Mode-dependent bits (NNR slot, CW passband rule) go to `profiles.c` (rule 4).
 - `diversity_capture` records the estimator's info[] per block, so replays can score it.
 - Client/server: deferred, as with everything else.
+
+**As built (LC-083, 2026-12-16), a development console, not the above yet.** The estimator went in
+as its own module beside our engine rather than inside `diversity_auto.c`, so it can be tested on
+air now and taken out or folded in later without touching the engine:
+
+- `src/wdsp_null.c`: estimator id 0, created on the first enable and never destroyed while the radio
+  runs. `rx_add_div_iq_samples()` hands it every sample pair while **WDSP Null** is on; our engine
+  is still fed meanwhile, so switching back finds it current. Batches of 1024, then `xanullEXT` and
+  `GetEXTANULLWeights`. Both multipliers applied, W0·arm0 + W1·arm1 (with Combine on, W0 is not 1),
+  moved in a straight line across the next batch as `xdiv()` does. That is a mixer of our own
+  rather than "the engine applies them as a new weight source", because our mixer weights arm 1
+  only and Combine needs both.
+- Follows the receiver once per batch as §8.7.5 asks: rate → `SetEXTANULLSamplerate` + flush; band
+  or either ADC's step attenuator → flush; passband = RX filter + shift, shift = `rx_set_offset()`'s;
+  passband modes in CW take 200–3000 Hz on the sideband (switchable); voice/CW change → NNR slot 0/2
+  (+1 for Premium), applied on the GTK thread because a model load is slow.
+- `src/wdsp_null_menu.c`: every setting (Mode, Combine, Acquire, Hold, Restart, Copy to manual, NNR
+  Standard/Premium, CW band rule, Time constant, Threshold, Guard, Half-width, Defaults) and every
+  readout (state word per §8.7.8, "Nulling −N dB", Searching n/8, coherence, depth, applied,
+  inliers, delay, both multipliers, frames, dropped, sync, restarts, nfft/bin width, last step, all
+  of CombineInfo and SearchInfo), with warnings for Diversity off, sync events and dropped frames.
+  Reached from one **WDSP Null...** button in the Diversity menu (the only line in dl1ycf's file).
+- Settings saved in the props file, except On and Hold, which start off. Not on a client.
+- Not done from the list above: the NNR slot and CW rule follow the receive mode directly, and there
+  is no `profiles.c` entry, since they are not operator settings; `diversity_capture` does not
+  record the estimator's info[] (replays use `anull_ref`). WDSP's own holds and restarts are part
+  of its estimator, not our engine, so the no-timers decision is not touched by them.
+- Tests: `test_wdsp_null` (LT-043) runs the module against the real `libwdsp.a`. It checks the null
+  through the mix, that the passband reaches the right bins in USB and in CWU with an offset (with
+  a mirrored control that must fail the same check), Copy to manual, flushes, and that re-enabling
+  starts from arm 0 alone. `test_anull` checks the GTK-side mirror `wdsp_null_ids.h` against
+  `anull.h` at compile time. `anull_ref` takes the same tunables (`--guard --half --hold --premium
+  --no-cw-band`).
 
 Route B, **not as the radio's path, but as a comparison**: switching pihpsdr to WDSP's own
 `xdivEXT` mixer would replace dl1ycf's mixer in `src/` and drop our references (RADE, CW, Carrier,

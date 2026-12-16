@@ -472,6 +472,8 @@ src/discovery.c \
 src/display_menu.c \
 src/diversity_auto.c \
 src/diversity_menu.c \
+src/wdsp_null.c \
+src/wdsp_null_menu.c \
 src/dxcluster_menu.c \
 src/dxcluster.c \
 src/dxcluster_db.c \
@@ -576,6 +578,8 @@ src/discovery.o \
 src/display_menu.o \
 src/diversity_auto.o \
 src/diversity_menu.o \
+src/wdsp_null.o \
+src/wdsp_null_menu.o \
 src/dxcluster_menu.o \
 src/dxcluster.o \
 src/dxcluster_db.o \
@@ -946,6 +950,12 @@ src/diversity_auto.o: src/client_server.h src/diversity_auto.h src/mode.h
 src/diversity_auto.o: src/receiver.h src/transmitter.h src/diversity_menu.h
 src/diversity_auto.o: src/message.h src/property.h src/radio.h src/adc.h
 src/diversity_auto.o: src/discovered.h src/rade_correlator.h src/vfo.h
+src/wdsp_null.o: src/wdsp_null.h src/wdsp_null_ids.h src/receiver.h src/radio.h src/vfo.h src/adc.h
+src/wdsp_null.o: src/property.h src/message.h src/mode.h
+src/wdsp_null_menu.o: src/wdsp_null_menu.h src/wdsp_null.h src/wdsp_null_ids.h src/new_menu.h src/radio.h
+src/receiver.o: src/wdsp_null.h
+src/radio.o: src/wdsp_null.h
+src/diversity_menu.o: src/wdsp_null_menu.h
 src/diversity_menu.o: src/client_server.h src/diversity_auto.h src/mode.h
 src/diversity_menu.o: src/receiver.h src/transmitter.h src/message.h
 src/diversity_menu.o: src/new_menu.h src/radio.h src/adc.h src/discovered.h
