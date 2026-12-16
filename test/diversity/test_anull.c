@@ -36,6 +36,61 @@
 #include <complex.h>
 
 #include "anull.h"
+#include "wdsp_null_ids.h"
+
+//
+// src/wdsp_null_ids.h mirrors these for the GTK side, which cannot include
+// anull.h (wdsp_platform.h's TRUE, FALSE, min and max clash with GLib). A
+// WDSP update that renumbers one stops the build here.
+//
+_Static_assert(WN_INFO_SIZE == ANULL_INFO_SIZE, "WN_INFO_SIZE != ANULL_INFO_SIZE: update src/wdsp_null_ids.h");
+_Static_assert(WN_INFO_STATE == ANULL_INFO_STATE, "WN_INFO_STATE != ANULL_INFO_STATE: update src/wdsp_null_ids.h");
+_Static_assert(WN_INFO_COHERENCE == ANULL_INFO_COHERENCE, "WN_INFO_COHERENCE != ANULL_INFO_COHERENCE: update src/wdsp_null_ids.h");
+_Static_assert(WN_INFO_DEPTH == ANULL_INFO_DEPTH, "WN_INFO_DEPTH != ANULL_INFO_DEPTH: update src/wdsp_null_ids.h");
+_Static_assert(WN_INFO_APPLIED == ANULL_INFO_APPLIED, "WN_INFO_APPLIED != ANULL_INFO_APPLIED: update src/wdsp_null_ids.h");
+_Static_assert(WN_INFO_PASSBAND == ANULL_INFO_PASSBAND, "WN_INFO_PASSBAND != ANULL_INFO_PASSBAND: update src/wdsp_null_ids.h");
+_Static_assert(WN_INFO_INLIERS == ANULL_INFO_INLIERS, "WN_INFO_INLIERS != ANULL_INFO_INLIERS: update src/wdsp_null_ids.h");
+_Static_assert(WN_INFO_DELAY == ANULL_INFO_DELAY, "WN_INFO_DELAY != ANULL_INFO_DELAY: update src/wdsp_null_ids.h");
+_Static_assert(WN_INFO_FRAMES == ANULL_INFO_FRAMES, "WN_INFO_FRAMES != ANULL_INFO_FRAMES: update src/wdsp_null_ids.h");
+_Static_assert(WN_INFO_DROPPED == ANULL_INFO_DROPPED, "WN_INFO_DROPPED != ANULL_INFO_DROPPED: update src/wdsp_null_ids.h");
+_Static_assert(WN_INFO_SYNC == ANULL_INFO_SYNC, "WN_INFO_SYNC != ANULL_INFO_SYNC: update src/wdsp_null_ids.h");
+_Static_assert(WN_INFO_MAG == ANULL_INFO_MAG, "WN_INFO_MAG != ANULL_INFO_MAG: update src/wdsp_null_ids.h");
+_Static_assert(WN_INFO_PHASE == ANULL_INFO_PHASE, "WN_INFO_PHASE != ANULL_INFO_PHASE: update src/wdsp_null_ids.h");
+_Static_assert(WN_INFO_RESTARTS == ANULL_INFO_RESTARTS, "WN_INFO_RESTARTS != ANULL_INFO_RESTARTS: update src/wdsp_null_ids.h");
+_Static_assert(WN_INFO_NFFT == ANULL_INFO_NFFT, "WN_INFO_NFFT != ANULL_INFO_NFFT: update src/wdsp_null_ids.h");
+_Static_assert(WN_INFO_BINWIDTH == ANULL_INFO_BINWIDTH, "WN_INFO_BINWIDTH != ANULL_INFO_BINWIDTH: update src/wdsp_null_ids.h");
+_Static_assert(WN_INFO_LASTSTEP == ANULL_INFO_LASTSTEP, "WN_INFO_LASTSTEP != ANULL_INFO_LASTSTEP: update src/wdsp_null_ids.h");
+_Static_assert(WN_STATE_OFF == ANULL_STATE_OFF, "WN_STATE_OFF != ANULL_STATE_OFF: update src/wdsp_null_ids.h");
+_Static_assert(WN_STATE_ACQUIRING == ANULL_STATE_ACQUIRING, "WN_STATE_ACQUIRING != ANULL_STATE_ACQUIRING: update src/wdsp_null_ids.h");
+_Static_assert(WN_STATE_NULLING == ANULL_STATE_NULLING, "WN_STATE_NULLING != ANULL_STATE_NULLING: update src/wdsp_null_ids.h");
+_Static_assert(WN_STATE_LOWCOH == ANULL_STATE_LOWCOH, "WN_STATE_LOWCOH != ANULL_STATE_LOWCOH: update src/wdsp_null_ids.h");
+_Static_assert(WN_STATE_HELD == ANULL_STATE_HELD, "WN_STATE_HELD != ANULL_STATE_HELD: update src/wdsp_null_ids.h");
+_Static_assert(WN_STATE_UNACQUIRED == ANULL_STATE_UNACQUIRED, "WN_STATE_UNACQUIRED != ANULL_STATE_UNACQUIRED: update src/wdsp_null_ids.h");
+_Static_assert(WN_STATE_OBSCURED == ANULL_STATE_OBSCURED, "WN_STATE_OBSCURED != ANULL_STATE_OBSCURED: update src/wdsp_null_ids.h");
+_Static_assert(WN_MODE_FLOOR == ANULL_MODE_FLOOR, "WN_MODE_FLOOR != ANULL_MODE_FLOOR: update src/wdsp_null_ids.h");
+_Static_assert(WN_MODE_PASSBAND == ANULL_MODE_PASSBAND, "WN_MODE_PASSBAND != ANULL_MODE_PASSBAND: update src/wdsp_null_ids.h");
+_Static_assert(WN_MODE_PB_NNR == ANULL_MODE_PB_NNR, "WN_MODE_PB_NNR != ANULL_MODE_PB_NNR: update src/wdsp_null_ids.h");
+_Static_assert(WN_CMB_INFO_SIZE == ANULL_CMB_INFO_SIZE, "WN_CMB_INFO_SIZE != ANULL_CMB_INFO_SIZE: update src/wdsp_null_ids.h");
+_Static_assert(WN_CMB_STATE == ANULL_CMB_STATE, "WN_CMB_STATE != ANULL_CMB_STATE: update src/wdsp_null_ids.h");
+_Static_assert(WN_CMB_SNR_REF == ANULL_CMB_SNR_REF, "WN_CMB_SNR_REF != ANULL_CMB_SNR_REF: update src/wdsp_null_ids.h");
+_Static_assert(WN_CMB_SNR_AUX == ANULL_CMB_SNR_AUX, "WN_CMB_SNR_AUX != ANULL_CMB_SNR_AUX: update src/wdsp_null_ids.h");
+_Static_assert(WN_CMB_SNR_BASE == ANULL_CMB_SNR_BASE, "WN_CMB_SNR_BASE != ANULL_CMB_SNR_BASE: update src/wdsp_null_ids.h");
+_Static_assert(WN_CMB_SNR_CMB == ANULL_CMB_SNR_CMB, "WN_CMB_SNR_CMB != ANULL_CMB_SNR_CMB: update src/wdsp_null_ids.h");
+_Static_assert(WN_CMB_GAIN == ANULL_CMB_GAIN, "WN_CMB_GAIN != ANULL_CMB_GAIN: update src/wdsp_null_ids.h");
+_Static_assert(WN_CMB_BINS == ANULL_CMB_BINS, "WN_CMB_BINS != ANULL_CMB_BINS: update src/wdsp_null_ids.h");
+_Static_assert(WN_CMB_OFF == ANULL_CMB_OFF, "WN_CMB_OFF != ANULL_CMB_OFF: update src/wdsp_null_ids.h");
+_Static_assert(WN_CMB_WAITING == ANULL_CMB_WAITING, "WN_CMB_WAITING != ANULL_CMB_WAITING: update src/wdsp_null_ids.h");
+_Static_assert(WN_CMB_BASE == ANULL_CMB_BASE, "WN_CMB_BASE != ANULL_CMB_BASE: update src/wdsp_null_ids.h");
+_Static_assert(WN_CMB_COMBINING == ANULL_CMB_COMBINING, "WN_CMB_COMBINING != ANULL_CMB_COMBINING: update src/wdsp_null_ids.h");
+_Static_assert(WN_SRCH_INFO_SIZE == ANULL_SRCH_INFO_SIZE, "WN_SRCH_INFO_SIZE != ANULL_SRCH_INFO_SIZE: update src/wdsp_null_ids.h");
+_Static_assert(WN_SRCH_LOOKS == ANULL_SRCH_LOOKS, "WN_SRCH_LOOKS != ANULL_SRCH_LOOKS: update src/wdsp_null_ids.h");
+_Static_assert(WN_SRCH_GROUP == ANULL_SRCH_GROUP, "WN_SRCH_GROUP != ANULL_SRCH_GROUP: update src/wdsp_null_ids.h");
+_Static_assert(WN_SRCH_NEEDED == ANULL_SRCH_NEEDED, "WN_SRCH_NEEDED != ANULL_SRCH_NEEDED: update src/wdsp_null_ids.h");
+_Static_assert(WN_SRCH_GROUP_COH == ANULL_SRCH_GROUP_COH, "WN_SRCH_GROUP_COH != ANULL_SRCH_GROUP_COH: update src/wdsp_null_ids.h");
+_Static_assert(WN_SRCH_BEST_BIN == ANULL_SRCH_BEST_BIN, "WN_SRCH_BEST_BIN != ANULL_SRCH_BEST_BIN: update src/wdsp_null_ids.h");
+_Static_assert(WN_SRCH_COHERENT == ANULL_SRCH_COHERENT, "WN_SRCH_COHERENT != ANULL_SRCH_COHERENT: update src/wdsp_null_ids.h");
+_Static_assert(WN_SRCH_FREE == ANULL_SRCH_FREE, "WN_SRCH_FREE != ANULL_SRCH_FREE: update src/wdsp_null_ids.h");
+_Static_assert(WN_SRCH_PB_BINS == ANULL_SRCH_PB_BINS, "WN_SRCH_PB_BINS != ANULL_SRCH_PB_BINS: update src/wdsp_null_ids.h");
 
 static int failures = 0;
 
