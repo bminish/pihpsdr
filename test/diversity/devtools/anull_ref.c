@@ -10,6 +10,15 @@
 //
 //   anull_ref CAPTURE.divc --out RUN.csv [--mode floor|passband|nnr]
 //             [--combine] [--acquire SECONDS]... [--tau S] [--cohmin C]
+//             [--guard HZ] [--half HZ] [--hold FROM TO]... [--premium]
+//             [--no-cw-band]
+//
+// Every estimator setting the radio's WDSP Null dialog (LC-083) offers:
+// --guard and --half are SetEXTANULLEstBand's two (WDSP's 1500 and 60000
+// when not given); --hold freezes the weights from FROM to TO seconds;
+// --premium takes the Premium NNR model (slots 1/3, not 0/2);
+// --no-cw-band gives the passband modes the operator's CW filter rather
+// than NNR's 200-3000 Hz band (the dialog's "CW: 200-3000 Hz band" off).
 //
 // The passband is the RX filter in the estimator's own convention, which
 // is the engine's: a filter edge s maps to bin -(s + frame_off), so
@@ -21,7 +30,8 @@
 // follow the recorded filter block by block; flush on a step attenuator
 // change (antenna-like) or a retune of 100 kHz or more (band-like). A
 // smaller retune is left to the estimator, which restarts itself when the
-// paths change. NNR slot: 2 in CWL/CWU, 0 otherwise.
+// paths change. NNR slot: 2 in CWL/CWU, 0 otherwise (3 and 1 with
+// --premium).
 //
 // Feeding is deterministic: the estimator drops a frame whose worker is
 // still busy, so each transform's worth of samples is fed and then the
@@ -65,20 +75,31 @@ static void wait_frame(double before) {
 
 static void usage(const char *p) {
   fprintf(stderr, "usage: %s CAPTURE.divc --out RUN.csv [--mode floor|passband|nnr] [--combine]\n"
-          "       [--acquire SECONDS]... [--tau S] [--cohmin C]\n", p);
+          "       [--acquire SECONDS]... [--tau S] [--cohmin C] [--guard HZ] [--half HZ]\n"
+          "       [--hold FROM TO]... [--premium] [--no-cw-band]\n", p);
   exit(2);
 }
 
 int main(int argc, char **argv) {
   const char *cap = NULL, *outp = NULL;
   int mode = ANULL_MODE_FLOOR, combine = 0, nacq = 0;
-  double acq[MAX_ACQ], tau = 0, cohmin = 0;
+  double acq[MAX_ACQ], tau = 0, cohmin = 0, guard = -1, half = -1;
+  double hold_from[MAX_ACQ], hold_to[MAX_ACQ];
+  int nhold = 0, premium = 0, cw_band = 1;
 
   for (int i = 1; i < argc; i++) {
     if (!strcmp(argv[i], "--out") && i + 1 < argc) { outp = argv[++i]; }
     else if (!strcmp(argv[i], "--combine")) { combine = 1; }
     else if (!strcmp(argv[i], "--tau") && i + 1 < argc) { tau = atof(argv[++i]); }
     else if (!strcmp(argv[i], "--cohmin") && i + 1 < argc) { cohmin = atof(argv[++i]); }
+    else if (!strcmp(argv[i], "--guard") && i + 1 < argc) { guard = atof(argv[++i]); }
+    else if (!strcmp(argv[i], "--half") && i + 1 < argc) { half = atof(argv[++i]); }
+    else if (!strcmp(argv[i], "--premium")) { premium = 1; }
+    else if (!strcmp(argv[i], "--no-cw-band")) { cw_band = 0; }
+    else if (!strcmp(argv[i], "--hold") && i + 2 < argc && nhold < MAX_ACQ) {
+      hold_from[nhold] = atof(argv[++i]);
+      hold_to[nhold++] = atof(argv[++i]);
+    }
     else if (!strcmp(argv[i], "--acquire") && i + 1 < argc && nacq < MAX_ACQ) { acq[nacq++] = atof(argv[++i]); }
     else if (!strcmp(argv[i], "--mode") && i + 1 < argc) {
       const char *m = argv[++i];
@@ -118,6 +139,8 @@ int main(int argc, char **argv) {
 
   if (cohmin > 0) { SetEXTANULLThreshold(0, cohmin); }
 
+  if (guard >= 0 || half > 0) { SetEXTANULLEstBand(0, guard >= 0 ? guard : 1500.0, half > 0 ? half : 60000.0); }
+
   SetEXTANULLCombine(0, combine);
   GetEXTANULLInfo(0, info);
   const int tn = (int)info[ANULL_INFO_NFFT];
@@ -129,6 +152,7 @@ int main(int argc, char **argv) {
   double flo = NAN, fhi = NAN, fo = NAN;
   int64_t freq = 0;
   int32_t att0 = 0, att1 = 0, rmode = -1;
+  int holding = 0;
 
   while (fread(&m, sizeof(m), 1, f) == 1 && m.rec_magic == DIVCAP_REC_MAGIC) {
     if (fread(a0, 8, n, f) != (size_t)n || fread(a1, 8, n, f) != (size_t)n) { break; }
@@ -140,7 +164,7 @@ int main(int argc, char **argv) {
     else if (m.mode == MODE_CWL) { bfo += m.sidetone; }
 
     if (!started) {
-      SetEXTANULLNNRModel(0, (m.mode == MODE_CWL || m.mode == MODE_CWU) ? 2 : 0);
+      SetEXTANULLNNRModel(0, ((m.mode == MODE_CWL || m.mode == MODE_CWU) ? 2 : 0) + premium);
       SetEXTANULLMode(0, mode);
     } else {
       if (m.att0 != att0 || m.att1 != att1 || llabs(m.frequency - freq) >= 100000) {
@@ -150,7 +174,7 @@ int main(int argc, char **argv) {
       }
 
       if (m.mode != rmode && ((m.mode == MODE_CWL || m.mode == MODE_CWU) != (rmode == MODE_CWL || rmode == MODE_CWU))) {
-        SetEXTANULLNNRModel(0, (m.mode == MODE_CWL || m.mode == MODE_CWU) ? 2 : 0);
+        SetEXTANULLNNRModel(0, ((m.mode == MODE_CWL || m.mode == MODE_CWU) ? 2 : 0) + premium);
         SetEXTANULLMode(0, mode);
       }
     }
@@ -160,7 +184,7 @@ int main(int argc, char **argv) {
       fhi = m.filter_high;
       fo = bfo;
 
-      if (mode != ANULL_MODE_FLOOR && (m.mode == MODE_CWL || m.mode == MODE_CWU)) {
+      if (mode != ANULL_MODE_FLOOR && cw_band && (m.mode == MODE_CWL || m.mode == MODE_CWU)) {
         // Guide 8.7.4: the passband modes get NNR's CW band, 200-3000 Hz on the sideband
         if (m.mode == MODE_CWL) { SetEXTANULLPassband(0, -3000.0 + fo, -200.0 + fo); }
         else { SetEXTANULLPassband(0, 200.0 + fo, 3000.0 + fo); }
@@ -182,6 +206,15 @@ int main(int argc, char **argv) {
     }
 
     if (m.dropped) { gaps++; }
+
+    int hold = 0;
+
+    for (int h = 0; h < nhold; h++) { hold |= (t >= hold_from[h] && t < hold_to[h]); }
+
+    if (hold != holding) {
+      SetEXTANULLHold(0, hold);
+      holding = hold;
+    }
 
     while (next_acq < nacq && acq[next_acq] <= t) {
       SetEXTANULLAcquire(0);
