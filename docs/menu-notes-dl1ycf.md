@@ -22,9 +22,10 @@ Diversity menu. It opens a separate dialog of ours (`wdsp_null_menu.c`) for WDSP
 Null Estimator beside the Diversity menu. For side-by-side comparison, on that branch both are
 windows of their own rather than `sub_menu`: the Diversity menu no longer sets or clears
 `sub_menu`/`active_menu`, and opening it again brings the open one to the front. Nothing else in
-your file changes, and none of this is meant for TEST. It
-is a development console for on-air tests. If the estimator earns a place, what we would offer you is
-a far smaller menu half (Mode, Acquire, Hold, the state word), written up here first.
+your file changes. It is a development console for on-air tests, **devel/wdsp220 only, with no plan
+to ship it**: not to TEST and not to you. In particular the two windows staying open side by side
+is there for comparing, not a proposal for how the menus should work. If the estimator ever earns a
+place, anything offered would be a separate, far smaller menu half, written up here first.
 
 ---
 

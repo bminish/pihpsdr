@@ -164,7 +164,10 @@ streams the engine sees (the combine point in `receiver.c`, before `fexchange`),
 - `diversity_capture` records the estimator's info[] per block, so replays can score it.
 - Client/server: deferred, as with everything else.
 
-**As built (LC-083, 2026-12-16), a development console, not the above yet.** The estimator went in
+**As built (LC-083, 2026-12-16), a development console, not the above yet. Devel branch only, no
+plan to ship:** the console, its dialog and the side-by-side windows (the Diversity menu and WDSP
+Null both outside `sub_menu`) are test tools for comparing the estimator with our engine on air;
+none of it goes to TEST or upstream. The estimator went in
 as its own module beside our engine rather than inside `diversity_auto.c`, so it can be tested on
 air now and taken out or folded in later without touching the engine:
 
