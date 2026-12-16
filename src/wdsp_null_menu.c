@@ -71,8 +71,22 @@ static void cleanup(void) {
   }
 }
 
+//
+// Destroyed from outside (another menu opening): just clean up.
+//
+static gboolean destroy_cb(void) {
+  cleanup();
+  return TRUE;
+}
+
+//
+// Closed by the operator (Close, or the window's own close): back to the
+// Diversity menu, which this dialog was opened from, so the two can be
+// compared without going through the main menu again.
+//
 static gboolean close_cb(void) {
   cleanup();
+  start_diversity_menu();
   return TRUE;
 }
 
@@ -234,7 +248,7 @@ void wdsp_null_menu(GtkWidget *parent) {
   gtk_header_bar_set_show_close_button(GTK_HEADER_BAR(headerbar), TRUE);
   gtk_header_bar_set_title(GTK_HEADER_BAR(headerbar), "piHPSDR - WDSP Null (development)");
   g_signal_connect(dialog, "delete_event", G_CALLBACK(close_cb), NULL);
-  g_signal_connect(dialog, "destroy", G_CALLBACK(close_cb), NULL);
+  g_signal_connect(dialog, "destroy", G_CALLBACK(destroy_cb), NULL);
   GtkWidget *content = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
   GtkWidget *grid = gtk_grid_new();
   gtk_grid_set_column_homogeneous(GTK_GRID(grid), TRUE);
