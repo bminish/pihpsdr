@@ -20,11 +20,16 @@ endif
 
 ifeq ($(RADE_NATIVE),ON)
 
-RADE_SRC=./third_party/rade_c-src/src
-RADE_BLD=./third_party/rade_c-build
+# RADE_SRC_DIR / RADE_BLD_DIR: as tools/rade/build_rade.sh takes them
+RADE_SRC_DIR ?= ./third_party/rade_c-src
+RADE_BLD_DIR ?= ./third_party/rade_c-build
+RADE_SRC=$(RADE_SRC_DIR)/src
+RADE_BLD=$(RADE_BLD_DIR)
 RADE_OPUS=$(RADE_BLD)/build_opus-prefix/src/build_opus
-RADE_NATIVE_INCLUDE=-I$(RADE_SRC) -I$(RADE_OPUS) -I$(RADE_OPUS)/include \
-	-I$(RADE_OPUS)/celt -I$(RADE_OPUS)/dnn
+# Opus first: its dnn/freq.h includes "kiss_fft.h" and needs Opus's (celt/),
+# not the kiss_fft.h in rade_c's src/ (Opus 1.6.1, rade_c 78bf2f2 on).
+RADE_NATIVE_INCLUDE=-I$(RADE_OPUS) -I$(RADE_OPUS)/include \
+	-I$(RADE_OPUS)/celt -I$(RADE_OPUS)/dnn -I$(RADE_SRC)
 
 # Fail early and clearly when librade has not been fetched and built.
 ifneq ($(filter-out clean distclean,$(or $(MAKECMDGOALS),all)),)

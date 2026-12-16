@@ -34,6 +34,17 @@ make
 The script follows rade_c's latest commit and prints the one it built (also in `third_party/rade_c-build/librade.rev`).
 `RADE_REV=<commit|tag|branch> tools/rade/build_rade.sh` builds a particular revision instead.
 
+To try a new rade_c before switching to it, build it beside the one in use and compare decodes on the captures:
+
+```
+RADE_SRC_DIR=$PWD/third_party/rade_c-next-src RADE_BLD_DIR=$PWD/third_party/rade_c-next-build tools/rade/build_rade.sh
+make -B -C test/rade_native rade_decode_iq && cp test/rade_native/rade_decode_iq /some/where/dec_old
+make -B -C test/rade_native rade_decode_iq RADE_SRC_DIR=$PWD/third_party/rade_c-next-src RADE_BLD_DIR=$PWD/third_party/rade_c-next-build
+test/rade_native/librade_ab.py /some/where/dec_old test/rade_native/rade_decode_iq
+```
+
+`make`, `test/rade_native/Makefile` and `loss_check.sh` take the same two variables.
+
 **Reporter (optional)**: opened from the RADE window, a separate program (`tools/rade-reporter/rade_reporter.py`) that
 needs PyGObject (GTK 3) and `websocket-client`.
 
