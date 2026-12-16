@@ -22,7 +22,7 @@ CFLAGS  = -O2 -Wall -I$(TOP)/src -I$(TOP)/wdsp \
 LIBS    = `pkg-config --libs gtk+-3.0 fftw3f` -lm
 SRC     = $(TOP)/src/diversity_auto.c $(TOP)/src/rade_correlator.c
 
-all: test_modes_live test_window test_rade test_digital test_props test_modal test_cw test_rates bench_cpu bench_nf
+all: test_modes_live test_window test_rade test_digital test_props test_modal test_cw test_rates test_anull bench_cpu bench_nf
 
 test_modes_live: test_modes_live.c $(SRC)
 	$(CC) $(CFLAGS) -o $@ $< $(SRC) $(LIBS)
@@ -51,6 +51,22 @@ test_cw: test_cw.c $(SRC)
 #
 test_rates: test_rates.c $(SRC)
 	$(CC) $(CFLAGS) `pkg-config --cflags fftw3` -o $@ $< $(SRC) $(LIBS) `pkg-config --libs fftw3`
+
+#
+# WDSP 2.20's Adaptive Null Estimator on its own (not our engine): links
+# the radio's libwdsp.a, so it is built first. See the head of test_anull.c.
+#
+WDSP_A   = $(TOP)/wdsp/libwdsp.a
+WDSP_LNK = $(WDSP_A) $(TOP)/libspecbleach/libspecbleach.a \
+           `pkg-config --libs fftw3` `pkg-config --libs fftw3f` -lpthread -lm
+
+$(WDSP_A): FORCE
+	+$(MAKE) -C $(TOP)/wdsp
+
+FORCE:
+
+test_anull: test_anull.c $(WDSP_A)
+	$(CC) -O2 -Wall -I$(TOP)/wdsp -o $@ $< $(WDSP_LNK)
 
 bench_cpu: bench_cpu.c $(SRC)
 	$(CC) $(CFLAGS) -o $@ $< $(SRC) $(LIBS)
@@ -99,7 +115,7 @@ pi5-bench.tar.gz: bench_cpu.c pi_bench_standalone.c pi5/run_pi5.sh pi5/compare_p
 	tar czf $@ pi5-bench
 	rm -rf pi5-bench
 
-run: test_modes_live test_window test_rade test_digital test_props test_modal test_cw test_rates
+run: test_modes_live test_window test_rade test_digital test_props test_modal test_cw test_rates test_anull
 	./test_props
 	@echo
 	./test_modal
@@ -115,10 +131,12 @@ run: test_modes_live test_window test_rade test_digital test_props test_modal te
 	./test_cw
 	@echo
 	./test_rates
+	@echo
+	./test_anull
 
 bench: bench_cpu bench_nf
 	./bench_cpu
 	./bench_nf
 
 clean:
-	rm -f test_modes_live test_window test_rade test_digital test_props test_modal test_cw test_rates bench_cpu bench_nf nf_select.inc pi_bench_standalone.c pi5-bench.tar.gz
+	rm -f test_anull test_modes_live test_window test_rade test_digital test_props test_modal test_cw test_rates bench_cpu bench_nf nf_select.inc pi_bench_standalone.c pi5-bench.tar.gz
