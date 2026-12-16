@@ -10,11 +10,15 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$HERE/../.."
-B="$ROOT/third_party/rade_c-build/src"
-WAV="${1:-$ROOT/third_party/rade_c-src/wav/all.wav}"
+RADE_SRC_DIR="${RADE_SRC_DIR:-$ROOT/third_party/rade_c-src}"
+RADE_BLD_DIR="${RADE_BLD_DIR:-$ROOT/third_party/rade_c-build}"
+export RADE_SRC_DIR RADE_BLD_DIR   # as tools/rade/build_rade.sh takes them
+B="$RADE_BLD_DIR/src"
+WAV="${1:-$RADE_SRC_DIR/wav/all.wav}"
 TOL="${2:-0.01}"
 OUT="$HERE/out"; mkdir -p "$OUT"
-make -C "$HERE" rade_tx_iq rade_rx_iq wdsp_probe >/dev/null 2>&1
+# -B: the binaries may have been linked against the other librade
+make -B -C "$HERE" rade_tx_iq rade_rx_iq wdsp_probe >/dev/null 2>&1
 rc=0
 for v in v1 v2; do
   opt=""; [ "$v" = v2 ] && opt="--v2"
