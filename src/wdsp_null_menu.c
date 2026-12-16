@@ -26,6 +26,9 @@
 // The settings are written here and nowhere else; wdsp_null.c hands them
 // to WDSP.
 //
+// A window of its own, not piHPSDR's sub_menu (as the Diversity menu is on
+// this branch), so the two stay open side by side while comparing.
+//
 
 #include <gtk/gtk.h>
 #include <math.h>
@@ -65,28 +68,12 @@ static void cleanup(void) {
     GtkWidget *tmp = dialog;
     dialog = NULL;
     gtk_widget_destroy(tmp);
-    sub_menu = NULL;
-    active_menu = NO_MENU;
     radio_save_state();
   }
 }
 
-//
-// Destroyed from outside (another menu opening): just clean up.
-//
-static gboolean destroy_cb(void) {
-  cleanup();
-  return TRUE;
-}
-
-//
-// Closed by the operator (Close, or the window's own close): back to the
-// Diversity menu, which this dialog was opened from, so the two can be
-// compared without going through the main menu again.
-//
 static gboolean close_cb(void) {
   cleanup();
-  start_diversity_menu();
   return TRUE;
 }
 
@@ -241,6 +228,11 @@ static GtkWidget *button(const char *text, GCallback cb) {
 }
 
 void wdsp_null_menu(GtkWidget *parent) {
+  if (dialog != NULL) {
+    gtk_window_present(GTK_WINDOW(dialog));
+    return;
+  }
+
   dialog = gtk_dialog_new();
   gtk_window_set_transient_for(GTK_WINDOW(dialog), GTK_WINDOW(parent));
   GtkWidget *headerbar = gtk_header_bar_new();
@@ -248,7 +240,7 @@ void wdsp_null_menu(GtkWidget *parent) {
   gtk_header_bar_set_show_close_button(GTK_HEADER_BAR(headerbar), TRUE);
   gtk_header_bar_set_title(GTK_HEADER_BAR(headerbar), "piHPSDR - WDSP Null (development)");
   g_signal_connect(dialog, "delete_event", G_CALLBACK(close_cb), NULL);
-  g_signal_connect(dialog, "destroy", G_CALLBACK(destroy_cb), NULL);
+  g_signal_connect(dialog, "destroy", G_CALLBACK(close_cb), NULL);
   GtkWidget *content = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
   GtkWidget *grid = gtk_grid_new();
   gtk_grid_set_column_homogeneous(GTK_GRID(grid), TRUE);
@@ -333,7 +325,6 @@ void wdsp_null_menu(GtkWidget *parent) {
   }
 
   gtk_container_add(GTK_CONTAINER(content), grid);
-  sub_menu = dialog;
   gtk_widget_show_all(dialog);
   sensitivity();
   status_cb(NULL);

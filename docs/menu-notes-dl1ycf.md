@@ -18,8 +18,11 @@ Register: [changes.md](changes.md); the rules are in
 we would like a decision.
 
 **Not for you yet (devel/wdsp220 only):** LC-083 adds one button, **WDSP Null...**, to row 0 of the
-Diversity menu. It closes the Diversity menu and opens a separate dialog of ours
-(`wdsp_null_menu.c`) for WDSP 2.20's Adaptive Null Estimator; nothing else in your file changes. It
+Diversity menu. It opens a separate dialog of ours (`wdsp_null_menu.c`) for WDSP 2.20's Adaptive
+Null Estimator beside the Diversity menu. For side-by-side comparison, on that branch both are
+windows of their own rather than `sub_menu`: the Diversity menu no longer sets or clears
+`sub_menu`/`active_menu`, and opening it again brings the open one to the front. Nothing else in
+your file changes, and none of this is meant for TEST. It
 is a development console for on-air tests. If the estimator earns a place, what we would offer you is
 a far smaller menu half (Mode, Acquire, Hold, the state word), written up here first.
 
