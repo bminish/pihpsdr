@@ -57,6 +57,18 @@ run_ref: run_ref.c $(SRC) rade_tuning.h divcap_replay.h
 	$(CC) $(CFLAGS) -o $@ run_ref.c $(SRC) $(LIBS)
 
 #
+# anull_ref runs WDSP 2.20's Adaptive Null Estimator over a capture and
+# writes run_ref's CSV, for score_wideband.py / score_level.py. It links
+# the radio's libwdsp.a, not our engine. See the head of anull_ref.c.
+#
+WDSP_A   = $(TOP)/wdsp/libwdsp.a
+WDSP_LNK = $(WDSP_A) $(TOP)/libspecbleach/libspecbleach.a \
+           `pkg-config --libs fftw3` `pkg-config --libs fftw3f` -lpthread -lm
+
+anull_ref: anull_ref.c $(WDSP_A)
+	$(CC) -O2 -Wall -I$(TOP)/src -I$(TOP)/wdsp -o $@ anull_ref.c $(WDSP_LNK)
+
+#
 # test_capture drives the *real* writer, so its copy of diversity_auto.c
 # has to be the one with the capture hook compiled in.
 #
@@ -107,6 +119,6 @@ endif
 	      $(RADE_LIB) `pkg-config --libs opus` $(LIBS)
 
 clean:
-	rm -rf $(BUILD) replay_rade test_capture score_rade run_ref
+	rm -rf $(BUILD) replay_rade test_capture score_rade run_ref anull_ref
 
 .PHONY: all run score clean
