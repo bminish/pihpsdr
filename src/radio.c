@@ -79,6 +79,7 @@
 #include "store.h"
 #include "vfo.h"
 #include "waterfall.h"
+#include "wdsp_null.h"
 
 #define min(x,y) (x<y?x:y)
 #define max(x,y) (x<y?y:x)
@@ -3230,6 +3231,7 @@ static void radio_restore_state(void) {
     mem_restore_state();
     vfo_restore_state();
     diversity_auto_restore_state();
+    wdsp_null_restore_state();
   }
   //
   // RX/TX profiles are needed on the client side as well,
@@ -3456,6 +3458,7 @@ void radio_save_state(void) {
     mem_save_state();
     vfo_save_state();
     diversity_auto_save_state();
+    wdsp_null_save_state();
   }
   //
   // Toolbar, Sliders, Mode settings (RX/TX local audio settings),

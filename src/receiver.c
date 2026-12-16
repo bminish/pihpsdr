@@ -55,6 +55,7 @@
 #include "transmitter.h"
 #include "vfo.h"
 #include "waterfall.h"
+#include "wdsp_null.h"
 
 #define min(x,y) (x<y?x:y)
 #define max(x,y) (x<y?y:x)
@@ -1308,6 +1309,19 @@ void rx_add_iq_samples(RECEIVER *rx, double i_sample, double q_sample) {
 void rx_add_div_iq_samples(RECEIVER *rx, double i0, double q0, double i1, double q1) {
   ASSERT_SERVER();
   double i_sample, q_sample;
+
+  if (wdsp_null_enable) {
+    //
+    // WDSP's Adaptive Null Estimator supplies both multipliers (see
+    // wdsp_null.c). Our own engine is fed as usual, so that switching
+    // back to it finds its statistics current.
+    //
+    if (div_auto_mode != DIV_MANUAL && div_auto_running) { diversity_auto_sample(i0, q0, i1, q1); }
+
+    wdsp_null_mix(rx, i0, q0, i1, q1, &i_sample, &q_sample);
+    rx_add_iq_samples(rx, i_sample, q_sample);
+    return;
+  }
 
   if (div_auto_mode == DIV_MANUAL) {
     //

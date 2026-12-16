@@ -25,8 +25,9 @@ On `devel/wdsp220` (WDSP 2.20 work, plan in [wdsp220-plan.md](wdsp220-plan.md)):
 | ID | Kind | Summary | Commit | Notes | Tested |
 |---|---|---|---|---|---|
 | LC-082 | WDSP | TAPR's `anull.c` (2.20 Adaptive Null Estimator) added unmodified; upstream's import has `anull.h` and calls from `div.c` but not the file | `d16e4b70` | Not offered upstream yet: draft [wdsp220-notes-dl1ycf.md](wdsp220-notes-dl1ycf.md), not sent | `test_anull` (LT-041) |
+| LC-083 | Feature | **WDSP Null** development console: WDSP 2.20's estimator as a weight source beside our engine (Guide §8.7.6), every mode (Floor, Passband, Passband NNR, Combine) and every tunable and readout; one button in the Diversity menu | (this commit) | Ours for on-air testing; not for upstream as it stands, see [wdsp220-plan.md](wdsp220-plan.md#step-5-expose-the-estimator-lc-083-on-console-built-see-as-built) | `test_wdsp_null` (LT-043) |
 
-The next change takes **LC-083**, the next tooling entry **LT-043** (numbering is shared with the experimental branches, see above).
+The next change takes **LC-084**, the next tooling entry **LT-044** (numbering is shared with the experimental branches, see above).
 
 ### Deferred and dropped
 

@@ -28,6 +28,7 @@
 #include "rade_correlator.h"
 #include "receiver.h"
 #include "vfo.h"
+#include "wdsp_null_menu.h"
 
 #ifdef DIVERSITY_CAPTURE
   //
@@ -268,6 +269,17 @@ static void cleanup(void) {
 
 static gboolean close_cb(void) {
   cleanup();
+  return TRUE;
+}
+
+//
+// devel/wdsp220 (LC-083): the WDSP 2.20 Adaptive Null Estimator's own
+// dialog (wdsp_null_menu.c). One button here and nothing else.
+//
+static gboolean wdsp_null_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  GtkWidget *parent = GTK_WIDGET(gtk_window_get_transient_for(GTK_WINDOW(dialog)));
+  cleanup();
+  wdsp_null_menu(parent);
   return TRUE;
 }
 
@@ -1074,6 +1086,9 @@ void diversity_menu(GtkWidget *parent) {
   gtk_widget_set_name(btn, "close_button");
   g_signal_connect (btn, "button-press-event", G_CALLBACK(close_cb), NULL);
   gtk_grid_attach(GTK_GRID(grid), btn, 0, 0, 2, 1);
+  btn = gtk_button_new_with_label("WDSP Null...");
+  g_signal_connect(btn, "button-press-event", G_CALLBACK(wdsp_null_cb), NULL);
+  gtk_grid_attach(GTK_GRID(grid), btn, 8, 0, 3, 1);
   //
   // First row: basic controls
   //
