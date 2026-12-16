@@ -250,11 +250,12 @@ static void cleanup(void) {
     level_b = NULL;
 #endif
     gtk_widget_destroy(tmp);
-    sub_menu = NULL;
+    // devel/wdsp220 (LC-083): a window of its own, not sub_menu, so that
+    // it stays open beside the WDSP Null dialog; sub_menu and active_menu
+    // belong to whatever menu is open.
     win_centre_btn = NULL;
     win_width_btn = NULL;
     coh_scale = NULL;
-    active_menu  = NO_MENU;
     radio_save_state();
 #ifdef DIVERSITY_CAPTURE
     //
@@ -274,12 +275,11 @@ static gboolean close_cb(void) {
 
 //
 // devel/wdsp220 (LC-083): the WDSP 2.20 Adaptive Null Estimator's own
-// dialog (wdsp_null_menu.c). One button here and nothing else.
+// dialog (wdsp_null_menu.c), opened beside this one for side-by-side
+// comparison.
 //
 static gboolean wdsp_null_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
-  GtkWidget *parent = GTK_WIDGET(gtk_window_get_transient_for(GTK_WINDOW(dialog)));
-  cleanup();
-  wdsp_null_menu(parent);
+  wdsp_null_menu(GTK_WIDGET(gtk_window_get_transient_for(GTK_WINDOW(dialog))));
   return TRUE;
 }
 
@@ -1065,6 +1065,13 @@ static void coh_cb(GtkWidget *widget, gpointer data) {
 
 void diversity_menu(GtkWidget *parent) {
   GtkWidget *btn, *lbl;
+
+  if (dialog != NULL) {
+    // devel/wdsp220 (LC-083): already open as a window of its own
+    gtk_window_present(GTK_WINDOW(dialog));
+    return;
+  }
+
   dialog = gtk_dialog_new();
   gtk_window_set_transient_for(GTK_WINDOW(dialog), GTK_WINDOW(parent));
   GtkWidget *headerbar = gtk_header_bar_new();
@@ -1365,7 +1372,6 @@ void diversity_menu(GtkWidget *parent) {
   gtk_container_add(GTK_CONTAINER(acontainer), agrid);
   //
   gtk_container_add(GTK_CONTAINER(content), grid);
-  sub_menu = dialog;
   gtk_widget_show_all(dialog);
 
   //
