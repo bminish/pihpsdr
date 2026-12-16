@@ -237,8 +237,12 @@ def main():
         wl = np.concatenate(([1.0 + 0j], w[:-1]))   # one block late; run_ref starts at w = 1
         loaded.append((r, ok, coh, wl))
 
-    firsts = [int(np.argmax(ok)) if ok.any() else nb for _, ok, _, _ in loaded[:2]]
-    common = max(firsts) + 2
+    # A run that never acts (anull_ref on a capture with no local noise
+    # applies no weight at all) has no cold start to take out: it is left
+    # out of the choice of the common start, not allowed to push it past
+    # the end of the capture.
+    firsts = [int(np.argmax(ok)) for _, ok, _, _ in loaded[:2] if ok.any()]
+    common = (max(firsts) + 2) if firsts else nb
 
     print(f"# {cap.split('/')[-1]}: {nb} blocks, {100 * np.mean(sig):.0f} % signal; "
           f"arm0 {arm0:+.2f} dB, arm1 {arm1:+.2f} dB")
@@ -248,8 +252,11 @@ def main():
     for r, ok, coh, wl in loaded:
         noise = ~sig[:len(ok)]
         wdb = 20 * np.log10(np.maximum(np.abs(wl), 1e-6))
+        # "from N" is n/a when one of the first two runs never acts (anull_ref
+        # on a capture with no local noise applies no weight at all)
+        frm = f"{snr(wl, common):+9.2f}" if common < nb else f"{'n/a':>9s}"
         print(f"{r.split('/')[-1][:34]:34s} {snr(wl):+7.2f} {snr(wl) - max(arm0, arm1):+7.2f} "
-              f"{snr(wl, common):+9.2f} "
+              f"{frm} "
               f"{100 * np.mean(ok[sig[:len(ok)]]):7.1f}% {100 * np.mean(ok[noise]):8.1f}% "
               f"{np.percentile(coh[noise], 95):11.3f} "
               f"{np.median(wdb[sig[:len(ok)]]):+8.1f} {np.median(wdb[noise]):+9.1f}")
