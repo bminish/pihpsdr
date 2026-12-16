@@ -22,7 +22,7 @@ CFLAGS  = -O2 -Wall -I$(TOP)/src -I$(TOP)/wdsp \
 LIBS    = `pkg-config --libs gtk+-3.0 fftw3f` -lm
 SRC     = $(TOP)/src/diversity_auto.c $(TOP)/src/rade_correlator.c
 
-all: test_modes_live test_window test_rade test_digital test_props test_modal test_cw test_rates test_anull bench_cpu bench_nf
+all: test_modes_live test_window test_rade test_digital test_props test_modal test_cw test_rates test_anull test_wdsp_null bench_cpu bench_nf
 
 test_modes_live: test_modes_live.c $(SRC)
 	$(CC) $(CFLAGS) -o $@ $< $(SRC) $(LIBS)
@@ -65,8 +65,15 @@ $(WDSP_A): FORCE
 
 FORCE:
 
-test_anull: test_anull.c $(WDSP_A)
-	$(CC) -O2 -Wall -I$(TOP)/wdsp -o $@ $< $(WDSP_LNK)
+test_anull: test_anull.c $(TOP)/src/wdsp_null_ids.h $(WDSP_A)
+	$(CC) -O2 -Wall -I$(TOP)/wdsp -I$(TOP)/src -o $@ $< $(WDSP_LNK)
+
+#
+# src/wdsp_null.c, the console half of the estimator, against the real
+# libwdsp.a with the piHPSDR globals it reads stubbed. See its head.
+#
+test_wdsp_null: test_wdsp_null.c $(TOP)/src/wdsp_null.c $(TOP)/src/wdsp_null.h $(TOP)/src/wdsp_null_ids.h $(WDSP_A)
+	$(CC) $(CFLAGS) -o $@ $< $(TOP)/src/wdsp_null.c `pkg-config --libs gtk+-3.0` $(WDSP_LNK)
 
 bench_cpu: bench_cpu.c $(SRC)
 	$(CC) $(CFLAGS) -o $@ $< $(SRC) $(LIBS)
@@ -115,7 +122,7 @@ pi5-bench.tar.gz: bench_cpu.c pi_bench_standalone.c pi5/run_pi5.sh pi5/compare_p
 	tar czf $@ pi5-bench
 	rm -rf pi5-bench
 
-run: test_modes_live test_window test_rade test_digital test_props test_modal test_cw test_rates test_anull
+run: test_modes_live test_window test_rade test_digital test_props test_modal test_cw test_rates test_anull test_wdsp_null
 	./test_props
 	@echo
 	./test_modal
@@ -133,10 +140,12 @@ run: test_modes_live test_window test_rade test_digital test_props test_modal te
 	./test_rates
 	@echo
 	./test_anull
+	@echo
+	./test_wdsp_null
 
 bench: bench_cpu bench_nf
 	./bench_cpu
 	./bench_nf
 
 clean:
-	rm -f test_anull test_modes_live test_window test_rade test_digital test_props test_modal test_cw test_rates bench_cpu bench_nf nf_select.inc pi_bench_standalone.c pi5-bench.tar.gz
+	rm -f test_anull test_wdsp_null test_modes_live test_window test_rade test_digital test_props test_modal test_cw test_rates bench_cpu bench_nf nf_select.inc pi_bench_standalone.c pi5-bench.tar.gz
