@@ -1,7 +1,7 @@
 # WDSP 2.20: rebase plan and diversity-nulling exposure
 
 Branch `devel/wdsp220`, made 2026-12-16 from `TEST` (`5e7f3194`). Status (2026-12-16):
-**step 1 done and force-pushed to `origin/TEST`; step 2 done (`d16e4b70`, `5b2d5d64`); step 3 next.**
+**step 1 done and force-pushed to `origin/TEST`; step 2 done (`d16e4b70`, `5b2d5d64`); §5b level 2 run on the existing captures, floor mode only: [wdsp220-bench.md](wdsp220-bench.md); step 3 next.**
 Draft note for dl1ycf, kept for later and NOT SENT: [wdsp220-notes-dl1ycf.md](wdsp220-notes-dl1ycf.md).
 
 ## 1. What upstream did (2026-12-16 fetch)
