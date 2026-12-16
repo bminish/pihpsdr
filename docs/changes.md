@@ -25,7 +25,15 @@ Everything else in this file is done; this is what is left. Detail and the close
 | [LC-087](changes/lc-engine.md#lc-087) | Fix | Following the RX filter, the Carrier reference's search window (AM, SAM, CW) and the CW tone pick are centred on the dial (the pitch in CW), not the middle of the filter | diversity_auto.c, diversity_auto.h, rx_panadapter.c | — | Local. Not run on the radio |
 | [LC-088](changes/lc-engine.md#lc-088) | Fix | A mode change between a group set to Floor or NNR and one set to Sum, Null or Best starts or stops our engine (it left it off, with the weight frozen) | diversity_auto.c, radio.h | — | Local. Not run on the radio |
 
-LC-059 to LC-063 arrived in `30b327e2` (2026-10-27) and moved to [accepted.md](changes/accepted.md); how that was checked: [upstream-reconcile.md](changes/upstream-reconcile.md#2026-10-30-the-third-reconcile). The next change takes **LC-089** (numbering is shared with the experimental branches, see above).
+LC-059 to LC-063 arrived in `30b327e2` (2026-10-27) and moved to [accepted.md](changes/accepted.md); how that was checked: [upstream-reconcile.md](changes/upstream-reconcile.md#2026-10-30-the-third-reconcile).
+
+On `devel/wdsp220` (WDSP 2.20 work, plan in [wdsp220-plan.md](wdsp220-plan.md)):
+
+| ID | Kind | Summary | Commit | Notes | Tested |
+|---|---|---|---|---|---|
+| LC-082 | WDSP | TAPR's `anull.c` (2.20 Adaptive Null Estimator) added unmodified; upstream's import has `anull.h` and calls from `div.c` but not the file | `d16e4b70` | Not offered upstream yet: draft [wdsp220-notes-dl1ycf.md](wdsp220-notes-dl1ycf.md), not sent | `test_anull` (LT-041) |
+
+The next change takes **LC-083**, the next tooling entry **LT-042** (numbering is shared with the experimental branches, see above).
 
 ### Deferred and dropped
 

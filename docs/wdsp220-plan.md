@@ -1,0 +1,288 @@
+# WDSP 2.20: rebase plan and diversity-nulling exposure
+
+Branch `devel/wdsp220`, made 2026-12-16 from `TEST` (`5e7f3194`). Status (2026-12-16):
+**step 1 done and force-pushed to `origin/TEST`; step 2 done (`d16e4b70`, `5b2d5d64`); step 3 next.**
+Draft note for dl1ycf, kept for later and NOT SENT: [wdsp220-notes-dl1ycf.md](wdsp220-notes-dl1ycf.md).
+
+## 1. What upstream did (2026-12-16 fetch)
+
+`upstream/TEST` moved `4e63ad25` → `c50a2115`, three commits:
+
+| Commit | What | Effect on us |
+|---|---|---|
+| `93b25b99` | `profiles.c` typo: "free" RX/TX profiles were not stored | Bug fix, take it. One line, no conflict expected. |
+| `f4272a88` | PS menu "SetPK" spin button | PureSignal UI only. |
+| `c50a2115` | **WDSP 2.20** | 161 files, `wdsp/` only. 312k lines in the stat, 39k ignoring CR/whitespace (formatting churn). Adds `anull.h`, `functions.c/h`; deletes `impulse_cache.c/h`, `syncbuffs.c/h`. |
+
+`upstream/master` also moved (TCI, XIT increment, scroll handler, profiles typo, ...). That's normal
+master/TEST divergence and doesn't need action here.
+
+### How dl1ycf's `wdsp/` differs from TAPR 2.2.0
+
+TAPR source: `~/sdr/OpenHPSDR-wdsp/wdsp 2.2.0/Source` (cloned 2026-12-16, HEAD `92e842f`).
+Compared with CR stripped:
+
+- **`anull.c` is left out.** `anull.h` is in, and `div.c` calls `anull_active`, `anull_feed` and
+  `anull_weights`. `libwdsp.a` builds with those three undefined in `div.o`. pihpsdr still links
+  (built and checked) because nothing in `src/` calls WDSP's Diversity Mixer (`xdivEXT`), so `div.o`
+  is never pulled in. Once anyone calls `create_divEXT`, the link fails.
+- He keeps NR4 (`sbnr.c/h`, hooks in `RXA.c/h`, `comm.h`, `wdsp.h`) and the Linux build files
+  (`Makefile`, `make_*.c`, `zetaHat.bin`). These are his, as before.
+- Whitespace-only changes in `icfir.h` and `zetaHat.c`.
+
+TAPR `anull.c` builds on Linux against his tree with `-Wall` and no warnings. Every WDSP symbol it
+needs is already in `libwdsp.a` (`wdsp_beginthread`, the critical sections, `nnet`, fftw plans).
+
+## 2. What WDSP 2.20 offers for diversity (Guide §8.6, §8.7)
+
+**Adaptive Null Estimator** (`anull.c`, up to 4 instances, up to 8 streams each). It works in the
+frequency domain on ~21 ms frames, ~47 Hz bins at every rate, and runs on its own worker thread. It
+only *estimates* a multiplier. Something else applies it: WDSP's mixer through `SetEXTDIVAutoNull`,
+or "another combiner" (§8.7.6), which is our case.
+
+- **Floor mode** (default): nulls broadband local noise, taking the multiplier from the estimation
+  band *outside* the passband. It corrects for inter-path delay. Below the coherence threshold it
+  applies nothing ("No local noise").
+- **Passband mode**: the operator presses Acquire between overs. It tracks the target, holds while
+  the wanted station covers it, and re-captures after a jump.
+- **Passband + NNR**: an NNR network marks the wanted signal and the estimator acquires by itself.
+  It costs the most CPU (Pi warning in the guide). Voice and CW only, not data modes.
+- **Combining** (experimental, simulation only): max-SNR weights, including a reference-stream
+  weight that is no longer 1. It overlaps with what our engine does.
+- **Diagnostics**: `GetEXTANULLInfo` (16 values: state, coherence, depth, passband change, delay,
+  dropped frames, **sync events**, ...), `GetEXTANULLCombineInfo`, `GetEXTANULLSearchInfo`.
+- **Sync check** (§8.7.7): both DDCs on the same ADC and the same frequency should read coherence
+  1.000, multiplier −1, delay 0. A whole-sample delay or sync events mean the firmware doesn't keep
+  the DDCs aligned. This is cheap and worth having in any case.
+
+**Conflict with our settled decisions:** the estimator has its own timers (0.5 s re-capture, the
+3 dB "grew and stayed" hold, ~0.1 s restart). [settled-decisions.md](changes/settled-decisions.md)
+forbids hangs and timeouts **in our engine**. We expose WDSP's estimator as WDSP built it and
+measure it. We don't patch WDSP to fit our rules, and we don't copy its timers into our engine.
+
+## 3. Our WDSP patch, and why it must be ported, not re-applied
+
+Only `feature/diversity-binaural` (and the stale `devtest/everything`) touches `wdsp/`: the paired
+AGC, about 528 lines.
+
+| File | Our change | 2.20 status |
+|---|---|---|
+| `wcpAGCpair.c` (new) | the rendezvous between two channels' AGCs | Reads `struct _wcpagc` fields. **2.20 moved the struct out of `wcpAGC.h` into `wcpAGC.c`**, so the file no longer compiles. |
+| `wcpAGC.h`, `wcpAGC.c` | pair hook (+3 / +5 lines) | `git apply --check` **fails** on `wcpAGC.h`. `wcpAGC.c` changed by 347 lines. |
+| `iobuffs.c/h` | `fexchange0_submit` / `_collect`, the two halves of `fexchange0` | The text applies, **but `fexchange0` was rewritten**: bounds check and `WDSP_EXCH_CHANNEL`, `iob.pe` → `iob.p`, an `exchange` check inside `csEXCH`, new `r1_pending`/`r1_buffs` accounting with an overflow error, `ReleaseSemaphore` failure handling. Our halves are a copy of the *old* body, so they would be **wrong without any conflict showing**. They must be re-derived from the new `fexchange0`. |
+| `wdsp.h` | 3 exports | Applies (offset 68/73). |
+| `Makefile` | object + dep lines | Dep lines name `impulse_cache.h` and `syncbuffs.h`, both **deleted** in 2.20. Regenerate them. |
+
+Porting `wcpAGCpair.c`: move `struct _wcpagc` into a private header (`wcpAGC_priv.h`, included by
+`wcpAGC.c` and `wcpAGCpair.c`), so the pair logic stays in our file. That changes only a few lines
+of `wcpAGC.c` and keeps the next WDSP update a small merge. The alternative is to put the pair code
+inside `wcpAGC.c`, which makes every later TAPR update conflict there.
+
+`feature/rade-native` and `feature/synth-sidetone` don't touch `wdsp/`.
+
+## 4. Steps
+
+Each step builds, and `make -C test/diversity run` passes, before the next. LC numbers start at
+**LC-082**. Force-pushes go to `origin` only, and only with the owner's OK.
+
+### Step 1: re-sync the base (routine, like 2026-11-21)
+
+```sh
+git tag backup/TEST-pre-rebase-20261216 TEST
+git switch -c TEST-rebase-20261216 TEST
+git rebase upstream/TEST          # one tooling commit, touches no wdsp/: expect a clean replay
+make clean && make DIVCAP=1 && make -C test/diversity run
+```
+
+**Done 2026-12-16:** tag `backup/TEST-pre-rebase-20261216` (= `5e7f3194`); `TEST-rebase-20261216`
+= `429229ca` on `c50a2115`, a clean replay with no conflicts. `make clean && make DIVCAP=1` builds;
+the only warnings are two `-Wformat-truncation` in `src/tci.c`, upstream's file. `make -C
+test/diversity run`: rc 0, 43 PASS. The 4 FAIL lines all fall under the 5 "KNOWN GAP, not counted"
+entries (scheme migrations upstream dropped; the empty-band stand-down decided against in T-026).
+
+Then `TEST` = `TEST-rebase-20261216`, and the force-push waits for an OK. Rebase `devel/wdsp220` onto
+the new `TEST`. Record the re-sync in `upstream-reconcile.md`.
+
+### Step 2: complete WDSP 2.20 (LC-082, WDSP-local)
+
+Add TAPR `anull.c` verbatim (CRLF normalised like the rest of `wdsp/`), plus its `Makefile` entry and
+deps. Nothing else in `wdsp/`. Smoke test: a small C harness that creates `anullEXT` with 2 streams,
+feeds it two copies of one noise stream (expect coherence ≈ 1, multiplier −1, delay 0), then noise
+plus an independent signal (expect a null on the floor). This goes in `test/diversity`.
+**Done 2026-12-16:** LC-082 `d16e4b70` (TAPR `anull.c`, byte-identical, already LF; Makefile
+lines hand-made since `makedepend` isn't installed), LT-041 `5b2d5d64` (`test_anull`, in `make run`).
+pihpsdr builds clean with `DIVCAP=1`; `make -C test/diversity run`: rc 0, 84 PASS (41 of them
+`test_anull`), the same 4 known-gap lines. `test_anull` results: sync check exact at 48/96/192/384 kHz
+(coherence 1.0000, 1.0000 at 180.00°, delay 0, no sync events, no drops). Floor mode at 48 and 192
+kHz: multiplier within 0.06 % of the cancelling one, null −33.0 dB = the ideal weight's (receiver
+noise 40 dB down sets it). No local noise: state 3, weights 1, 0. All on synthetic signals; nothing
+yet on real captures.
+
+Learned for the replay tool: the estimator drops a frame if its worker is busy (`info[8]`), so a
+file fed faster than the worker loses frames at random. Feed one transform (`info[13]` samples),
+then wait for `info[7]` to count it. `test_anull`'s `feed()` does this. `info[6]` (delay) reads
+~1e-10 on these signals, so it looks like seconds (not confirmed from the source).
+
+**Upstream: not now.** It's too early. The finding and its evidence are written up in
+[wdsp220-notes-dl1ycf.md](wdsp220-notes-dl1ycf.md), with a checklist for sending (owner's go-ahead,
+re-check on his tree, Pi/macOS build). We don't push anywhere but `origin`.
+
+### Step 3: port the paired AGC (re-expressed LC-077 to LC-081 WDSP part)
+
+Rebase `feature/diversity-binaural` onto the new base into `devel/wdsp220`. Port it as described in
+§3: private header, `fexchange0_submit`/`_collect` re-derived from the 2.20 `fexchange0` (keep
+`csEXCH` held from submit to collect, plus the new `r1_pending` accounting and error codes),
+regenerated deps. Then run **`test/binaural`** (`test_agcpair`), which our memory rule requires
+after any WDSP update, plus the ears suite.
+
+### Step 4: bring in the other feature branches
+
+Rebase `feature/rade-native` and `feature/synth-sidetone` onto `devel/wdsp220`. Neither touches
+`wdsp/`. Conflicts, if any, will be in `src/receiver.c`, `radio.c` and the `Makefile`.
+`devel/wdsp220` becomes the integration branch that `devtest/everything` used to be. Retire
+`devtest/everything` (34 behind, an old copy of the AGC patch) once this works.
+
+### Step 5: expose the estimator (LC-083 on)
+
+Route A, recommended: **the estimator next to our combiner** (§8.7.6). Feed `xanullEXT` the same two
+streams the engine sees (the combine point in `receiver.c`, before `fexchange`), read
+`GetEXTANULLWeights`, and let the engine apply them as a new weight source.
+
+- Engine (`diversity_auto.c`, ours): new setting `div_null_mode`: Off / Floor / Passband / Passband
+  NNR, with optional Combine. It runs the estimator's lifecycle exactly as §8.7.5 lists: flush and
+  set the rate on band/antenna/rate change; set passband + shift on every filter/RIT/CW change; pick
+  the NNR slot from the mode (0 voice, 2 CWL/CWU, never in data modes); for CW, a 200 to 3000 Hz
+  estimation passband on the receiver's sideband.
+- The engine's own weight and the estimator's stay separate variables (ownership rule 2).
+  `auto_div_*` gets the estimator's result only while that source is selected. No silent fallback
+  to our references if the estimator is unacquired; show its state instead (rule 3).
+- Status out (engine-owned): state word per the §8.7.8 table, info[4] "Nulling −N dB",
+  SearchInfo "Searching n / 8", and dropped frames + sync events watched (a warning, not a number).
+- Menu: Mode, Acquire, Hold, "Copy to manual" (weights → `man_div_*`). This is dl1ycf's file, so it
+  gets the **minimal** menu half in our LC plus a write-up in `menu-notes-dl1ycf.md`.
+- Mode-dependent bits (NNR slot, CW passband rule) go to `profiles.c` (rule 4).
+- `diversity_capture` records the estimator's info[] per block, so replays can score it.
+- Client/server: deferred, as with everything else.
+
+Route B, **not as the radio's path, but as a comparison**: switching pihpsdr to WDSP's own
+`xdivEXT` mixer would replace dl1ycf's mixer in `src/` and drop our references (RADE, CW, Carrier,
+Window). As a *test configuration*, though, the whole WDSP chain (`xdivEXT` + `anull`, every mode,
+Combine on and off) is our best outside check on our own design. See §5b.
+
+## 5. Benchmarks (step 6, before any air time)
+
+1. **No regression from 2.20 alone.** On the step 1 build: `make -C test/diversity run` (functional
+   suite), `bench_cpu` paced and hot, `pi_bench` bundle on the i7-12700K and the CM5, compared
+   against `docs/bench/pi5-rerun-20261008.md`. 2.20 changed NNR/`nnet`, `emnr`, `channel.c`,
+   `iobuffs`, `resample` and `rmatch`, so check rates up to 1536 kHz (`test_rates`).
+2. **Paired AGC:** `test/binaural`, ears suite, before and after the port (the same numbers, or the
+   difference explained).
+3. **Estimator CPU:** add anull to `bench_cpu`/`pi_bench` per mode (Floor, Passband, Passband NNR
+   Standard, NNR Premium) at 48/96/192/384 kHz, as a share of one Pi core, paced. Watch info[8]
+   (dropped frames) on the Pi: the guide expects NNR to struggle there.
+4. **Offline replay of existing DIVCAP captures** (`divcap_replay`, `run_ref`, `score_rade`,
+   `score_radev2`): run the estimator over the T-0xx captures and score
+   - passband noise reduction (info[4]) and coherence on the local-noise captures;
+   - RADE V1/V2 synced frames / aux bit errors: estimator (null, then null+combine) vs our engine vs
+     arm 0 alone;
+   - false acquisition on CW/SSB/tune carriers (this matters for RADE V2, per T-027).
+   Report what was measured and nothing beyond it (the LC-037 lesson).
+
+## 5b. WDSP's native chain vs ours: comparison and design check
+
+WDSP's mixer itself (`div.c`) is a weighted complex sum, `out = Σ wᵢ·zᵢ`. A new weight is ramped
+linearly across one buffer. The decisions are all in `anull`. Ours: `z0 + w·z1` with arm 0 fixed at
+1 (`receiver.c:1315`, `:1324`), then `div_norm` levelling to arm 0's level (LC-055), with the weight
+from `diversity_auto.c` (Sum / Best / Null, references Window, CW, FSK/Digital, Carrier, RADE V1).
+So the comparison runs at two levels.
+
+### What it can confirm or disprove
+
+| Our decision | WDSP 2.20's choice | Settled by |
+|---|---|---|
+| No hang, no timeout anywhere (settled #1, measured LC-014) | Timers: ~0.5 s re-capture after a jump, hold on a 3 dB rise until Acquire, restart on a sudden path change | Replay the LC-014 lock-drop captures through both; synced frames / decode |
+| Hold the last weight through fades (settled #2) | Passband modes hold while obscured: **same** | Expect agreement; a difference would be a finding |
+| No empty-band stand-down (settled #5, T-026) | Floor mode below threshold applies **no** multiplier: the reference passes alone, which *is* a stand-down to arm 0 | The 27 T-026 captures with empty stretches: dead-air level vs arm 0; and the dead-arm-0 capture, where falling back to the reference is the wrong answer |
+| Decision taken from an analysis window in the passband (Window/Null) | Floor: estimated **outside** the passband; passband: acquire/NNR-masked | Local-noise captures: passband reduction, and how much the wanted signal moves |
+| Auto bin width, 24 / 12 Hz (LC-050 to LC-053) | Fixed ~47 Hz, ~21 ms frames | Same captures: null depth and tracking. Also bench CPU |
+| Level output: output held at arm 0's level (LC-055) | Combine: noise floor held where the null puts it, signal rises, AGC takes it up | Listening plus measured output level/SNR. Does either pump the AGC? |
+| Noise-weighted gain, still to be built (T-027) | Combine **is** a noise-measured max-SNR weight | If Combine wins on the T-027-type captures, that's evidence for building ours, or for using WDSP's estimate as its input |
+| Signal-specific references (RADE pilots, CW, Carrier); RADE V2 blind scalar weight | Signal-agnostic; NNR for voice/CW | RADE V1/V2 captures: decode, aux bit errors, false lock on CW/SSB/tune carriers |
+| Arm 0 weight fixed at 1 | Reference weight ≠ 1 under Combine | Check the ratio rule (§8.7.9) gives the same output up to level |
+| Weight slew (ours) | Linear across one buffer | Mixer-level test below: clicks/transients at a step |
+| (no equivalent found yet: to check) | Measures and corrects the inter-path delay; counts sync events | Find out whether our engine does either. If not, is a delay ever large enough to matter on our antennas? |
+
+Every row is a question, not a forecast. Results are reported as measured, with "not measured"
+where they aren't (the LC-037 lesson). A settled decision changes only if a capture shows our
+current rule failing (settled-decisions.md, preamble).
+
+### Level 1: the mixers alone
+
+Drive both mixers with the **same** weight sequence (from a capture's logged weights, plus
+synthetic steps) on the same capture, then diff the outputs. Agreement apart from the ramp shape
+isolates every later difference to the estimators. The steps show what each ramp does to the
+audio (click energy at a 180° step, for example).
+
+### Level 2: whole chains, offline (the main benchmark)
+
+New tool `test/diversity/devtools/wdsp_div_replay` (links `libwdsp.a` with `anull.c`). It reads a
+DIVCAP capture and runs on identical input:
+
+1. our engine (as `run_ref` does), each relevant reference;
+2. `xdivEXT` + `anull`: Floor, Passband (Acquire from a scripted time, or several), Passband NNR
+   (voice/CW slot by mode), each with Combine off and on;
+3. arm 0 alone and arm 1 alone, as baselines;
+4. optionally, our mixer driven by `anull`'s weights (Route A, which is what we'd ship).
+
+It writes the mixed IQ, the per-block weight, `GetEXTANULLInfo`/`CombineInfo`/`SearchInfo`, and
+our engine's status, all with timestamps. Scoring reuses what exists: `score_rade` / `score_radev2`
+on RADE captures; passband noise and output level; time to first null / first lock; and weight
+jumps and their timing. CPU goes into `bench_cpu` / `pi_bench` per configuration and rate.
+
+Captures: every capture that has a finding behind it (LC-014, T-026, T-027, T-030, the RADE V2 160 m
+set T-028 to T-035, the AM 1008 set), plus new ones taken for this (§6).
+
+### Level 3: on air, side by side
+
+Fading makes sequential A/B weak. Two ways to compare the chains at the same instant:
+
+- **Record and replay (needs no new radio code):** take DIVCAP captures on air, then run every chain
+  over them offline. This is the default; most of §6 is captures.
+- **Live A/B (feasibility to check first):** run the WDSP chain on the same two DDC streams in
+  parallel with ours, feeding a second RXA channel or one ear of the binaural output, so the operator
+  hears both at once. It's only worth building if replay leaves questions that need ears.
+  Capture-build only (`DIVCAP=1`), never upstream.
+
+## 6. On-air test plan (step 7)
+
+Captures are taken from the desktop, and I record each one in `test-findings.md` under the next free
+T number (T-036 unless one has been taken since). ADC1/ADC2 names in all notes.
+
+| # | Test | Pass looks like |
+|---|---|---|
+| A | **Sync check:** both DDCs on ADC1, same frequency, every rate 48 to 384 kHz, then retune and change rate | coherence 1.000, multiplier −1, delay 0, sync events 0; repeated for P1 and P2 |
+| B | Floor mode on a known local hash (the 160 m / 80 m captures' source) | "Nulling" in ≲0.1 s after a band change; info[4] figure recorded against our engine on the same capture |
+| C | Passband mode on an in-passband warble, Acquire between overs | acquires in ~0.2 s, holds through overs; note when re-Acquire is needed |
+| D | Passband NNR on SSB with the warble, desktop and Pi | acquires without Acquire; dropped frames on the Pi |
+| E | CW: narrow filter, estimator given 200 to 3000 Hz | null heard in the narrow filter; no CW-model nulling of the wanted CW |
+| F | Data modes: floor/passband only, never NNR; RADE V2 with the estimator as the weight source | no false lock on CW/SSB/tune carriers; decode vs our engine |
+| G | Combine (experimental) on fading DX, ADC1 inverted L / ADC2 loop | 1 % point and average vs null-only vs our engine; whether the antennas fade independently enough |
+| H | MW/AM (MW_dual / MW_loop_bev configs) | AM behaviour (the guide says unevaluated) |
+| I | Regression on air: PureSignal (2.20 retuned it), binaural ears, synth sidetone, RADE native | unchanged behaviour |
+
+Client/server sessions are not tested in this round (deferred).
+
+## 7. Order and decision points
+
+1. Step 1 re-sync → **OK needed to force-push `origin/TEST`.**
+2. Steps 2 and 3 → benchmarks 1 and 2. If the AGC port changes `test/binaural` numbers, stop and
+   explain before going on.
+3. Right after step 2, build `wdsp_div_replay` (§5b level 1 and 2; it needs only `libwdsp.a` with
+   `anull.c`) and run the WDSP chain over the existing captures. Its results shape step 5: which
+   anull modes are worth exposing, and whether any of our settled decisions needs a new capture.
+4. Step 4.
+5. Step 5, engine first, then the minimal menu → benchmarks 3 and 4, and §5b row 4 (our mixer on
+   anull's weights).
+6. On-air A first (if sync fails, nothing else about the null can be trusted), then B to I.
+7. Whether and when to send [wdsp220-notes-dl1ycf.md](wdsp220-notes-dl1ycf.md): owner's call, not before the
+   sending checklist there is complete.
