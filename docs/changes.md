@@ -18,7 +18,15 @@ Everything else in this file is done; this is what is left. Detail and the close
 
 ### Pending: local, not yet in upstream
 
-None. LC-059 to LC-063 arrived in `30b327e2` (2026-10-27) and moved to [accepted.md](changes/accepted.md); how that was checked: [upstream-reconcile.md](changes/upstream-reconcile.md#2026-10-30-the-third-reconcile). The next change takes **LC-082** (numbering is shared with the experimental branches, see above).
+On `TEST`: none. LC-059 to LC-063 arrived in `30b327e2` (2026-10-27) and moved to [accepted.md](changes/accepted.md); how that was checked: [upstream-reconcile.md](changes/upstream-reconcile.md#2026-10-30-the-third-reconcile).
+
+On `devel/wdsp220` (WDSP 2.20 work, plan in [wdsp220-plan.md](wdsp220-plan.md)):
+
+| ID | Kind | Summary | Commit | Notes | Tested |
+|---|---|---|---|---|---|
+| LC-082 | WDSP | TAPR's `anull.c` (2.20 Adaptive Null Estimator) added unmodified; upstream's import has `anull.h` and calls from `div.c` but not the file | `d16e4b70` | Not offered upstream yet: draft [wdsp220-notes-dl1ycf.md](wdsp220-notes-dl1ycf.md), not sent | `test_anull` (LT-041) |
+
+The next change takes **LC-083**, the next tooling entry **LT-042** (numbering is shared with the experimental branches, see above).
 
 ### Deferred and dropped
 
