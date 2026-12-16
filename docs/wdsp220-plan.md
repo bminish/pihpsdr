@@ -120,8 +120,8 @@ yet on real captures.
 
 Learned for the replay tool: the estimator drops a frame if its worker is busy (`info[8]`), so a
 file fed faster than the worker loses frames at random. Feed one transform (`info[13]` samples),
-then wait for `info[7]` to count it. `test_anull`'s `feed()` does this. `info[6]` (delay) reads
-~1e-10 on these signals, so it looks like seconds (not confirmed from the source).
+then wait for `info[7]` to count it. `test_anull`'s `feed()` does this. `info[6]` (delay) is in
+seconds: the phase slope in rad/Hz over 2π (TAPR `anull.c:134`, `:2184`).
 
 **Upstream: not now.** It's too early. The finding and its evidence are written up in
 [wdsp220-notes-dl1ycf.md](wdsp220-notes-dl1ycf.md), with a checklist for sending (owner's go-ahead,
