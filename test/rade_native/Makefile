@@ -1,9 +1,13 @@
 # Harness for the native RADE work. Needs librade: tools/rade/build_rade.sh
 ROOT  := ../..
-RSRC  := $(ROOT)/third_party/rade_c-src/src
-RBLD  := $(ROOT)/third_party/rade_c-build/src
-OPUS  := $(ROOT)/third_party/rade_c-build/build_opus-prefix/src/build_opus
-CFLAGS := -O2 -Wall -std=gnu11 -I$(RSRC) -I$(OPUS) -I$(OPUS)/include -I$(OPUS)/celt -I$(OPUS)/dnn
+# RADE_SRC_DIR / RADE_BLD_DIR: as tools/rade/build_rade.sh and the main Makefile take them
+RADE_SRC_DIR ?= $(ROOT)/third_party/rade_c-src
+RADE_BLD_DIR ?= $(ROOT)/third_party/rade_c-build
+RSRC  := $(RADE_SRC_DIR)/src
+RBLD  := $(RADE_BLD_DIR)/src
+OPUS  := $(RADE_BLD_DIR)/build_opus-prefix/src/build_opus
+# Opus first: its dnn/freq.h needs Opus's kiss_fft.h, not rade_c's (see rade_native.mk)
+CFLAGS := -O2 -Wall -std=gnu11 -I$(OPUS) -I$(OPUS)/include -I$(OPUS)/celt -I$(OPUS)/dnn -I$(RSRC)
 LDFLAGS := -L$(RBLD) -lrade -lm -Wl,-rpath,$(abspath $(RBLD))
 
 all: rade_tx_iq rade_rx_iq rade_decode_iq wdsp_probe test_geometry test_log test_rx_engine test_tx_engine

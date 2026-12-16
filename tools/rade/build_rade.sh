@@ -8,13 +8,16 @@
 # Both are untracked. Run it again to update; the revision built is printed
 # and written to third_party/rade_c-build/librade.rev.
 # After an update, rebuild piHPSDR (make clean; make RADE_NATIVE=ON).
+# RADE_SRC_DIR and RADE_BLD_DIR build somewhere else, e.g. to try a newer
+# rade_c beside the one in use; piHPSDR then takes the same two
+# (make RADE_SRC_DIR=... RADE_BLD_DIR=...).
 set -e
 for tool in git cmake cc; do
   command -v "$tool" > /dev/null || { echo "build_rade.sh: '$tool' is needed and was not found" >&2; exit 1; }
 done
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-SRC="$ROOT/third_party/rade_c-src"
-BLD="$ROOT/third_party/rade_c-build"
+SRC="${RADE_SRC_DIR:-$ROOT/third_party/rade_c-src}"
+BLD="${RADE_BLD_DIR:-$ROOT/third_party/rade_c-build}"
 [ -d "$SRC/.git" ] || git clone https://github.com/freedv/rade_c "$SRC"
 git -C "$SRC" fetch -q origin
 if [ -n "$RADE_REV" ]; then
