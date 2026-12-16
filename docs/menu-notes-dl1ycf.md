@@ -17,6 +17,12 @@ Register: [changes.md](changes.md); the rules are in
 [changes/ownership.md](changes/ownership.md). Three items below (E3 to E5), plus one small flag, in the order
 we would like a decision.
 
+**Not for you yet (devel/wdsp220 only):** LC-083 adds one button, **WDSP Null...**, to row 0 of the
+Diversity menu. It closes the Diversity menu and opens a separate dialog of ours
+(`wdsp_null_menu.c`) for WDSP 2.20's Adaptive Null Estimator; nothing else in your file changes. It
+is a development console for on-air tests. If the estimator earns a place, what we would offer you is
+a far smaller menu half (Mode, Acquire, Hold, the state word), written up here first.
+
 ---
 
 ## Still to discuss (no code yet)

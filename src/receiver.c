@@ -55,6 +55,7 @@
 #include "transmitter.h"
 #include "vfo.h"
 #include "waterfall.h"
+#include "wdsp_null.h"
 
 #define min(x,y) (x<y?x:y)
 #define max(x,y) (x<y?y:x)
@@ -1373,6 +1374,17 @@ void rx_add_div_iq_samples(double i0, double q0, double i1, double q1) {
   //
   RECEIVER *rx1 = receiver[0];
   double *in[2] = {rx1->div0_input_buffer, rx1->div1_input_buffer};
+  //
+  // devel/wdsp220 (LC-083): while WDSP Null is on, its own mixer (see
+  // wdsp_null.c) makes each output sample and WDSP's diversity mixer is
+  // not run, so what is heard is what WDSP Null's record describes. The
+  // choice is made at the start of a buffer, so no buffer is half one and
+  // half the other. Revisit with the WDSP mixer's own estimator link
+  // (SetEXTDIVAutoNull): docs/wdsp220-plan.md, "Which mixer".
+  //
+  static int wn_buffer = 0;
+
+  if (rx1->samples == 0) { wn_buffer = wdsp_null_enable; }
 
   if (rx1->txrxcount < rx1->txrxmax) {
     //
@@ -1398,9 +1410,15 @@ void rx_add_div_iq_samples(double i0, double q0, double i1, double q1) {
   rx1->div0_input_buffer[2 * rx1->samples + 1] = q0;
   rx1->div1_input_buffer[2 * rx1->samples    ] = i1;
   rx1->div1_input_buffer[2 * rx1->samples + 1] = q1;
+
+  if (wn_buffer) {
+    wdsp_null_mix(rx1, i0, q0, i1, q1, &rx1->iq_input_buffer[2 * rx1->samples],
+                  &rx1->iq_input_buffer[2 * rx1->samples + 1]);
+  }
+
   rx1->samples = rx1->samples + 1;
   if (rx1->samples >= rx1->buffer_size) {
-    xdivEXT(0, rx1->buffer_size,  in, rx1->iq_input_buffer);
+    if (!wn_buffer) { xdivEXT(0, rx1->buffer_size,  in, rx1->iq_input_buffer); }
     rx_full_buffer(rx1);
     rx1->samples = 0;
     if (receivers > 1) {
