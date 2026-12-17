@@ -872,6 +872,7 @@ wcpAGC.o: nnr.h nnrbypass.h nob.h nobII.h osctrl.h patchpanel.h phrot.h
 wcpAGC.o: resample.h reshb.h rmatch.h varsamp.h RXA.h comm.h sender.h shift.h
 wcpAGC.o: siphon.h slew.h snb.h ssql.h TXA.h comm.h utilities.h wbfm.h
 wcpAGC.o: wcpAGC.h
+wcpAGC.o: wcpAGCpair.inc
 wdsp_platform_posix.o: wdsp_platform.h wdsp_align.h
 wisdom.o: comm.h wdsp_platform.h wdsp_align.h amd.h ammod.h amsq.h analyzer.h
 wisdom.o: comm.h anf.h anr.h anull.h apfshadow.h bandpass.h firmin.h fir.h

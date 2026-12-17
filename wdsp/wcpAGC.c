@@ -102,9 +102,14 @@ typedef struct _wcpagc
 	int tp_run;
 	int tp_index;
 	double tp_h[TP_OVER - 1][TP_TAPS];
+
+	struct _agcpair *pair;		// local (binaural): non-NULL while linked to the other ear's AGC
+	int slot;					// 0 or 1 within the pair
 } wcpagc, *WCPAGC;
 
 static void loadWcpAGC (WCPAGC a);
+static int  xwcpagc_paired (WCPAGC a);			// local (binaural), wcpAGCpair.inc: 1 if it did the block
+static void wcpagc_pair_detach (WCPAGC a);
 
 static void tp_coeffs (WCPAGC a)
 {
@@ -292,6 +297,7 @@ static void loadWcpAGC (WCPAGC a)
 
 void destroy_wcpagc (WCPAGC a)
 {
+	wcpagc_pair_detach (a);
 	decalc_wcpagc (a);
 	_aligned_free (a);
 }
@@ -314,6 +320,8 @@ void xwcpagc (WCPAGC a)
 {
 	int i, j, k;
 	double mult;
+	if (a->pair != NULL && xwcpagc_paired (a))	// local: linked to the other ear (wcpAGCpair.inc)
+		return;
 	if (a->run)
 	{
 		for (i = 0; i < a->io_buffsize; i++)
@@ -876,3 +884,9 @@ SetTXALevelerTop (int channel, double maxgain)
 	loadWcpAGC(txa[channel].leveler.p);
 	LeaveCriticalSection (&ch[channel].csDSP);
 }
+
+//
+// Local (piHPSDR binaural ear split): the paired AGC. Kept in its own file,
+// included here because it needs this file's private struct and tp_peak().
+//
+#include "wcpAGCpair.inc"
