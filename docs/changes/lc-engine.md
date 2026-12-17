@@ -235,8 +235,8 @@ tip; the suite passes. For dl1ycf: see
 not on `TEST`. As landed (trailers to be added at the next rebase, see
 [open-items.md](open-items.md#flagged-for-a-later-patch)): `92dd3bf5`,
 `2dd0e077`, `e798f1d1`. Now on `feature/diversity-binaural`
-(`test/binaural-agc-link` is in `history/`): `12d020f2`, `6ab0dd6a`,
-`1e26005f` as of 2026-12-07; LC-081 (`0545b9a0`) fixes its unlink.
+(`test/binaural-agc-link` is in `history/`): `feb6c782`, `04fba9c7`,
+`8faf3e78` as of 2026-12-07; LC-081 (`4a0e17a4`) fixes its unlink.
 
 **Problem.** Under the ear split RX1 and RX2 are two WDSP channels, each
 with its own AGC, so the ears' gains move independently. Per-symbol
@@ -250,12 +250,15 @@ instant, and the stereo image should not move with one ear's fading.
   is held at the output target, so it does not clip; the weaker ear comes
   out lower by the difference. (The first version drove it from the
   average, which let the stronger arm run up to 6 dB over target.)
-- **Additive in WDSP.** `wdsp/wcpAGCpair.c` is new and holds all of it,
-  including `SetRXAAGCLink()`. `wcpAGC.c` is the original single AGC plus
-  two one-line hooks (`xwcpagc()`, `destroy_wcpagc()`); `wcpAGC.h` gains
-  the `pair`/`slot` fields. `iobuffs.c` gains `fexchange0_submit()` and
+- **Additive in WDSP.** `wdsp/wcpAGCpair.inc` is new and holds all of it,
+  including `SetRXAAGCLink()`. Since WDSP 2.20 (`c3b24101`) the AGC's
+  struct is private to `wcpAGC.c`, so the file is included at the end of
+  `wcpAGC.c` rather than compiled alone (it was `wcpAGCpair.c` before).
+  `wcpAGC.c` is the original single AGC plus the `pair`/`slot` fields, two
+  declarations, one-line hooks in `xwcpagc()` and `destroy_wcpagc()`, and
+  the `#include`. `iobuffs.c` gains `fexchange0_submit()` and
   `fexchange0_collect()` as new functions, so both channels can be inside
-  the AGC at once. The per-sample arithmetic in `wcpAGCpair.c` is a
+  the AGC at once. The per-sample arithmetic in `wcpAGCpair.inc` is a
   **copy** of `xwcpagc()`'s: if upstream changes it, the copy follows by
   hand.
 - **Feeding.** With the link up the ear that fills first stashes its

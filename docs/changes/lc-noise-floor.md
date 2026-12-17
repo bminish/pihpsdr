@@ -182,8 +182,8 @@ findings' open list.
 ## LC-043 — Balance ATT: the hotter arm's attenuator from the noise floor
 
 **Branch.** `test/binaural-agc-link` only. As landed: `e9630a2a`,
-`054813d8`. Now on `feature/diversity-binaural` (`21d1e547`, `c7988597` as
-of 2026-12-07); LC-079 (`d791e2e3`) makes it measure in Manual. Depends on LC-025 (the floor); [LC-022] for arm to ADC.
+`054813d8`. Now on `feature/diversity-binaural` (`79b9d317`, `153c7881` as
+of 2026-12-07); LC-079 (`db9aca0a`) makes it measure in Manual. Depends on LC-025 (the floor); [LC-022] for arm to ADC.
 
 **What it is for.** One press, once, never continuously. The AGC link
 (LC-041) and the combiner's weight (clamped at +20 dB, `DIV_MAX_WEIGHT`)

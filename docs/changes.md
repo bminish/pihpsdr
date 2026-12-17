@@ -26,16 +26,16 @@ Numbering is shared across the branches (see above). None of these commits carri
 
 | ID | Kind | Summary | Commits | Write-up | Status |
 |---|---|---|---|---|---|
-| [LC-041](changes/lc-engine.md#lc-041) | New | The ear split's two AGCs share one gain, set by the stronger arm (`wdsp/wcpAGCpair.c`, additive) | `12d020f2`, `6ab0dd6a`, `1e26005f` | lc-engine.md | Local (branch) |
-| LC-042 | UI | Link AGC beside Level output; the rows below align with the top | `8990448f` | [lc-menu.md](changes/lc-menu.md) | Local (branch) |
-| [LC-043](changes/lc-noise-floor.md#lc-043) | New | Balance ATT: the hotter arm's attenuator from the noise floor | `21d1e547`, `c7988597` | lc-noise-floor.md | Local (branch) |
-| LC-064 | New | The local CW side tone synthesised in the PipeWire output callback, off by default (from `feature/synth-sidetone`, without its quantum-128 commit) | `0e753dac` to `8e34616b` | [synth-sidetone/README.md](synth-sidetone/README.md) | Local (branch); its own branch is the review copy |
-| LC-065 | Fix | A short paddle tap is no longer lost while the keyer waits for TX (from `fix/keyer-lost-first-tap`) | `c716e889` | commit message | Local (branch) |
-| LC-077 | Fix | CW filter edits (cut, IF shift, IF width) no longer add the side tone offset again on every step; the split's second ear follows those edits and squelch | `aa839613`, `40d8b5ce` | [binaural/bug-cw-filter-edge-drift.md](binaural/bug-cw-filter-edge-drift.md) | Checked on the radio on `devtest/everything` (2026-11-11), not yet here |
-| LC-078 | Fix | The general MUTE is a global flag over every receiver, including one that comes up later (the second ear); TCI's mute the same | `88559518`, `784e672b`, `d8e56e49` | [binaural/README.md](binaural/README.md) | Not checked on the radio |
-| LC-079 | Fix | Balance ATT measures in Manual: the analysis thread is started for the measurement (it read a stale floor, or none) | `d791e2e3` | [binaural/README.md](binaural/README.md) | Not checked on the radio |
-| LC-080 | Fix | The split's teardown switches the second ear off while it is still fed (no more 100 ms WDSP timeouts, ~215 ms GTK stall, unflushed channel); diversity off takes the split down first | `a6d43579` | [binaural/README.md](binaural/README.md) | Not checked on the radio |
-| LC-081 | Fix | Unlinking the AGCs lets a waiting ear go instead of stalling for the rendezvous timeout; both ears submitted before either spectrum is drawn | `0545b9a0` | [binaural/README.md](binaural/README.md) | Unlink measured on the radio (debug build); `test/binaural` |
+| [LC-041](changes/lc-engine.md#lc-041) | New | The ear split's two AGCs share one gain, set by the stronger arm (`wdsp/wcpAGCpair.inc`, additive; re-derived for WDSP 2.20 in `c3b24101`) | `feb6c782`, `04fba9c7`, `8faf3e78`, `c3b24101` (WDSP 2.20) | lc-engine.md | Local (branch) |
+| LC-042 | UI | Link AGC beside Level output; the rows below align with the top | `75069d50` | [lc-menu.md](changes/lc-menu.md) | Local (branch) |
+| [LC-043](changes/lc-noise-floor.md#lc-043) | New | Balance ATT: the hotter arm's attenuator from the noise floor | `79b9d317`, `153c7881` | lc-noise-floor.md | Local (branch) |
+| LC-064 | New | The local CW side tone synthesised in the PipeWire output callback, off by default (from `feature/synth-sidetone`, without its quantum-128 commit) | `1e6675ca` to `f122c346` | [synth-sidetone/README.md](synth-sidetone/README.md) | Local (branch); its own branch is the review copy |
+| LC-065 | Fix | A short paddle tap is no longer lost while the keyer waits for TX (from `fix/keyer-lost-first-tap`) | `13684671` | commit message | Local (branch) |
+| LC-077 | Fix | CW filter edits (cut, IF shift, IF width) no longer add the side tone offset again on every step; the split's second ear follows those edits and squelch | `71b53baf`, `7afde8e6` | [binaural/bug-cw-filter-edge-drift.md](binaural/bug-cw-filter-edge-drift.md) | Checked on the radio on `devtest/everything` (2026-11-11), not yet here |
+| LC-078 | Fix | The general MUTE is a global flag over every receiver, including one that comes up later (the second ear); TCI's mute the same | `9c7858a8`, `25207f1f`, `f5c6ae94` | [binaural/README.md](binaural/README.md) | Not checked on the radio |
+| LC-079 | Fix | Balance ATT measures in Manual: the analysis thread is started for the measurement (it read a stale floor, or none) | `db9aca0a` | [binaural/README.md](binaural/README.md) | Not checked on the radio |
+| LC-080 | Fix | The split's teardown switches the second ear off while it is still fed (no more 100 ms WDSP timeouts, ~215 ms GTK stall, unflushed channel); diversity off takes the split down first | `7cbc66ca` | [binaural/README.md](binaural/README.md) | Not checked on the radio |
+| LC-081 | Fix | Unlinking the AGCs lets a waiting ear go instead of stalling for the rendezvous timeout; both ears submitted before either spectrum is drawn | `4a0e17a4` | [binaural/README.md](binaural/README.md) | Unlink measured on the radio (debug build); `test/binaural` |
 
 ### Deferred and dropped
 
