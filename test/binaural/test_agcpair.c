@@ -1,5 +1,5 @@
 /*
- * The binaural paired AGC (wdsp/wcpAGCpair.c) against the WDSP it is built into.
+ * The binaural paired AGC (wdsp/wcpAGCpair.inc) against the WDSP it is built into.
  *
  * Two AGCs as RXA builds them, each run by its own thread through xwcpagc(), as
  * the two ear channels are; arm 2 is arm 1 scaled by 0.25 (a loud second, then
@@ -52,7 +52,7 @@ static void make(void) {
                            0.250, 0.005, 5.0, 1, 0.500, 0.250, 0.250, 0.100);
     rxa[k].agc.p = agc[k];
     ch[k].exchange = 1;                           // both channels "running", as under the split
-    ch[k].iob.pd = calloc(1, 4096);               // exec_bypass read as 0
+    ch[k].iob.p = calloc(1, 4096);               // exec_bypass read as 0
     InitializeCriticalSection(&ch[k].csDSP);
   }
 }
@@ -75,7 +75,7 @@ static int pass(int linked, double *maxdev, double *ratio_end, double *secs) {
       if (b >= BLOCKS - 20) { p0 += rec[0][b][i] * rec[0][b][i]; p1 += rec[1][b][i] * rec[1][b][i]; }
     }
   *ratio_end = sqrt(p1 / p0);
-  for (int k = 0; k < 2; k++) { destroy_wcpagc(agc[k]); free(ch[k].iob.pd); }
+  for (int k = 0; k < 2; k++) { destroy_wcpagc(agc[k]); free(ch[k].iob.p); }
   return 0;
 }
 //
@@ -101,7 +101,7 @@ static double unlink_while_waiting(void) {
   SetRXAAGCLink(0, 1, 0);
   double secs = now() - t0;
   pthread_join(t, NULL);
-  for (int k = 0; k < 2; k++) { destroy_wcpagc(agc[k]); free(ch[k].iob.pd); }
+  for (int k = 0; k < 2; k++) { destroy_wcpagc(agc[k]); free(ch[k].iob.p); }
   return secs;
 }
 //
@@ -141,7 +141,7 @@ static double stress(int toggles) {
   }
   stress_stop = 1;
   for (int k = 0; k < 2; k++) pthread_join(t[k], NULL);
-  for (int k = 0; k < 2; k++) { destroy_wcpagc(agc[k]); free(ch[k].iob.pd); }
+  for (int k = 0; k < 2; k++) { destroy_wcpagc(agc[k]); free(ch[k].iob.p); }
   return worst;
 }
 int main(void) {
