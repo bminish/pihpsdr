@@ -82,9 +82,18 @@ saves**:
 - the devel/wdsp220 and RADE builds drop the synth side tone tick (`cw_sidetone_synth`);
 - every build but binaural drops the ear split's settings (`diversity_split*`, `diversity_agc_link`).
 
-Either copy the props file aside before switching builds and put it back after, or run each
-branch's build from its own directory. The merged settings of 2026-12-16 are the reference copy:
-`../bin-pihpsdr` still holds the Dec 15 originals.
+**It also blanks MIDI mappings and toolbar buttons that point at a missing feature**: they are
+saved as NONE. This has already happened once. Between 2026-12-16 and 2026-12-18 a devel/wdsp220
+run did all of this:
+- set the RADE MIDI entry and the RADE toolbar button to NONE;
+- dropped the RADE callsign and the 2.5 dB mic trim;
+- turned the synth side tone tick off.
+
+**The canonical settings are the 2026-12-15 files in `../bin-pihpsdr`.** The radio's file here was
+restored from them on 2026-12-18; the damaged state is kept in `../props-backups/20261218-2054/`.
+Every build loses something (each lacks some other branch's feature), so either:
+- run each branch's build from its own directory, with its own copy of the canonical files; or
+- restore this directory's files from `../bin-pihpsdr` after each session on another build.
 
 ## Operator tests, in the suggested order
 
