@@ -79,8 +79,8 @@ only the settings it knows, so **a build that lacks a feature drops that feature
 saves**:
 - the devel/wdsp220 and binaural builds drop `rade_native.*` (callsign, drive, mic trim);
 - the RADE, synth-sidetone and binaural builds drop WDSP Null's settings;
-- the devel/wdsp220 and RADE builds drop the synth side tone tick (`cw_sidetone_synth`) and the ear
-  split's settings (`diversity_split*`, `diversity_agc_link`).
+- the devel/wdsp220 and RADE builds drop the synth side tone tick (`cw_sidetone_synth`);
+- every build but binaural drops the ear split's settings (`diversity_split*`, `diversity_agc_link`).
 
 Either copy the props file aside before switching builds and put it back after, or run each
 branch's build from its own directory. The merged settings of 2026-12-16 are the reference copy:
