@@ -7,6 +7,8 @@ feature branch rebased onto `TEST` on its own, see below). §5b level 2 run on t
 floor mode only: [wdsp220-bench.md](wdsp220-bench.md). **Step 5's console built** (LC-083,
 devel only, no plan to ship). **Next:** passband and NNR benchmarks, then on-air tests; the paired
 AGC's port and rade_c `aae32b9` are untested on air.
+Overview of everything since 2.20 arrived, with the operator's test order and blockers:
+[wdsp220-summary.md](wdsp220-summary.md).
 Draft note for dl1ycf, kept for later and NOT SENT: [wdsp220-notes-dl1ycf.md](wdsp220-notes-dl1ycf.md).
 
 ## 1. What upstream did (2026-12-16 fetch)
