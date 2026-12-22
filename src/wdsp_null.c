@@ -189,9 +189,19 @@ static void follow(const RECEIVER *rx) {
 
 void wdsp_null_mix(const RECEIVER *rx, double i0, double q0, double i1, double q1,
                    double *i_out, double *q_out) {
+  double ia, qa, ib, qb;
+  wdsp_null_terms(rx, i0, q0, i1, q1, &ia, &qa, &ib, &qb);
+  *i_out = ia + ib;
+  *q_out = qa + qb;
+}
+
+void wdsp_null_terms(const RECEIVER *rx, double i0, double q0, double i1, double q1,
+                     double *ia, double *qa, double *ib, double *qb) {
   if (!g_atomic_int_get(&created)) {
-    *i_out = i0;
-    *q_out = q0;
+    *ia = i0;
+    *qa = q0;
+    *ib = 0.0;
+    *qb = 0.0;
     return;
   }
 
@@ -210,8 +220,10 @@ void wdsp_null_mix(const RECEIVER *rx, double i0, double q0, double i1, double q
   const double k = (double)(nbuf + 1);
   const double w0r = cur[0] + k * step[0], w0i = cur[1] + k * step[1];
   const double w1r = cur[2] + k * step[2], w1i = cur[3] + k * step[3];
-  *i_out = (w0r * i0 - w0i * q0) + (w1r * i1 - w1i * q1);
-  *q_out = (w0r * q0 + w0i * i0) + (w1r * q1 + w1i * i1);
+  *ia = w0r * i0 - w0i * q0;
+  *qa = w0r * q0 + w0i * i0;
+  *ib = w1r * i1 - w1i * q1;
+  *qb = w1r * q1 + w1i * i1;
   buf0[2 * nbuf] = i0;
   buf0[2 * nbuf + 1] = q0;
   buf1[2 * nbuf] = i1;

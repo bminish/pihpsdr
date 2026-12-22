@@ -1868,24 +1868,26 @@ void rx_add_div_iq_samples(RECEIVER *rx, double i0, double q0, double i1, double
   }
 
   //
-  // The weighted second arm, w * z1, and the level it is all held at.
+  // The weighted first arm (z0 itself, except under WDSP Null), the
+  // weighted second arm, w * z1, and the level it is all held at.
   //
+  double ia = i0, qa = q0;
   double iw, qw, nrm;
 
   if (wdsp_null_enable) {
     //
-    // WDSP's Adaptive Null Estimator supplies both multipliers (see
-    // wdsp_null.c). Our own engine is fed as usual, so that switching
-    // back to it finds its statistics current.
+    // devel/wdsp220 (LC-083): WDSP's Adaptive Null Estimator supplies both
+    // multipliers (see wdsp_null.c), so arm 0 is weighted too, and nothing
+    // levels the result (its Combine sets the level). Our own engine is fed
+    // as usual, so that switching back to it finds its statistics current.
+    // The ear split takes the terms as it takes our engine's: Sum/Diff is
+    // the null in the left ear and the anti-null in the right.
     //
     if (div_auto_mode != DIV_MANUAL && div_auto_running) { diversity_auto_sample(i0, q0, i1, q1); }
 
-    wdsp_null_mix(rx, i0, q0, i1, q1, &i_sample, &q_sample);
-    rx_add_iq_samples(rx, i_sample, q_sample);
-    return;
-  }
-
-  if (div_auto_mode == DIV_MANUAL) {
+    wdsp_null_terms(rx, i0, q0, i1, q1, &ia, &qa, &iw, &qw);
+    nrm = 1.0;
+  } else if (div_auto_mode == DIV_MANUAL) {
     //
     // Take the "manual" values derived from the "manual" gain and phase
     //
@@ -1932,8 +1934,8 @@ void rx_add_div_iq_samples(RECEIVER *rx, double i0, double q0, double i1, double
     // hear them one after the other. Subtracting w*z1 is the same thing
     // as rotating the weight by 180 degrees, which is what Invert does.
     //
-    rx_add_iq_samples(receiver[0], (i0 + iw) * nrm, (q0 + qw) * nrm);
-    rx_add_iq_samples(receiver[1], (i0 - iw) * nrm, (q0 - qw) * nrm);
+    rx_add_iq_samples(receiver[0], (ia + iw) * nrm, (qa + qw) * nrm);
+    rx_add_iq_samples(receiver[1], (ia - iw) * nrm, (qa - qw) * nrm);
     break;
 
   default:
@@ -1941,7 +1943,7 @@ void rx_add_div_iq_samples(RECEIVER *rx, double i0, double q0, double i1, double
     // Note that we sum the second channel onto the first one
     // and then simply pass to add_iq_samples
     //
-    rx_add_iq_samples(rx, (i0 + iw) * nrm, (q0 + qw) * nrm);
+    rx_add_iq_samples(rx, (ia + iw) * nrm, (qa + qw) * nrm);
     break;
   }
 }

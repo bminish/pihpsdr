@@ -74,6 +74,10 @@ extern const char *wdsp_null_cmb_state_name(int state);
 // Protocol thread, from rx_add_div_iq_samples(): feed one sample pair, get the mix.
 extern void wdsp_null_mix(const RECEIVER *rx, double i0, double q0, double i1, double q1,
                           double *i_out, double *q_out);
+// The same, as the two weighted arms (W0 z0 and W1 z1) that the mix sums: the ear split's
+// Sum/Diff takes their sum in one ear and their difference in the other.
+extern void wdsp_null_terms(const RECEIVER *rx, double i0, double q0, double i1, double q1,
+                            double *ia, double *qa, double *ib, double *qb);
 
 extern void wdsp_null_save_state(void);
 extern void wdsp_null_restore_state(void);
