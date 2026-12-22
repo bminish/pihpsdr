@@ -24,6 +24,13 @@
  *      filter alone does not.
  *   5. Switching off and on restarts the mix from arm 0 alone: the first
  *      sample after re-enabling is arm 0's.
+ *   6. The live record (built with DIVERSITY_CAPTURE, as DIVCAP=1 builds
+ *      are): with a capture "recording", wdsp_null_rec_poll() opens
+ *      wdsp-null-<stamp>.csv beside it; one row per hand-over, every row
+ *      the header's width, batches consecutive, each batch's start weight
+ *      the target of two rows back, the operator's Acquire and the start and
+ *      stop as event rows, nothing lost, and out_db showing the null that
+ *      the mix applied.
  *
  * Paced: after each block the test waits until the worker has counted
  * every whole transform fed so far (as anull_ref does). No GLib main loop
@@ -56,6 +63,10 @@ static double set_gain = NAN, set_phase = NAN;
 void radio_set_diversity_gain(double g) { set_gain = g; }
 void radio_set_diversity_phase(double p) { set_phase = p; }
 void t_print(const gchar *format, ...) { (void)format; }
+void t_perror(const char *string) { perror(string); }
+volatile int div_capture_active = 0;
+static char cap_path[512] = "";
+const char *diversity_capture_path(void) { return cap_path; }
 char *getProperty(const char *name) { (void)name; return NULL; }
 void setProperty(const char *name, const char *value) { (void)name; (void)value; }
 double myatof(const char *s) { return atof(s); }
@@ -259,6 +270,92 @@ int main(void) {
   // start towards the old target, which re-enabling has reset to zero
   snprintf(what, sizeof what, "first sample after re-enabling: %.4f%+.4fi, arm 0 is 0.3000-0.2000i", io, qo);
   check(fabs(io - 0.3) < 1e-12 && fabs(qo + 0.2) < 1e-12, what);
+  printf("6. the live record beside a capture\n");
+  {
+    char dir[] = "/tmp/test_wdsp_null.XXXXXX";
+    char csv[600];
+    check(mkdtemp(dir) != NULL, "a scratch folder");
+    snprintf(cap_path, sizeof cap_path, "%s/divcap-20261222-000000.divc", dir);
+    snprintf(csv, sizeof csv, "%s/wdsp-null-20261222-000000.csv", dir);
+    vfo[0].mode = modeUSB;
+    vfo[0].offset = 0;
+    rx.filter_low = 150;
+    rx.filter_high = 2850;
+    st_pow = 0;
+    rebase();
+    div_capture_active = 1;
+    wdsp_null_rec_poll();
+    const double got6 = 10.0 * log10(run(60, 10));
+    wdsp_null_acquire();
+    run(5, 0);
+    div_capture_active = 0;
+    wdsp_null_rec_poll();
+    FILE *f = fopen(csv, "r");
+    check(f != NULL, "wdsp-null-<stamp>.csv written beside the capture");
+    int cols = 0, rows = 0, bad = 0, seq = 1, cont = 1, lost = 0, ev_start = 0, ev_acq = 0, ev_stop = 0;
+    long last_batch = -1;
+    double prev_w[4] = { 0 }, prev2_w[4] = { 0 }, last_p0 = 0, last_out = 0, last_state = -1;
+    char line[4096];
+
+    if (f != NULL && fgets(line, sizeof line, f)) {
+      for (char *c = line; *c; c++) { cols += (*c == ','); }
+
+      cols++;
+
+      while (fgets(line, sizeof line, f)) {
+        int n = 1;
+
+        for (char *c = line; *c; c++) { n += (*c == ','); }
+
+        if (n != cols) { bad++; }
+
+        if (strstr(line, "\"start")) { ev_start++; }
+
+        if (strstr(line, "\"acquire")) { ev_acq++; }
+
+        if (strstr(line, "\"stop")) { ev_stop++; }
+
+        if (line[strlen(line) - 2] == '"') { continue; }   // an event row
+
+        double v[64];
+        int k = 0;
+        char *save = NULL;
+
+        for (char *t = strtok_r(line, ",", &save); t && k < 64; t = strtok_r(NULL, ",", &save)) { v[k++] = atof(t); }
+
+        // columns: 1 batch, 3 state, 19..22 w, 23..26 start, 30 p0_db, 32 out_db, 49 lost
+        if (last_batch >= 0 && (long)v[1] != last_batch + 1) { seq = 0; }
+
+        // The batch just mixed ramped from the target two hand-overs back to the last one.
+        if (rows > 1) {
+          for (int j = 0; j < 4; j++) { if (fabs(v[23 + j] - prev2_w[j]) > 1e-6 * (1 + fabs(prev2_w[j]))) { cont = 0; } }
+        }
+
+        for (int j = 0; j < 4; j++) { prev2_w[j] = prev_w[j]; prev_w[j] = v[19 + j]; }
+
+        last_batch = (long)v[1];
+        last_state = v[3];
+        last_p0 = v[30];
+        last_out = v[32];
+        lost = (int)v[49];
+        rows++;
+      }
+
+      fclose(f);
+    }
+
+    snprintf(what, sizeof what, "%d columns, %d data rows for 65 hand-overs, %d rows of another width", cols, rows, bad);
+    check(cols == 51 && rows == 65 && bad == 0, what);
+    check(seq, "batches consecutive");
+    check(cont, "each batch started from the target two rows back (the ramp is continuous, one batch late)");
+    snprintf(what, sizeof what, "events: start %d, acquire %d, stop %d; %d rows lost", ev_start, ev_acq, ev_stop, lost);
+    check(ev_start == 1 && ev_acq == 1 && ev_stop == 1 && lost == 0, what);
+    snprintf(what, sizeof what, "last row: state %.0f, out %.1f dB against arm 0 %.1f dB (the mix's %.1f dB null)",
+             last_state, last_out, last_p0, got6);
+    check(last_state == WN_STATE_NULLING && last_out < last_p0 - 25.0, what);
+    unlink(csv);
+    rmdir(dir);
+  }
   wdsp_null_set_enable(0);
   printf("%s\n", failures ? "FAIL" : "PASS");
   return failures ? 1 : 0;

@@ -329,6 +329,10 @@ int diversity_capture_start(int sample_rate, int nfft) {
   return 1;
 }
 
+const char *diversity_capture_path(void) {
+  return cap_path;
+}
+
 void diversity_capture_stop(void) {
   if (writer == NULL && fp == NULL) { return; }
 

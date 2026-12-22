@@ -271,6 +271,13 @@ extern int  diversity_capture_start(int sample_rate, int nfft);
 extern void diversity_capture_stop(void);
 
 //
+// The file the recording in progress (or the last one) writes, for
+// recorders that keep a side file with the same stamp (wdsp_null.c).
+// Empty before the first capture.
+//
+extern const char *diversity_capture_path(void);
+
+//
 // Hand one analysis block to the writer thread. Copies and returns; all
 // file I/O happens on the writer thread.
 //
