@@ -103,3 +103,36 @@ sweep of the estimator's time constant and threshold; `score_level.py` (output l
 11 RADE V2 captures; Route A (our mixer driven by WDSP's weights in the radio, plan step 5); CPU on
 the Pi. A rough indication only: `anull_ref` ran a 60 s, 192 kHz capture in floor mode in 1.05 s
 wall-clock on the i7-12700K.
+
+## Weight smoothing: upstream TEST `770d2824` removed it (2026-12-22)
+
+dl1ycf's "Towards WDSP auto-diversity" hands each block's weight to WDSP's diversity mixer as it is
+(`div_cos = wr`). Old TEST eased the applied weight towards it, 0.15 of the remaining distance per block
+(`DIV_SLEW_FRAC`), except straight after a change of objective (`div_jump`). Apart from the renames that is
+the only change to `diversity_auto.c` between `429229ca` and `b19c0bfb`. WDSP's mixer (`wdsp/div.c`
+`xdiv()`) ramps linearly from the old weight to the new across **one receive buffer** (about 5 ms at
+192 kHz), against an engine block of 341 ms on these captures: it removes the click, not the block-to-block
+jitter. So scoring a weight stepped once per block is a fair model of both paths.
+
+**Method.** `run_ref --ref rade --mode sum`, built from old TEST (`429229ca`, smoothing) and from new TEST
+(`b19c0bfb`, none), three runs each, scored on decode by `score_rade --weights` against the better single
+arm (Finding 35's method). The two captures where the smoothing was known to matter (`234624` 37 frames,
+`165826` 27 frames, Finding 35) and four where it was not.
+
+| Capture | arm 0 / arm 1 synced | smoothing (3 runs) | none (3 runs) | difference |
+|---|---|---|---|---|
+| `20260902-234624` 40 m | 437 / 382 | **+26, +25, +26** | **−26, −27, −10** | **about −45 frames** |
+| `20260902-165826` | 319 / 170 | **+57, +57, +57** | **+22, +22, +21** | **−35 frames** |
+| `20260902-234508` | 462 / 299 | −2, −2, −2 | −2, −2, −2 | 0 |
+| `20260830-110923` 60 m | 265 / 260 | 0, 0, 0 | 0, 0, 0 | 0 |
+| `20260830-202743` | 305 / 257 | +16, +16, +16 | +16, +16, +16 | 0 |
+| `20260829-233133` 40 m | 190 / 172 | +1, +1, +1 | +1, +1, +1 | 0 |
+
+Synced frames against the better arm (totals 265 to 466). Mean decoder SNR moves by 0.5 dB at most.
+
+**What it says.** Finding 35 again, on the new code: where the RADE correlator's answer is jumpy the
+smoothing is worth 35 to 45 decoded frames, about a tenth of the total, and on `234624` it is the difference
+between the combiner beating the better antenna by 26 frames and losing to it by 26; where the answer is
+steady it changes nothing. Both captures end on very different weights with and without it (`234624`:
++12.2 dB −98° against −6.3 dB −110°). RADE V1 only: Window, Carrier and Digital were not scored here
+(`py/score_wideband.py` would do it), and nothing was heard on air.
