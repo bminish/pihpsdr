@@ -58,6 +58,10 @@
 #include "profiles.h"
 #include "property.h"
 #include "radio.h"
+#ifdef RADE_NATIVE
+#include "rade_native.h"
+#include "rade_native_menu.h"
+#endif
 #include "receiver.h"
 #include "rigctl.h"
 #include "rx_panadapter.h"
@@ -206,6 +210,7 @@ int cw_keyer_internal = 1;             // 0=external 1=internal
 int cw_keyer_sidetone_volume = 50;     // 0-127
 int cw_keyer_ptt_delay = 30;           // 0-255ms
 int cw_keyer_hang_time = 500;          // ms
+int cw_sidetone_synth = 0;             // 1: synthesise local side tone in the audio callback (PipeWire)
 int cw_keyer_sidetone_frequency = 800; // Hz
 int cw_breakin = 1;                    // 0=disabled 1=enabled
 int cw_ramp_width = 9;                 // default value (in ms)
@@ -2131,6 +2136,22 @@ void radio_set_pan(int id, int value) {
   }
 }
 
+#ifdef RADE_NATIVE
+//
+// Native RADE: the end of an over (last speech, EOO frame with the callsign,
+// WDSP's filter delay) goes out before the transmitter is released.
+//
+static guint rade_hold_timer = 0;
+
+static int rade_hold_cb(gpointer data) {
+  int st = rade_native_tx_end_state();
+  if (st == 1) { return G_SOURCE_CONTINUE; }
+  rade_hold_timer = 0;
+  if (st == 2) { radio_set_mox(0); }
+  return G_SOURCE_REMOVE;
+}
+#endif
+
 void radio_set_mox(int state) {
   if (radio_is_remote) {
     send_mox(cl_sock_tcp, state);
@@ -2148,6 +2169,14 @@ void radio_set_mox(int state) {
     tx_set_out_of_band(transmitter);
   }
   if (state && TxInhibit) { return; }
+#ifdef RADE_NATIVE
+  if (state) {
+    rade_native_tx_end_cancel();
+  } else if (mox && rade_native_tx_end_request()) {
+    if (rade_hold_timer == 0) { rade_hold_timer = g_timeout_add(20, rade_hold_cb, NULL); }
+    return;
+  }
+#endif
   //
   // - setting MOX (no matter in which direction) ends a pending VOX
   // - activating MOX while VOX is pending continues transmission
@@ -3096,6 +3125,9 @@ static void radio_restore_state(void) {
   t_print("%s: path=%s\n", __func__, property_path);
   g_mutex_lock(&property_mutex);
   loadProperties(property_path);
+#ifdef RADE_NATIVE
+  rade_native_restore_state();
+#endif
   //
   // For consistency, all variables should get default values HERE,
   // but this is too much for the moment.
@@ -3148,6 +3180,7 @@ static void radio_restore_state(void) {
   GetPropI0("cw_keyer_sidetone_volume",                      cw_keyer_sidetone_volume);
   GetPropI0("cw_keyer_ptt_delay",                            cw_keyer_ptt_delay);
   GetPropI0("cw_keyer_hang_time",                            cw_keyer_hang_time);
+  GetPropI0("cw_sidetone_synth",                             cw_sidetone_synth);
   GetPropI0("cw_breakin",                                    cw_breakin);
   //
   // Client/Server: these are handled on the client or not handled at all.
@@ -3332,6 +3365,9 @@ void radio_save_state(void) {
   if (transmitter != NULL) {
     tx_save_state(transmitter);
   }
+#ifdef RADE_NATIVE
+  rade_native_save_state();
+#endif
   //
   // Obtain window position and save in props file
   //
@@ -3379,6 +3415,7 @@ void radio_save_state(void) {
   SetPropI0("cw_keyer_sidetone_volume",                      cw_keyer_sidetone_volume);
   SetPropI0("cw_keyer_ptt_delay",                            cw_keyer_ptt_delay);
   SetPropI0("cw_keyer_hang_time",                            cw_keyer_hang_time);
+  SetPropI0("cw_sidetone_synth",                             cw_sidetone_synth);
   SetPropI0("cw_breakin",                                    cw_breakin);
   //
   // Client/Server: these are handled on the client or not handled at all.

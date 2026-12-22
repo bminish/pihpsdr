@@ -1,6 +1,61 @@
-<p align="center">
-<img src="release/pihpsdr/piHPSDRv3_logo.png" width="300" height="300">
-</p>
+# piHPSDR - `feature/rade-native`
+
+This branch of piHPSDR adds **FreeDV RADE V1 and V2** (digital voice over HF SSB) inside the program: receive and
+transmit, a RADE window for waveform, callsign and levels, a separate Reporter, and diversity reception for RADE V2.
+It is experimental and **not a standard piHPSDR build**. RADE V2 is a development waveform, and librade itself says
+on-air use is premature.
+
+RADE needs David Rowe's **librade** ([freedv/rade_c](https://github.com/freedv/rade_c)). It is not part of this
+repository; a script fetches and builds it.
+
+**Get and compile** (Linux; not tried on MacOS)
+
+1. Install piHPSDR's usual dependencies (see the Manual), plus `git`, `cmake` (3.16 or newer) and a C compiler. The script
+   clones rade_c and CMake downloads the Opus source it embeds, so it needs network access.
+2. Build librade (several minutes):
+   ```
+   tools/rade/build_rade.sh
+   ```
+3. Build piHPSDR. RADE is on by default on this branch:
+   ```
+   make
+   ```
+   `make RADE_NATIVE=OFF` builds without RADE. If librade has not been built, `make` stops and tells you to run step 2.
+
+**Update**
+
+```
+git pull
+tools/rade/build_rade.sh      # fetches rade_c's latest and rebuilds librade
+make clean
+make
+```
+
+The script follows rade_c's latest commit and prints the one it built (also in `third_party/rade_c-build/librade.rev`).
+`RADE_REV=<commit|tag|branch> tools/rade/build_rade.sh` builds a particular revision instead.
+This branch is built and tested against rade_c **`28d4483`** (2026-12-14; librade API 2.5, Opus 1.6.1; V1 and V2 checked on air
+2026-12-15), so `RADE_REV=28d4483` gives the same build. rade_c from that revision on needs `eb820345` (Opus's own `kiss_fft.h` in
+`src/rade_native.c`); with it the previous pin `23c3746` (2026-11-21, the oldest with `rade_mistune()` for the V2 tuning indicator) still builds.
+rade_c's latest, **`aae32b9`** (2026-12-16; V1/V2 performance work), builds and decodes the same as `23c3746` on all 98 RADE captures
+(offline, `librade_ab.py`; see `docs/rade/signal-paths.md` §9) but has **not been on air**; `28d4483` is the last one checked there.
+
+To try a new rade_c before switching to it, build it beside the one in use and compare decodes on the captures:
+
+```
+RADE_SRC_DIR=$PWD/third_party/rade_c-next-src RADE_BLD_DIR=$PWD/third_party/rade_c-next-build tools/rade/build_rade.sh
+make -B -C test/rade_native rade_decode_iq && cp test/rade_native/rade_decode_iq /some/where/dec_old
+make -B -C test/rade_native rade_decode_iq RADE_SRC_DIR=$PWD/third_party/rade_c-next-src RADE_BLD_DIR=$PWD/third_party/rade_c-next-build
+test/rade_native/librade_ab.py /some/where/dec_old test/rade_native/rade_decode_iq
+```
+
+`make`, `test/rade_native/Makefile` and `loss_check.sh` take the same two variables.
+
+**Reporter (optional)**: opened from the RADE window, a separate program (`tools/rade-reporter/rade_reporter.py`) that
+needs PyGObject (GTK 3) and `websocket-client`.
+
+More: [docs/rade/README.md](docs/rade/README.md).
+
+***
 
 **SDR host program**,
 supporting both the old (P1) and new (P2) HPSDR protocols, as well as the SoapySDR framework.
