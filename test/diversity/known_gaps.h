@@ -51,7 +51,7 @@
  * upstream puts the numbers and the menu back in step; a props file saved
  * before then needs its mode chosen once again.
  */
-#define GAP_MODE_NUMBERING     "770d2824: upstream's WDSP modes renumbered Sum/Null/Best; the menu rows no longer match"
+/* devtest/everything: closed here - the menu maps rows to modes by name (LC-085). */
 
 #include <stdio.h>
 

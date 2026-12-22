@@ -425,10 +425,15 @@ static int test_averaging_and_bins(void) {
 static int test_numbering(void) {
   int ok = 1, modes = 1;
   const struct { const char *name; int got, want; } n[] = {
+    //
+    // devtest/everything works with upstream's order since 770d2824 (the
+    // menu maps its rows by name; old props converted once with
+    // tools/props_div_mode_renumber.py).
+    //
     { "Manual",      DIV_MANUAL,         0 },
-    { "Sum",         DIV_AUTO_SUM,       1 },
-    { "Null",        DIV_AUTO_NULL,      2 },
-    { "Best",        DIV_AUTO_BEST,      3 },
+    { "Sum",         DIV_AUTO_SUM,       3 },
+    { "Null",        DIV_AUTO_NULL,      4 },
+    { "Best",        DIV_AUTO_BEST,      5 },
     { "Window",      DIV_REF_BAND,       0 },
     { "CW",          DIV_REF_CW,         1 },
     { "FSK/Digital", DIV_REF_DIGITAL_IQ, 2 },

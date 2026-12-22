@@ -696,8 +696,19 @@ static const char *agc_name(int a) {
 }
 
 static const char *div_mode_name(int m) {
-  static const char *n[] = {"manual", "auto-sum", "auto-null", "auto-best"};
-  return m >= 0 && m < 4 ? n[m] : "?";
+  //
+  // By name: upstream 770d2824 renumbered the modes (WDSP placeholders at
+  // 1 and 2; Sum, Null, Best at 3, 4, 5).
+  //
+  switch (m) {
+  case DIV_MANUAL:     return "manual";
+  case DIV_WDSP_FLOOR: return "wdsp-floor";
+  case DIV_WDSP_NNR:   return "wdsp-nnr";
+  case DIV_AUTO_SUM:   return "auto-sum";
+  case DIV_AUTO_NULL:  return "auto-null";
+  case DIV_AUTO_BEST:  return "auto-best";
+  default:             return "?";
+  }
 }
 
 //

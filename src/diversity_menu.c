@@ -1031,9 +1031,30 @@ static const char *const div_ref_labels[] = {
 
 #define DIV_REF_NROWS ((int)(sizeof(div_ref_labels) / sizeof(div_ref_labels[0])))
 
+//
+// devtest/everything: the "Mode" rows and the mode numbers. Upstream TEST
+// 770d2824 put DIV_WDSP_FLOOR and DIV_WDSP_NNR at 1 and 2 (no row yet), so
+// Sum, Null and Best are 3, 4 and 5 while the rows stay Manual, Sum, Null,
+// Best. The rows are mapped by name, never used as the mode.
+//
+static const int div_mode_rows[] = { DIV_MANUAL, DIV_AUTO_SUM, DIV_AUTO_NULL, DIV_AUTO_BEST };
+#define DIV_MODE_NROWS ((int)(sizeof(div_mode_rows) / sizeof(div_mode_rows[0])))
+
+static int div_mode_of_row(int row) {
+  return (row >= 0 && row < DIV_MODE_NROWS) ? div_mode_rows[row] : DIV_MANUAL;
+}
+
+static int div_row_of_mode(int mode) {
+  for (int r = 0; r < DIV_MODE_NROWS; r++) {
+    if (div_mode_rows[r] == mode) { return r; }
+  }
+
+  return -1;   // a mode with no row (upstream's WDSP placeholders): none shown
+}
+
 static void mode_changed_cb(GtkWidget *widget, gpointer data) {
   int previous = div_auto_mode;
-  div_auto_mode = gtk_combo_box_get_active(GTK_COMBO_BOX(widget));
+  div_auto_mode = div_mode_of_row(gtk_combo_box_get_active(GTK_COMBO_BOX(widget)));
 
   if (div_auto_mode == DIV_MANUAL) {
     //
@@ -1116,7 +1137,7 @@ static void invert_cb(GtkWidget *widget, gpointer data) {
   // This sends a signal, so mode_changed_cb does the rest
   //
   gtk_combo_box_set_active(GTK_COMBO_BOX(auto_btn),
-                           (div_auto_mode == DIV_AUTO_NULL) ? DIV_AUTO_SUM : DIV_AUTO_NULL);
+                           div_row_of_mode((div_auto_mode == DIV_AUTO_NULL) ? DIV_AUTO_SUM : DIV_AUTO_NULL));
 }
 
 // cppcheck-suppress constParameterCallback
@@ -1254,7 +1275,7 @@ static void ref_changed_cb(GtkWidget *widget, gpointer data) {
   // afterwards.
   //
   if (DIV_REF_IS_RADE(div_auto_ref)) {
-    gtk_combo_box_set_active(GTK_COMBO_BOX(auto_btn), DIV_AUTO_SUM);
+    gtk_combo_box_set_active(GTK_COMBO_BOX(auto_btn), div_row_of_mode(DIV_AUTO_SUM));
   }
 
   //
@@ -1439,7 +1460,7 @@ void diversity_menu(GtkWidget *parent) {
   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(auto_btn), "Sum (co-phase antennas)");
   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(auto_btn), "Null (cancel common signal)");
   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(auto_btn), "Best (use the better antenna)");
-  gtk_combo_box_set_active(GTK_COMBO_BOX(auto_btn), div_auto_mode);
+  gtk_combo_box_set_active(GTK_COMBO_BOX(auto_btn), div_row_of_mode(div_auto_mode));
   gtk_grid_attach(GTK_GRID(grid), auto_btn, 2, row, 4, 1);
   g_signal_connect(auto_btn, "changed", G_CALLBACK(mode_changed_cb), NULL);
 #ifdef DIVERSITY_CAPTURE
