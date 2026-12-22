@@ -43,7 +43,8 @@
 #define DOT_MS (1200.0 / SPEED)
 
 // ---- settings and calls used by iambic.c -----------------------------------------------------
-volatile int mox = 0;
+volatile int isTransmitting = 0;   // upstream 770d2824: was mox
+#define mox isTransmitting
 int cw_keyer_mode = KEYER_MODE_B, cw_breakin = 1, cw_keyer_hang_time = HANG, cw_keyer_speed = SPEED;
 int cw_keyer_weight = 50, cw_keys_reversed = 0, cw_keyer_spacing = 0, cw_keyer_internal = 0, CAT_cw_is_active = 0;
 double cw_ramp_width = 9.0;
@@ -161,14 +162,14 @@ static void msleep(double t) {
 }
 
 // as radio_set_mox() in radio.c: rxtx() first, then "mox" (the TX/RX transition blocks the main loop)
-void radio_set_mox(int state) {
+void radio_set_xmit(int state) {
   logev(EV_MOXCALL, state, 0, mox);
   if (state != mox) { msleep(rxtx_ms[state]); }
   mox = state;
   logev(EV_MOXSET, state, 0, 0);
 }
 
-int ext_radio_set_mox(gpointer data) { radio_set_mox(GPOINTER_TO_INT(data)); return G_SOURCE_REMOVE; }
+int ext_radio_set_xmit(gpointer data) { radio_set_xmit(GPOINTER_TO_INT(data)); return G_SOURCE_REMOVE; }
 
 // ---- test script helpers -----------------------------------------------------------------------
 static void at(double t) {
