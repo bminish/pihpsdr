@@ -136,3 +136,6 @@ between the combiner beating the better antenna by 26 frames and losing to it by
 steady it changes nothing. Both captures end on very different weights with and without it (`234624`:
 +12.2 dB −98° against −6.3 dB −110°). RADE V1 only: Window, Carrier and Digital were not scored here
 (`py/score_wideband.py` would do it), and nothing was heard on air.
+
+**After the rebase (LC-084, `0fec2f27`).** The same `run_ref` and `score_rade` on the rebased engine:
+`234624` +26, +25, +26; `165826` +57, +57, +57; `234508` −2; `202743` +16, identical to old TEST.

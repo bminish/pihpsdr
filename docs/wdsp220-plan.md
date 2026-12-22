@@ -1,12 +1,17 @@
 # WDSP 2.20: rebase plan and diversity-nulling exposure
 
 Branch `devel/wdsp220`, made 2026-12-16 from `TEST` (`5e7f3194`). Status (2026-12-17):
-**steps 1 to 4 done** (step 1 force-pushed to `origin/TEST` `429229ca`; step 2 `d16e4b70`, `5b2d5d64`;
+**steps 1 to 4 done** (step 1 force-pushed to `origin/TEST` `429229ca`; step 2 `d16e4b70`, `3ca5630f`;
 step 3 on `feature/diversity-binaural`, `c3b24101`; step 4 done differently from planned, each
 feature branch rebased onto `TEST` on its own, see below). §5b level 2 run on the existing captures,
 floor mode only: [wdsp220-bench.md](wdsp220-bench.md). **Step 5's console built** (LC-083,
 devel only, no plan to ship). **Next:** passband and NNR benchmarks, then on-air tests; the paired
 AGC's port and rade_c `aae32b9` are untested on air.
+**2026-12-22: rebased onto `TEST` `b19c0bfb`** (upstream `bdd7bd10`: his own `anull.c`, so LC-082
+is dropped; the sample path now runs WDSP's diversity mixer a buffer at a time). WDSP Null keeps its own
+hand-over and mixer, and LC-084 puts back the weight smoothing upstream removed; the open question
+of which mixer WDSP Null should use is [Which mixer](#which-mixer-wdsp-null-on-upstreams-buffered-path-open-revisit).
+Old tip: tag `backup/devel-wdsp220-pre-rebase-20261222`.
 Overview of everything since 2.20 arrived, with the operator's test order and blockers:
 [wdsp220-summary.md](wdsp220-summary.md).
 Draft note for dl1ycf, kept for later and NOT SENT: [wdsp220-notes-dl1ycf.md](wdsp220-notes-dl1ycf.md).
@@ -125,7 +130,7 @@ deps. Nothing else in `wdsp/`. Smoke test: a small C harness that creates `anull
 feeds it two copies of one noise stream (expect coherence ≈ 1, multiplier −1, delay 0), then noise
 plus an independent signal (expect a null on the floor). This goes in `test/diversity`.
 **Done 2026-12-16:** LC-082 `d16e4b70` (TAPR `anull.c`, byte-identical, already LF; Makefile
-lines hand-made since `makedepend` isn't installed), LT-041 `5b2d5d64` (`test_anull`, in `make run`).
+lines hand-made since `makedepend` isn't installed), LT-041 `3ca5630f` (`test_anull`, in `make run`).
 pihpsdr builds clean with `DIVCAP=1`; `make -C test/diversity run`: rc 0, 84 PASS (41 of them
 `test_anull`), the same 4 known-gap lines. `test_anull` results: sync check exact at 48/96/192/384 kHz
 (coherence 1.0000, 1.0000 at 180.00°, delay 0, no sync events, no drops). Floor mode at 48 and 192
@@ -368,3 +373,34 @@ Client/server sessions are not tested in this round (deferred).
 6. On-air A first (if sync fails, nothing else about the null can be trusted), then B to I.
 7. Whether and when to send [wdsp220-notes-dl1ycf.md](wdsp220-notes-dl1ycf.md): owner's call, not before the
    sending checklist there is complete.
+
+
+## Which mixer: WDSP Null on upstream's buffered path (open, revisit)
+
+Since upstream TEST `770d2824`/`bdd7bd10`, `rx_add_div_iq_samples()` fills RX1's `div0`/`div1`
+buffers and runs WDSP's diversity mixer (`xdivEXT()`) once per receive buffer; our engine's weight
+reaches it through `rx_set_div_rot()`. WDSP's mixer can also drive the estimator itself:
+`SetEXTDIVAutoNull(id, anull_id)` makes `xdivEXT()` feed `anull` and take its weights
+(`use_auto`). Upstream's `DIV_WDSP_FLOOR`/`DIV_WDSP_NNR` modes, empty so far, look like the start of
+that. Two ways to run WDSP Null on this path:
+
+| | (a) our hand-over (**chosen 2026-12-22**) | (b) WDSP's own link (`SetEXTDIVAutoNull`) |
+|---|---|---|
+| Who feeds the estimator | `wdsp_null_mix()`, 1024-pair batches | `xdivEXT()`, one receive buffer at a time |
+| Who applies W0, W1 | our ramp, per sample, into RX1's buffer; `xdivEXT()` is not run for that buffer | WDSP's mixer, ramped across the buffer |
+| Live record (LT-044) | describes what is mixed | would read the weights after each buffer |
+| Copy to manual, `test_wdsp_null` | unchanged | unchanged / needs a mixer in the test |
+| Ear split Sum/Diff (devtest) | `wdsp_null_terms()` gives both terms | the mixer gives the sum only |
+| Code of ours | the console's mixer stays | less: the mixer is upstream's |
+| Where upstream is heading | parallel to it | probably the same thing |
+
+**Why (a) for now:** it changes nothing that has been tested, the record stays true, and the ear
+split keeps both terms. **Why revisit:** WDSP is developing fast (2.20 to 2.2.0 in a week), upstream's
+WDSP modes will probably use (b), and two mixers in one path is a cost. Revisit when upstream fills
+`DIV_WDSP_FLOOR`/`DIV_WDSP_NNR`, or when WDSP's mixer or estimator interface changes again.
+
+How (a) sits in upstream's function: the choice is latched when a buffer starts (`wn_buffer`), so no
+buffer is half one mixer and half the other; while WDSP Null is on, `wdsp_null_mix()` writes each
+output sample into `iq_input_buffer` and `xdivEXT()` is skipped. RX2 still gets arm 1 from `div1`.
+Switching back, WDSP's mixer ramps from where it was left to our engine's current weight. Not run on
+a radio since the rebase.
