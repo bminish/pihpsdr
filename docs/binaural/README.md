@@ -122,7 +122,11 @@ first guessed (2026-10-02/03).
    `wav/<YYYYMMDD-HHMMSS>_<kHz>_<mode>_<presentation>.wav` with the
    per-block CSV beside it (presentation: `rx1`,
    `div-manual|null|sum|best`, `div-per-ear`, `div-sum-diff`, as at the
-   start). Stops on a second press or when the dialog closes. No length
+   start; `div` for a mode it does not know). Until 2026-12-22 Sum was named
+   `div-null` and Null `div-sum` (looked up by number in the wrong order),
+   so in older files read `div-null` as Sum and `div-sum` as Null. The CSV
+   does not settle it: its `mode` column is the ear split, not the
+   diversity mode. Stops on a second press or when the dialog closes. No length
    limit. Clipped samples are counted in the log. `src/ear_record.c`.
    16-bit because the first recording (CW, AGC on) spanned about 30 dB,
    -46 to -15 dBFS, against 16-bit's -95 dBFS floor; float's headroom
