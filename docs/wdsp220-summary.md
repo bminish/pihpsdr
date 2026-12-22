@@ -72,6 +72,68 @@ PASS, the 4 known gaps).
   were merged in; the old files are kept as `*.props.bak-20261216`.
 - gitea is now treated as ours: honest history there, and docs that match the code.
 
+## devtest/everything: one build for all of it (2026-12-22)
+
+`devtest/everything` was rebuilt on top of `devel/wdsp220`: `feature/rade-native` and
+`feature/diversity-binaural` merged in, then the work only its old copy had (see
+[branches.md](branches.md)). So one binary now has the WDSP Null console, native RADE on rade_c
+`aae32b9`, the ear split with Link AGC on the 2.20 port, the synth side tone, the keyer fixes, the
+TCI diversity commands and the MIDI fix.
+- **Settings stop being lost**, since this build knows every feature's settings. Start it from
+  the canonical props (`../bin-pihpsdr`, Dec 15), and stay on it.
+- **The tests below can all be run on it**, in the same order, without rebuilding between groups.
+  Build: `make clean && make -j16 DIVCAP=1` (RADE on, from `make.config.pihpsdr`). The per-branch
+  builds are only needed if something fails here and has to be narrowed down.
+- New where the two features meet: **WDSP Null under the ear split** (`dc6a504d`). With the null on
+  and the split on Sum/Diff, the left ear is the null and the right ear the anti-null; Raw gives
+  the two antennas as they are. See "Linked AGC" below. Host tests pass; not run on a radio.
+- Host tests on the rebuilt branch, all passing:
+  - `test/diversity`: 97 PASS and the known gaps, as `devel/wdsp220`. The auto-phasing figures are
+    rade-native's (its slew and RADE V2 work), the same as on that branch.
+  - `test/binaural`: linked difference 0, unlinked ratio 0.94, worst unlink 2.1 ms under load.
+  - `test/rade_native check`: 72 ok. It needs the untracked fixture and `rade_decode_iq` built
+    first (open item).
+  - `test/breakin`: all scenarios.
+  - `test_sidetone`, `test_sidetone_idle`.
+
+## Linked AGC on WDSP 2.20: what we can and cannot do
+
+**What it is.** WDSP has no linked or stereo AGC, in 2.20 or before. Ours is a patch inside WDSP:
+the two RXA channels of the ear split meet once per buffer, and both apply the gain the stronger
+ear calls for, so the left/right level difference (the thing the ear split is for) survives the
+AGC. Since 2.20 the patch is `wdsp/wcpAGCpair.inc`, included at the end of `wcpAGC.c`
+(`c3b24101`).
+
+**What we can do.**
+- Use it as before: Link AGC on the ear split, in all three split modes, now on 2.20. Its steps
+  are 2.20's AGC loop, token for token, so the true-peak detector and the new hang and fixed-gain
+  rules apply to the linked ears too.
+- Use it with the WDSP Null console on this branch: Sum/Diff under Link AGC gives null and
+  anti-null at one gain, so you hear how deep the null is, not two separately levelled ears.
+- Keep it current at each WDSP update: re-derive the three steps from the new loop and run
+  `test/binaural`, as was done for 2.20. A private header (the original plan) would cost more:
+  2.20's struct and `tp_peak()` are private to `wcpAGC.c`.
+
+**What we cannot do, or not without new work.**
+- **Ship it in stock WDSP.** It lives inside TAPR's AGC. dl1ycf takes WDSP from TAPR as it is, so
+  it can only reach his tree through TAPR. Until then it stays on our branches.
+- **Link anything but the split's two ears.** The rendezvous pairs two channels that run at the
+  same rate and buffer size, fed by the same sample stream. Ordinary diversity has one channel, so
+  there's nothing to link. Dual RX (two independent receivers, usually on two frequencies) shouldn't
+  share a gain anyway.
+- **Link on a client.** The remote audio path carries one mono stream per receiver, so there is no
+  second ear (client/server is deferred anyway).
+- **Link under RADE.** RADE switches the split off: it decodes receiver 1 as one signal.
+- **Get it without patching WDSP.** Stock 2.20 does give a near miss: read one ear's gain meter
+  (`RXA_AGC_GAIN`) and set the other ear to fixed gain at that value. But that lags a buffer
+  behind and steps once per buffer, where the AGC moves per sample. Its pumping and clicks on
+  fast fades are **not measured**, and it is not built.
+- **Claim it works on air on 2.20.** The ported pair passes `test/binaural`. But the split of
+  `fexchange0` into submit and collect, which it relies on, runs only in the radio, and nothing has
+  been listened to on 2.20 yet. That is blocker 3.1 below.
+- Still open from before: tearing the split down while transmitting ends in a WDSP timeout (LC-080
+  open item).
+
 ## Before any test: one settings file, several builds
 
 Every branch runs from the same directory and reads the same `<MAC>.props`. piHPSDR writes back
@@ -97,7 +159,8 @@ Every build loses something (each lacks some other branch's feature), so either:
 
 ## Operator tests, in the suggested order
 
-Grouped by build, so each binary is built once. **[BLOCKER]** marks a test that blocks further work
+Grouped by build, so each binary is built once; on `devtest/everything` all groups run on one
+build (see above). **[BLOCKER]** marks a test that blocks further work
 where it says; the rest can wait or run in any order within their group. Captures are taken from
 the desktop, as always, and recorded in `test-findings.md` under the next T number (T-036 on).
 

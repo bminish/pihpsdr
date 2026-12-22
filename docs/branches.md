@@ -1,7 +1,7 @@
 # Branches
 
 What each branch in this fork (`origin`, `bminish/pihpsdr`) is for, and
-where old work goes. Written 2026-10-30, updated 2026-11-21. Upstream is `dl1ycf/pihpsdr`;
+where old work goes. Written 2026-10-30, updated 2026-12-22. Upstream is `dl1ycf/pihpsdr`;
 nothing is ever pushed there.
 
 ## Live branches
@@ -16,7 +16,8 @@ nothing is ever pushed there.
 | `feature/synth-sidetone` | `TEST` plus the synthesised CW side tone (LC-064) and its tools (LT-039), as a patch series for review, including the optional PipeWire quantum-128 commit. Rebased onto `TEST` 2026-11-21. | Review copy |
 | `fix/keyer-lost-first-tap` | One commit (LC-065): a short paddle tap is no longer lost while the keyer waits for TX. On an older `TEST`; also carried by `feature/diversity-binaural`. | Patch branch |
 | `feature/cw-synth-sidetone` | The CW working line the side tone and keyer fixes came from (LC-064 to LC-066). | No; the CW work continues on `devtest/everything` |
-| `devtest/everything` | The working branch with everything together: RADE, binaural, the CW series and tools. Holds the master register (`docs/changes.md` there). Was `devtest/sidetone`, which is deleted. | No, working branch |
+| `devel/wdsp220` | `TEST` plus TAPR's `anull.c` (LC-082) and the WDSP Null console (LC-083): WDSP 2.20's Adaptive Null Estimator beside our engine, for comparison. Plan, summary and test order in [wdsp220-plan.md](wdsp220-plan.md) and [wdsp220-summary.md](wdsp220-summary.md). **Devel only, no plan to ship.** | No, development branch |
+| `devtest/everything` | Everything together, for the operator to test from one build. Rebuilt 2026-12-22 on top of `devel/wdsp220`: `feature/rade-native` and `feature/diversity-binaural` merged in (their commits keep their hashes, so the docs' references hold), then what only the old copy (`d43c1b08`, tag `backup/devtest-everything-20261222`) had: the TCI diversity commands and TX release, the MIDI virtual-card fix, RADE over the ear split, the CW break-in tooling and CW docs. The synth side tone comes in through the binaural branch; `feature/synth-sidetone` itself is not merged (its one extra commit is the quantum-128 setting, and we keep upstream's 256). Holds the master register (`docs/changes.md` there). | No, working branch |
 | `fix/diversity-flat-weighting-TEST` | PR #149 to upstream. Leave it alone while the PR is open. | PR branch |
 | `fix/p2-unused-adc-bpf-bypass-master` | PR #140 to upstream. Leave it alone while the PR is open. | PR branch |
 
