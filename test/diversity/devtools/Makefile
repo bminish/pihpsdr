@@ -30,7 +30,7 @@ LIBS    = `pkg-config --libs gtk+-3.0 fftw3f` -lm
 # is the one the diversity patch must not leave marks on.
 #
 GEN     = $(BUILD)/rade_correlator_tunable.c
-SRC     = $(GEN) rade_tuning.c divcap_replay.c $(TOP)/src/diversity_auto.c \
+SRC     = $(GEN) rade_tuning.c divcap_replay.c ../menu_stubs.c $(TOP)/src/diversity_auto.c \
           $(TOP)/src/rade_v2_correlator.c
 
 all: replay_rade test_capture run_ref
@@ -73,9 +73,9 @@ anull_ref: anull_ref.c $(WDSP_A)
 # test_capture drives the *real* writer, so its copy of diversity_auto.c
 # has to be the one with the capture hook compiled in.
 #
-test_capture: test_capture.c $(SRC) $(TOP)/src/diversity_capture.c rade_tuning.h divcap_replay.h
+test_capture: test_capture.c $(SRC) $(TOP)/src/diversity_capture.c $(TOP)/src/ear_record.c rade_tuning.h divcap_replay.h
 	$(CC) $(CFLAGS) -DDIVERSITY_CAPTURE -o $@ test_capture.c \
-	      $(TOP)/src/diversity_capture.c $(SRC) $(LIBS)
+	      $(TOP)/src/diversity_capture.c $(TOP)/src/ear_record.c $(SRC) $(LIBS)
 
 run: test_capture
 	./test_capture

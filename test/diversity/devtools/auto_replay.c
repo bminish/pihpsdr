@@ -54,7 +54,12 @@ int div_auto_mode = DIV_MANUAL;
 ADC adc[3];
 int radio_is_remote = 0;
 int cw_keyer_sidetone_frequency = 800;
-double auto_div_cos = 1.0, auto_div_sin = 0.0, auto_div_gain = 0.0, auto_div_phase = 0.0;
+double auto_div_cos = 1.0, auto_div_sin = 0.0, div_gain = 0.0, div_phase = 0.0;
+//
+// The engine keeps the applied weight to itself and hands it to WDSP's
+// diversity mixer through rx_set_div_rot(); the replay reads it from here.
+//
+void rx_set_div_rot(double norm, double wr, double wi) { (void)norm; auto_div_cos = wr; auto_div_sin = wi; }
 double div_norm = 1.0;
 int div_indep_att = 0;
 struct _vfo vfo[MAX_VFOS];
