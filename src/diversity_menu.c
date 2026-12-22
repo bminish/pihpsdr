@@ -395,8 +395,31 @@ static void wav_name(char *buf, size_t len) {
   } else if (div_split_active()) {
     pres = (div_split == DIV_SPLIT_RAW) ? "div-per-ear" : "div-sum-diff";
   } else {
-    static const char *obj[] = { "div-manual", "div-null", "div-sum", "div-best" };
-    pres = (div_auto_mode >= 0 && div_auto_mode <= 3) ? obj[div_auto_mode] : "div";
+    //
+    // By name, not by number: the numbers are upstream's to change (TEST
+    // 770d2824 moved Sum, Null and Best to make room for WDSP modes).
+    //
+    switch (div_auto_mode) {
+    case DIV_MANUAL:
+      pres = "div-manual";
+      break;
+
+    case DIV_AUTO_SUM:
+      pres = "div-sum";
+      break;
+
+    case DIV_AUTO_NULL:
+      pres = "div-null";
+      break;
+
+    case DIV_AUTO_BEST:
+      pres = "div-best";
+      break;
+
+    default:
+      pres = "div";
+      break;
+    }
   }
 
   const long long f = vfo[0].ctun ? vfo[0].ctun_frequency : vfo[0].frequency;
