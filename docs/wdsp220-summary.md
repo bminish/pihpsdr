@@ -72,7 +72,52 @@ PASS, the 4 known gaps).
   were merged in; the old files are kept as `*.props.bak-20261216`.
 - gitea is now treated as ours: honest history there, and docs that match the code.
 
-## devtest/everything: one build for all of it (2026-12-22)
+## devtest/everything rebuilt on upstream TEST `bdd7bd10` (2026-12-22, second rebuild)
+
+Base: `devel/wdsp220` `5390f2a1` (TEST `b19c0bfb` = upstream `bdd7bd10` + our tooling), then an
+"ours" merge recording old TEST `429229ca` as superseded (no file changes; it lets the feature
+merges see only their own work), then `feature/rade-native` and `feature/diversity-binaural` merged
+(they still sit on old TEST, so the merges carry the adaptation), then the devtest-only work picked
+again. librade is rade_c `9d7a950` (built by `tools/rade/build_rade.sh`; the change since `aae32b9`
+is Opus's `config.h` included everywhere, float weights kept; `aae32b9`'s build kept beside it as
+`third_party/rade_c-build-aae32b9`). Old tip: tag `backup/devtest-everything-pre-rebuild-20261222b`.
+
+**What changes for the operator:**
+- **The menu's Sum, Null and Best are upstream's mis-mapped rows** (`770d2824`, see
+  [upstream-reconcile.md](archive/diversity/changes/upstream-reconcile.md)): the row "Sum" selects
+  the WDSP-floor placeholder, "Best" selects Sum. Until upstream mends it, test our modes by number
+  only with care; Manual, WDSP Null and the ear split are unaffected.
+- **TCI's `diversity_gain`/`diversity_phase`** now report upstream's single pair: the setting in
+  Manual, the applied weight in the auto modes (so clients see it move while the engine tracks).
+- **Smoothing:** our engine eases its weight as before (rade-native's time-based slew for the
+  wideband references, the per-block fraction for RADE; LC-084 on `devel/wdsp220` is the same for
+  RADE). Scored on RADE captures in [wdsp220-bench.md](wdsp220-bench.md#weight-smoothing-upstream-test-770d2824-removed-it-2026-12-22).
+
+**Local changes made in this rebuild, and where each has to go next**
+
+| Where | Change | Has to go to |
+|---|---|---|
+| rade-native merge | `diversity_auto.c`: the time-based slew on upstream's `div_cos`/`div_sin` (meets LC-084) | `feature/rade-native` at its rebase |
+| rade-native merge | `radio.c`: the RADE end-of-over hold moved into `radio_set_xmit()`, `isTransmitting`; `iambic.c`: the tap / TX-off logic on `isTransmitting`, `radio_set_xmit` | `feature/rade-native` |
+| rade-native merge | `rade_native_menu.c`: `radio_is_transmitting()` → `isTransmitting`, `radio_set_mox` → `radio_set_xmit`; the settings dump's weight from `div_gain`/`div_phase` (the engine's weight is private now), "man_div:" line → "div:"; `pipewire.c`, `transmitter.c`, the V2 log line likewise | `feature/rade-native` (`pipewire.c` also synth-sidetone, binaural) |
+| binaural merge | **The ear split on upstream's buffered path**: `rx_add_div_iq_samples()` latches the split per buffer and then feeds each ear a sample at a time (WDSP's mixer not run); Sum/Diff's terms from the rotation last given to the mixer (`div_rot`, kept by `rx_set_div_rot()`/`rx_set_div_ngp()`, normaliser included); Raw: RX1 arm 0, RX2 arm 1 | `feature/diversity-binaural` (the core of its rebase) |
+| binaural merge | Protocols: binaural's per-sample RX2 feed dropped, upstream feeds RX2 from `div1` per buffer (`div_rx1_takes_raw()` now unused); `radio.c`: its weight globals and `radio_calc_div_params()` dropped, props keys `diversity_split`, `_split_bal`, `_agc_link` kept beside upstream's (no more `diversity_cos`/`_sin`); Manual live weight from `div_gain`/`div_phase`; `div_floor_on_demand()` before the V1/V2 correlator; `diversity_menu.c` `isTransmitting` | `feature/diversity-binaural` |
+| TCI pick | `d625c8a3` re-expressed on upstream's `tci.c` renames (`last_xmit`, `tci_send_xmit`, `tci_clearxmit_timer`, ...); `div_gain`/`div_phase`; `TCI_PROTOCOL.md` says what the pair means now | devtest only |
+| CW pick | the `CWT` probes on `radio_set_xmit`, `isTransmitting` | devtest only |
+| new | `test/breakin` shims on upstream's names | devtest only |
+| new | devtools link `menu_stubs.c` (rade-native's engine calls the menu; `replay_rade`, `run_ref`, `auto_replay` did not link on the old devtest either) and `ear_record.c` for `test_capture`; `auto_replay` on the `rx_set_div_rot()` stub | `feature/rade-native` (menu stubs), binaural (ear_record) |
+| WDSP Null pick | `dc6a504d` re-expressed: WDSP Null's terms in the split's Sum/Diff case (now `0a46d2bc`) | devtest only (LC-083 is devel only) |
+| seen, not ours | upstream's `gpio.c:180` and `soapy_protocol.c:668` still use `mox` (not compiled here: GPIO off, no Soapy) | nothing; upstream's |
+| not done | `feature/synth-sidetone` is not rebased (still old TEST; its code arrives via binaural) | `feature/synth-sidetone` |
+
+**Host tests on this build** (`make clean && make -j16 DIVCAP=1`, only the two `tci.c` warnings):
+`test/diversity` 104 PASS and the known gaps (`test_rade`'s changeover 86 %, `test_wdsp_null`
+including the live record); devtools build, `test_capture` PASS; `test/binaural` all passed (linked
+difference 0, unlinked 0.94, worst unlink 4.8 ms under load); `test/rade_native` all + check, 72
+ok, on librade `9d7a950`; `test/breakin` all scenarios; `test_sidetone`, `test_sidetone_idle`.
+**Not run on a radio**, the ear split's new place in the sample path above all.
+
+## devtest/everything: one build for all of it (2026-12-22, first rebuild)
 
 `devtest/everything` was rebuilt on top of `devel/wdsp220`: `feature/rade-native` and
 `feature/diversity-binaural` merged in, then the work only its old copy had (see
