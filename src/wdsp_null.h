@@ -79,6 +79,11 @@ extern void wdsp_null_mix(const RECEIVER *rx, double i0, double q0, double i1, d
 extern void wdsp_null_terms(const RECEIVER *rx, double i0, double q0, double i1, double q1,
                             double *ia, double *qa, double *ib, double *qb);
 
+#ifdef DIVERSITY_CAPTURE
+// DEVELOPMENT TOOL: the live record beside a capture (wdsp_null.c); driven by a GTK timer.
+extern int wdsp_null_rec_poll(void);
+#endif
+
 extern void wdsp_null_save_state(void);
 extern void wdsp_null_restore_state(void);
 

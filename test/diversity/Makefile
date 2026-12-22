@@ -74,7 +74,7 @@ test_anull: test_anull.c $(TOP)/src/wdsp_null_ids.h $(WDSP_A)
 # libwdsp.a with the piHPSDR globals it reads stubbed. See its head.
 #
 test_wdsp_null: test_wdsp_null.c $(TOP)/src/wdsp_null.c $(TOP)/src/wdsp_null.h $(TOP)/src/wdsp_null_ids.h $(WDSP_A)
-	$(CC) $(CFLAGS) -o $@ $< $(TOP)/src/wdsp_null.c `pkg-config --libs gtk+-3.0` $(WDSP_LNK)
+	$(CC) $(CFLAGS) -DDIVERSITY_CAPTURE -o $@ $< $(TOP)/src/wdsp_null.c `pkg-config --libs gtk+-3.0` $(WDSP_LNK)
 
 bench_cpu: bench_cpu.c $(SRC)
 	$(CC) $(CFLAGS) -o $@ $< $(SRC) $(LIBS)
