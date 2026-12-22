@@ -1999,9 +1999,20 @@ void rx_add_div_iq_samples(double i0, double q0, double i1, double q1) {
     // the inverted null at the same time, rather than toggling Invert to
     // hear them one after the other. The two terms are what WDSP's mixer
     // would add (div_rot, the level normaliser included).
+    // With WDSP Null on (devel/wdsp220, LC-083) the terms are its two
+    // weighted arms instead, W0*z0 and W1*z1: null left, anti-null right.
     //
-    const double ia = div_rot[0] * i0 - div_rot[1] * q0, qa = div_rot[0] * q0 + div_rot[1] * i0;
-    const double iw = div_rot[2] * i1 - div_rot[3] * q1, qw = div_rot[2] * q1 + div_rot[3] * i1;
+    double ia, qa, iw, qw;
+
+    if (wn_buffer) {
+      wdsp_null_terms(rx1, i0, q0, i1, q1, &ia, &qa, &iw, &qw);
+    } else {
+      ia = div_rot[0] * i0 - div_rot[1] * q0;
+      qa = div_rot[0] * q0 + div_rot[1] * i0;
+      iw = div_rot[2] * i1 - div_rot[3] * q1;
+      qw = div_rot[2] * q1 + div_rot[3] * i1;
+    }
+
     rx_add_iq_samples(receiver[0], ia + iw, qa + qw);
     rx_add_iq_samples(receiver[1], ia - iw, qa - qw);
     return;
