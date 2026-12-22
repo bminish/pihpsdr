@@ -52,6 +52,8 @@ static GtkWidget *phase_fine_scale = NULL;
 static GtkWidget *phase_coarse_scale = NULL;
 
 static GtkWidget *auto_btn = NULL;
+static GtkWidget *tau_scale = NULL;     // the Averaging slider
+static GtkWidget *ref_combo = NULL;     // the "Measure on" combo
 static GtkWidget *win_width_btn = NULL;
 static GtkWidget *win_centre_btn = NULL;
 static GtkWidget *coh_scale = NULL;
@@ -88,7 +90,7 @@ static void div_level_sensitive(void) {
 
   const int active = !radio_is_remote && diversity_enabled
                      && (div_auto_mode == DIV_AUTO_SUM || div_auto_mode == DIV_AUTO_BEST)
-                     && div_auto_ref != DIV_REF_RADE_V1;
+                     && !DIV_REF_IS_RADE(div_auto_ref);
 
   if (gtk_widget_get_sensitive(level_b) != active) { gtk_widget_set_sensitive(level_b, active); }
 }
@@ -256,6 +258,8 @@ static void cleanup(void) {
     win_centre_btn = NULL;
     win_width_btn = NULL;
     coh_scale = NULL;
+    tau_scale = NULL;
+    ref_combo = NULL;
     radio_save_state();
 #ifdef DIVERSITY_CAPTURE
     //
@@ -627,10 +631,10 @@ static int status_update_cb(gpointer data) {
   detail[0] = 0;
   //
   // The coherence the gate compares with Min coherence, on every reference
-  // that has that setting. RADE V1 has none (the pilot gates), so its field
-  // stays blank.
+  // that has that setting. RADE has none (the pilot, or for V2 the cyclic
+  // prefix, gates), so its field stays blank.
   //
-  if (div_auto_ref == DIV_REF_RADE_V1) {
+  if (DIV_REF_IS_RADE(div_auto_ref)) {
     coh[0] = 0;
   } else {
     snprintf(coh, sizeof(coh), "coh %3.0f%%", 100.0 * div_auto_coherence);
@@ -650,7 +654,8 @@ static int status_update_cb(gpointer data) {
     break;
 
   case DIV_REF_RADE_V1:
-    snprintf(tag, sizeof(tag), "RADE V1");
+  case DIV_REF_RADE_V2:
+    snprintf(tag, sizeof(tag), "RADE V%d", div_auto_ref == DIV_REF_RADE_V2 ? 2 : 1);
 
     if (rade_corr_locked) {
       //
@@ -734,7 +739,8 @@ static const char *const div_ref_labels[] = {
   [DIV_REF_CW]         = "CW / Morse (keyed tone)",
   [DIV_REF_DIGITAL_IQ] = "FSK/Digital (occupancy MVDR)",
   [DIV_REF_CARRIER]    = "Carrier (AM/SAM)",
-  [DIV_REF_RADE_V1]    = "RADE V1 pilot (MVDR)"
+  [DIV_REF_RADE_V1]    = "RADE V1 pilot (MVDR)",
+  [DIV_REF_RADE_V2]    = "RADE V2 prefix (blind)"
 };
 
 #define DIV_REF_NROWS ((int)(sizeof(div_ref_labels) / sizeof(div_ref_labels[0])))
@@ -861,6 +867,7 @@ static void store_ref_values(int ref) {
     div_cw_cohmin = div_auto_coherence_min;
     break;
   case DIV_REF_RADE_V1:
+  case DIV_REF_RADE_V2:
     //
     // No window of its own - the correlator decides what it looks at -
     // and no threshold to file any more: its slot is pinned at zero in
@@ -928,6 +935,7 @@ static void restore_ref_values(int ref) {
     div_auto_coherence_min = div_cw_cohmin;
     break;
   case DIV_REF_RADE_V1:
+  case DIV_REF_RADE_V2:
     div_auto_coherence_min = 0.0;   // retired - see div_settings_validate()
     break;
   }
@@ -959,7 +967,7 @@ static void ref_changed_cb(GtkWidget *widget, gpointer data) {
   // Sum on the way in; the operator can still choose otherwise
   // afterwards.
   //
-  if (div_auto_ref == DIV_REF_RADE_V1) {
+  if (DIV_REF_IS_RADE(div_auto_ref)) {
     gtk_combo_box_set_active(GTK_COMBO_BOX(auto_btn), DIV_AUTO_SUM);
   }
 
@@ -967,9 +975,9 @@ static void ref_changed_cb(GtkWidget *widget, gpointer data) {
   // RADE V1 has no threshold of its own any more - the pilot already
   // gates - so its row goes. See div_settings_validate().
   //
-  if (coh_label) { gtk_widget_set_visible(coh_label, div_auto_ref != DIV_REF_RADE_V1); }
+  if (coh_label) { gtk_widget_set_visible(coh_label, !DIV_REF_IS_RADE(div_auto_ref)); }
 
-  if (coh_scale) { gtk_widget_set_visible(coh_scale, div_auto_ref != DIV_REF_RADE_V1); }
+  if (coh_scale) { gtk_widget_set_visible(coh_scale, !DIV_REF_IS_RADE(div_auto_ref)); }
 
   //
   // Restart if the analysis thread has to come up or go down - which
@@ -1060,6 +1068,43 @@ static void coh_cb(GtkWidget *widget, gpointer data) {
   // settings block sent from here carries the new value rather than
   // whatever was stored at the last reference change.
   //
+  div_send_settings(DIV_ACTION_NONE);
+}
+
+//
+// The engine's nudge on entering or changing a RADE waveform (diversity_auto_rade_waveform_changed()): the reference
+// (and, once, the Averaging) is set for the operator, who can change either afterwards. The reference goes the way
+// the operator's own choice does - the outgoing reference's window values are filed, the new one's restored - and
+// the open menu's combo and slider follow without calling their handlers. Safe with the menu closed.
+//
+void diversity_menu_nudge(int ref, double tau) {
+  if (ref != div_auto_ref) {
+    store_ref_values(div_auto_ref);
+    div_auto_ref = ref;
+    restore_ref_values(div_auto_ref);
+
+    if (ref_combo != NULL) {
+      g_signal_handlers_block_by_func(ref_combo, G_CALLBACK(ref_changed_cb), NULL);
+      gtk_combo_box_set_active(GTK_COMBO_BOX(ref_combo), div_auto_ref);
+      g_signal_handlers_unblock_by_func(ref_combo, G_CALLBACK(ref_changed_cb), NULL);
+    }
+
+    diversity_auto_restart();               // the correlator front end is built, or torn down, at start
+    diversity_auto_reset();
+  }
+
+  if (tau > 0.0) {
+    div_auto_tau = tau;
+
+    if (tau_scale != NULL) {
+      g_signal_handlers_block_by_func(tau_scale, G_CALLBACK(tau_cb), NULL);
+      gtk_range_set_value(GTK_RANGE(tau_scale), div_tau_to_pos(tau));
+      g_signal_handlers_unblock_by_func(tau_scale, G_CALLBACK(tau_cb), NULL);
+    }
+
+    diversity_auto_retarget();
+  }
+
   div_send_settings(DIV_ACTION_NONE);
 }
 
@@ -1234,6 +1279,7 @@ void diversity_menu(GtkWidget *parent) {
     gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(btn), div_ref_labels[i]);
   }
 
+  ref_combo = btn;
   gtk_combo_box_set_active(GTK_COMBO_BOX(btn), div_auto_ref);
   gtk_grid_attach(GTK_GRID(agrid), btn, 2, 0, 4, 1);
   g_signal_connect(btn, "changed", G_CALLBACK(ref_changed_cb), NULL);
@@ -1285,6 +1331,7 @@ void diversity_menu(GtkWidget *parent) {
   btn = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 0.0, DIV_TAU_STEPS, 1.0);
   gtk_scale_set_digits(GTK_SCALE(btn), 2);
   g_signal_connect(G_OBJECT(btn), "format-value", G_CALLBACK(tau_format_cb), NULL);
+  tau_scale = btn;
   gtk_range_set_value(GTK_RANGE(btn), div_tau_to_pos(div_auto_tau));
   gtk_grid_attach(GTK_GRID(agrid), btn, 2, 3, 6, 1);
   g_signal_connect(G_OBJECT(btn), "value_changed", G_CALLBACK(tau_cb), NULL);
@@ -1375,9 +1422,9 @@ void diversity_menu(GtkWidget *parent) {
   gtk_widget_show_all(dialog);
 
   //
-  // No Min coherence row on RADE V1: see ref_changed_cb().
+  // No Min coherence row on RADE: see ref_changed_cb().
   //
-  if (div_auto_ref == DIV_REF_RADE_V1) {
+  if (DIV_REF_IS_RADE(div_auto_ref)) {
     gtk_widget_hide(coh_label);
     gtk_widget_hide(coh_scale);
   }

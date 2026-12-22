@@ -4,20 +4,10 @@ Part of the local-change register: [changes.md](../changes.md).
 
 Newest first.
 
-- 2026-11-21: **`TEST` re-synced onto `upstream/TEST` `a6894cb5`** (from
-  `60e6f8dd`; 16 upstream commits, none of them ours): the consolidated WDSP
-  (`8c915c71`, `9dd93883`, `b71a9fae`: `wdsp.h` exports as `WDSP_API`,
-  `linux_port.[ch]` replaced by `wdsp_platform.h`/`wdsp_platform_posix.c`,
-  thread naming), PipeWire FL/FR channel layout (`02dcb49c`), unused ADCs to
-  maximum attenuation (`fb3c6e7e`, `25e879fe`), the VFO menu overhaul, TCI MOX
-  wait, CAT/TCI long-jump fix and the PURESIGNAL Saturn change. Our layer
-  replayed unchanged as the one tooling commit (tree identical); backup tag
-  `backup/TEST-pre-rebase-20261121`. `feature/synth-sidetone`,
-  `feature/rade-native` and `feature/diversity-binaural` were rebased onto it
-  the same day (backup tags `backup/<branch>-pre-rebase-20261121`); the
-  binaural branch's reconcile with the consolidated WDSP is in its
-  `docs/binaural/README.md`. Details:
-  [upstream-reconcile.md](upstream-reconcile.md#2026-11-21-re-sync-onto-a6894cb5-no-lc-taken).
+- 2026-11-03: LC-069, the time-based slew (Finding 48), written on `feature/rade-native` and measured on seven captures
+  (at or above the shipped slew in 14 of 14 cells); in the working tree, not committed, not listened to. Two other ideas from
+  Linrad's diversity page were tried the same day and dropped: its noise-only residual channel is 1 - coherence to 1e-7, and its
+  excess-over-floor bin weighting did not beat plain weighting (a Linrad comparison, no LC).
 
 - 2026-10-30: upstream took LC-059 to LC-063 in `30b327e2` ("some updates and
   alignment with BMs auto-div version", 2026-10-27), along with changes of his
@@ -28,6 +18,22 @@ Newest first.
   change; the next number is LC-064. The suite passes. Force-pushed to `origin/TEST` with the owner's OK (`c669e307` to `80a75fed`). Full record:
   [upstream-reconcile.md](upstream-reconcile.md#2026-10-30-the-third-reconcile).
 
+- 2026-10-29: RADE V2, the start weight before the lock measured offline (T-030): Window's weight until the prefix locks is the leading
+  candidate (0.875 against 0.815 for equal gain, ceiling 0.903); weights from a relaxed lock ruled out (false weights on CW and SSB). Parked,
+  with the owner, until more captures; no code. Section 12.12 of the V2 note lists what to capture.
+- 2026-10-29: RADE V2, Sum applies the noise-weighted gain (LC-075), on `feature/rade-native`. From the first on-air captures
+  (T-027, five 40 m captures: the unit weight lost to one antenna alone on the weakest, the tracker's own logged maximal-ratio
+  weight did not), designed (V2 note, section 12), built and checked offline, then confirmed on two 60 m captures
+  with it live (T-028). Slew, hold threshold and Averaging left as they were after sweeps. Decided with the owner.
+- 2026-10-22: RADE V2 reference (LC-071 to LC-074, LT-038), on
+  `feature/rade-native`. V1 reviewed against rade_c first; then a V2 tracker
+  from the cyclic prefix, checked against rade_c's own V2 receiver over all
+  171 captures, then the engine hook. Decided with the owner: V1 and V2 are
+  separate references side by side, auto-detection waits for the on-air
+  evaluation, Sum uses the unit co-phase weight for now (the noise-weighted
+  weight is logged, not used), the engine's slew does the smoothing, Invert
+  and Null are allowed, and decode scoring is deferred in favour of the
+  operator's on-air runs. Details: [../diversity-radeV2-cp.md](../diversity-radeV2-cp.md).
 - 2026-10-19: LC-062 and LC-063. Prompted by dl1ycf's report of uninitialised
   fields in `diversity_client_set_settings()` and his wish to fix the
   settings command's layout so `CLIENT_SERVER_VERSION` moves once. LC-062
