@@ -951,7 +951,7 @@ src/diversity_auto.o: src/receiver.h src/transmitter.h src/diversity_menu.h
 src/diversity_auto.o: src/message.h src/property.h src/radio.h src/adc.h
 src/diversity_auto.o: src/discovered.h src/rade_correlator.h src/vfo.h
 src/wdsp_null.o: src/wdsp_null.h src/wdsp_null_ids.h src/receiver.h src/radio.h src/vfo.h src/adc.h
-src/wdsp_null.o: src/property.h src/message.h src/mode.h
+src/wdsp_null.o: src/property.h src/message.h src/mode.h src/diversity_capture.h
 src/wdsp_null_menu.o: src/wdsp_null_menu.h src/wdsp_null.h src/wdsp_null_ids.h src/new_menu.h src/radio.h
 src/receiver.o: src/wdsp_null.h
 src/radio.o: src/wdsp_null.h

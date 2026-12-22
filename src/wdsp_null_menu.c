@@ -142,7 +142,7 @@ static gboolean status_cb(gpointer data) {
   set(S_CMB_GAIN, "%+.1f / %+.1f, %+.1f dB", ci[WN_CMB_SNR_BASE], ci[WN_CMB_SNR_CMB], ci[WN_CMB_GAIN]);
   set(S_SRCH, "looks %.0f, group %.0f / %.0f, coh %.2f", si[WN_SRCH_LOOKS], si[WN_SRCH_GROUP],
       si[WN_SRCH_NEEDED], si[WN_SRCH_GROUP_COH]);
-  set(S_SRCH2, "best bin %.0f, coherent %.0f, free %.0f, pb %.0f", si[WN_SRCH_BEST_BIN], si[WN_SRCH_COHERENT],
+  set(S_SRCH2, "best bin %.2f, coherent %.0f, free %.0f, pb %.0f", si[WN_SRCH_BEST_BIN], si[WN_SRCH_COHERENT],
       si[WN_SRCH_FREE], si[WN_SRCH_PB_BINS]);
   return G_SOURCE_CONTINUE;
 }
