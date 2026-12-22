@@ -145,7 +145,8 @@ int main(int argc, char **argv) {
   GetEXTANULLInfo(0, info);
   const int tn = (int)info[ANULL_INFO_NFFT];
   fprintf(out, "block,t,locked,confirming,quality,snr,freq_off,ok,wr,wi,arm_valid,arm_db,arm_pick,tone,norm,"
-          "state,coherence,depth,applied,pbchange,delay_us,sync,dropped,restarts,w0r,w0i\n");
+          "state,coherence,depth,applied,pbchange,delay_us,sync,dropped,restarts,w0r,w0i,"
+          "s_looks,s_group,s_needed,s_group_coh,s_best_bin,s_coherent,s_free,s_pb_bins\n");
   struct divcap_block m;
   long nb = 0;
   int pending = 0, started = 0, next_acq = 0, gaps = 0, flushes = 0;
@@ -262,6 +263,15 @@ int main(int argc, char **argv) {
             st, info[ANULL_INFO_COHERENCE], info[ANULL_INFO_DEPTH], info[ANULL_INFO_APPLIED],
             info[ANULL_INFO_PASSBAND], 1e6 * info[ANULL_INFO_DELAY], info[ANULL_INFO_SYNC],
             info[ANULL_INFO_DROPPED], info[ANULL_INFO_RESTARTS], Iw[0], Qw[0]);
+    {
+      // The search figures (Guide 8.7.8): why an acquire or an NNR search does or does not
+      // find its group. Appended after the run_ref-compatible columns.
+      double srch[ANULL_SRCH_INFO_SIZE];
+      GetEXTANULLSearchInfo(0, srch);
+      fseek(out, -1, SEEK_CUR);
+      for (int j = 0; j < ANULL_SRCH_INFO_SIZE; j++) { fprintf(out, ",%.6g", srch[j]); }
+      fputc('\n', out);
+    }
     nb++;
   }
 
