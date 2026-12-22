@@ -19,10 +19,12 @@
 
 #include <gtk/gtk.h>
 #include <math.h>
+#include <glib/gstdio.h>
 
 #include "client_server.h"
 #include "diversity_auto.h"
 #include "message.h"
+#include "mode.h"
 #include "new_menu.h"
 #include "radio.h"
 #include "rade_correlator.h"
@@ -36,6 +38,7 @@
   // See test/diversity/devtools/README.md.
   //
   #include "diversity_capture.h"
+  #include "ear_record.h"
 #endif
 
 //
@@ -63,6 +66,15 @@ static GtkWidget *coh_label = NULL;
 static GtkWidget *arm_label = NULL;
 static GtkWidget *hold_b = NULL;
 static GtkWidget *enable_b = NULL;
+static GtkWidget *split_combo = NULL;
+#ifdef DIVERSITY_CAPTURE
+static GtkWidget *wav_b = NULL;
+#endif
+static GtkWidget *balance_scale = NULL;
+static GtkWidget *agc_link_check = NULL;
+static GtkWidget *att_scale[2] = { NULL, NULL };
+static GtkWidget *att_cal_status = NULL;
+static guint      att_cal_timer = 0;
 
 static void hold_cb(GtkWidget *widget, gpointer data);
 
@@ -200,6 +212,7 @@ static GtkWidget *divcap_b = NULL;
 // is a permanent file and this is not.
 //
 extern int diversity_auto_capture_start(void);
+extern void diversity_auto_capture_stop(void);
 
 static void divcap_cb(GtkWidget *widget, gpointer data) {
   (void)data;
@@ -226,7 +239,7 @@ static void divcap_cb(GtkWidget *widget, gpointer data) {
       gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(widget), FALSE);
     }
   } else {
-    diversity_capture_stop();
+    diversity_auto_capture_stop();
   }
 }
 #endif
@@ -250,6 +263,24 @@ static void cleanup(void) {
     enable_b = NULL;
 #ifdef DIVERSITY_CAPTURE
     level_b = NULL;
+#endif
+    split_combo = NULL;
+    balance_scale = NULL;
+    agc_link_check = NULL;
+    if (att_cal_timer != 0) {
+      g_source_remove(att_cal_timer);
+      att_cal_timer = 0;
+      diversity_auto_measure_stop();
+    }
+    att_scale[0] = att_scale[1] = NULL;
+    att_cal_status = NULL;
+    //
+    // A WAV recording ends with the dialog, by request. (A capture does
+    // not: see below.)
+    //
+#ifdef DIVERSITY_CAPTURE
+    ear_record_stop(EAR_REC_WAV);
+    wav_b = NULL;
 #endif
     gtk_widget_destroy(tmp);
     // devel/wdsp220 (LC-083): a window of its own, not sub_menu, so that
@@ -303,12 +334,102 @@ static void sanitize_man_values() {
   phase_fine = man_div_phase - phase_coarse;
 }
 
+//
+// The ear split needs the combiner running to have two arms to split, and
+// it stands down while RX2 has a panel of its own (see div_split_set()).
+// It is local to the radio for now: the remote audio path carries one mono
+// sample per receiver. div_split keeps whatever the operator chose while
+// the combo is greyed, so it comes back with Div. Balance is worth setting
+// whenever a split is chosen, running or not.
+//
+static void div_split_sensitive(void) {
+  if (split_combo != NULL) {
+    gtk_widget_set_sensitive(split_combo, !radio_is_remote && diversity_enabled && receivers < 2);
+  }
+
+  if (balance_scale != NULL) {
+    gtk_widget_set_sensitive(balance_scale, !radio_is_remote && div_split != DIV_SPLIT_OFF);
+  }
+
+  if (agc_link_check != NULL) {
+    gtk_widget_set_sensitive(agc_link_check, !radio_is_remote && div_split != DIV_SPLIT_OFF);
+  }
+}
+
+static void split_cb(GtkWidget *widget, gpointer data) {
+  div_split_set(gtk_combo_box_get_active(GTK_COMBO_BOX(widget)));
+  div_split_sensitive();
+}
+
+static void agc_link_cb(GtkWidget *widget, gpointer data) {
+  radio_set_agc_link(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(widget)));
+}
+
+static void balance_cb(GtkWidget *widget, gpointer data) {
+  div_split_balance = gtk_range_get_value(GTK_RANGE(widget));
+  radio_calc_split_balance();
+}
+
+#ifdef DIVERSITY_CAPTURE
+//
+// DEVELOPMENT TOOL. WAV: record RX1's audio output before the AF gain,
+// both channels, to ./wav/, with the per-block CSV beside it. The name says
+// when, where, in what mode, and what was being presented - so a folder of
+// them can be read without opening any. See ear_record.h.
+//
+static void wav_name(char *buf, size_t len) {
+  const char *pres;
+
+  if (!diversity_enabled) {
+    pres = "rx1";
+  } else if (div_split_active()) {
+    pres = (div_split == DIV_SPLIT_RAW) ? "div-per-ear" : "div-sum-diff";
+  } else {
+    static const char *obj[] = { "div-manual", "div-null", "div-sum", "div-best" };
+    pres = (div_auto_mode >= 0 && div_auto_mode <= 3) ? obj[div_auto_mode] : "div";
+  }
+
+  const long long f = vfo[0].ctun ? vfo[0].ctun_frequency : vfo[0].frequency;
+  const int m = vfo[0].mode;
+  time_t now = time(NULL);
+  struct tm tm;
+  char stamp[32];
+  localtime_r(&now, &tm);
+  strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", &tm);
+  snprintf(buf, len, "wav/%s_%.3fkHz_%s_%s.wav", stamp, (double)f / 1000.0,
+           (m >= 0 && m < MODES) ? mode_string[m] : "mode", pres);
+}
+
+static void wav_cb(GtkWidget *widget, gpointer data) {
+  (void)data;
+
+  if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(widget))) {
+    char path[256], csvp[256];
+    wav_name(path, sizeof(path));
+    snprintf(csvp, sizeof(csvp), "%.*s.csv", (int)strlen(path) - 4, path);
+
+    if (g_mkdir_with_parents("wav", 0755) != 0 ||
+        !ear_record_start(path, csvp, EAR_REC_WAV)) {
+      //
+      // The folder or file would not open, or a capture is already
+      // recording the ears. Come back out.
+      //
+      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(widget), FALSE);
+    }
+  } else {
+    ear_record_stop(EAR_REC_WAV);
+    gtk_button_set_label(GTK_BUTTON(widget), "WAV");
+  }
+}
+#endif
+
 static void enable_cb(GtkWidget *widget, gpointer data) {
   int state = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(widget));
   //
   // This starts or stops the analysis thread.
   //
   radio_set_diversity(state);
+  div_split_sensitive();
 }
 
 static void att_cb(GtkWidget *widget, gpointer data) {
@@ -316,6 +437,131 @@ static void att_cb(GtkWidget *widget, gpointer data) {
   suppress_popup_sliders++;
   radio_set_adc_attenuation(GPOINTER_TO_INT(data), val);
   suppress_popup_sliders--;
+}
+
+//
+// Balance the arms' noise floors by attenuating the hotter one. Runs when
+// the button is pressed, once, and never again by itself.
+//
+// The floor is div_nf0/div_nf1 from the engine: the band noise outside the
+// RX filter, per arm, as an absolute level, so the ratio of the two is the
+// difference between the arms with the attenuators as they stand. While the
+// band noise is above the converter's own, a dB of attenuation takes a dB
+// off that arm's floor, so the hotter arm needs its excess in attenuation.
+// Only the floor is used: the overload flag trips on impulse noise that does
+// not touch reception, and is not consulted.
+//
+// Arm 0 is RX0's ADC (ADC2 when RX1 is on it).
+//
+// Step 1 reads the floors and sets the attenuation. Step 2, a few seconds
+// later, reads them again (an attenuator change restarts them) and reports
+// what is left. It runs on the GTK thread by timeout and never waits.
+//
+#define ATT_CAL_SETTLE_MS 5000
+
+static void att_cal_say(const char *fmt, ...) {
+  if (att_cal_status == NULL) { return; }
+  char buf[160];
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(buf, sizeof(buf), fmt, ap);
+  va_end(ap);
+  gtk_label_set_text(GTK_LABEL(att_cal_status), buf);
+}
+
+static gboolean att_cal_check(gpointer data) {
+  att_cal_timer = 0;
+  double n0, n1;
+  int ok = diversity_auto_noise_floor(&n0, &n1);
+  diversity_auto_measure_stop();                       // the run ends here, whatever happens
+  if (radio_is_transmitting()) {
+    att_cal_say("Stopped: transmitting.");
+    return FALSE;
+  }
+  if (!ok || !(n0 > 0.0) || !(n1 > 0.0)) {
+    att_cal_say("Set. No floor to check it against yet.");
+    return FALSE;
+  }
+  const double d = 10.0 * log10(n0 / n1);
+  att_cal_say("Done. Arm 0 is %+.1f dB from arm 1 (ADC1 %d dB, ADC2 %d dB).",
+              d, adc[0].attenuation, adc[1].attenuation);
+  return FALSE;
+}
+
+//
+// Stage 2, after the wait: the floors have been measured fresh for the
+// last few seconds, whichever reference is running. See att_cal_cb().
+//
+static gboolean att_cal_apply(gpointer data) {
+  double n0, n1;
+  att_cal_timer = 0;
+  if (radio_is_transmitting()) {
+    diversity_auto_measure_stop();
+    att_cal_say("Stopped: transmitting.");
+    return FALSE;
+  }
+  if (!diversity_enabled) {
+    diversity_auto_measure_stop();
+    att_cal_say("Diversity is off: there is no floor to measure.");
+    return FALSE;
+  }
+  if (!diversity_auto_noise_floor(&n0, &n1) || !(n0 > 0.0) || !(n1 > 0.0)) {
+    diversity_auto_measure_stop();
+    att_cal_say("No noise floor. Needs a clear spot outside the filter, with diversity running.");
+    return FALSE;
+  }
+  const double d = 10.0 * log10(n0 / n1);              // + : arm 0 is hotter
+  const int hot_arm = (d > 0.0) ? 0 : 1;
+  const int hot_adc = (hot_arm == 0) ? receiver[0]->adc : 1 - receiver[0]->adc;
+  const int excess = (int)lround(fabs(d));
+  if (excess < 1) {
+    diversity_auto_measure_stop();
+    att_cal_say("Already balanced: arms within %.1f dB.", fabs(d));
+    return FALSE;
+  }
+  const int old_att = adc[hot_adc].attenuation;
+  int new_att = old_att + excess;
+  const int capped = (new_att > 31);
+  if (capped) { new_att = 31; }
+  if (new_att == old_att) {
+    diversity_auto_measure_stop();
+    att_cal_say("ADC%d is %.1f dB hotter but is already at 31 dB.", hot_adc + 1, fabs(d));
+    return FALSE;
+  }
+  radio_set_adc_attenuation(hot_adc, new_att);
+  if (att_scale[hot_adc] != NULL) {
+    gtk_range_set_value(GTK_RANGE(att_scale[hot_adc]), adc[hot_adc].attenuation);
+  }
+  att_cal_say("ADC%d was %.1f dB hotter: %d -> %d dB%s. Checking...", hot_adc + 1, fabs(d),
+              old_att, new_att, capped ? " (limit)" : "");
+  att_cal_timer = g_timeout_add(ATT_CAL_SETTLE_MS, att_cal_check, NULL);
+  return FALSE;
+}
+
+#define ATT_CAL_MEASURE_S 4.0
+
+static void att_cal_cb(GtkWidget *widget, gpointer data) {
+  if (att_cal_timer != 0) { return; }                  // one run at a time
+  if (radio_is_transmitting()) {
+    att_cal_say("Not while transmitting.");
+    return;
+  }
+  if (!diversity_enabled) {
+    att_cal_say("Diversity is off: there is no floor to measure.");
+    return;
+  }
+  //
+  // RADE V1 does not transform, so has no floor of its own: it makes one
+  // for this window only. The other references keep theirs current and
+  // simply have it settle. Either way the reading is a few seconds old.
+  //
+  // In Manual nothing is measuring the floor: run the analysis thread for
+  // this measurement (and the check after it), and stop it at the end.
+  //
+  diversity_auto_measure_start();
+  diversity_auto_noise_floor_demand(ATT_CAL_MEASURE_S);
+  att_cal_say("Measuring the noise floor...");
+  att_cal_timer = g_timeout_add((guint)(1000.0 * (ATT_CAL_MEASURE_S + 0.5)), att_cal_apply, NULL);
 }
 
 static void gain_coarse_changed_cb(GtkWidget *widget, gpointer data) {
@@ -566,6 +812,13 @@ static int status_update_cb(gpointer data) {
   //
 
 #ifdef DIVERSITY_CAPTURE
+
+  if (wav_b != NULL && ear_record_owner() == EAR_REC_WAV) {
+    char t[32], lbl[48];
+    ear_record_status(t, sizeof(t));
+    snprintf(lbl, sizeof(lbl), "WAV %s", t);
+    gtk_button_set_label(GTK_BUTTON(wav_b), lbl);
+  }
 
   //
   // DEVELOPMENT TOOL. The block count goes on the button rather than into
@@ -1161,10 +1414,26 @@ void diversity_menu(GtkWidget *parent) {
 #ifdef DIVERSITY_CAPTURE
   level_b = gtk_check_button_new_with_label("Level output");
   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(level_b), div_auto_normalise);
-  gtk_grid_attach(GTK_GRID(grid), level_b, 7, row, 4, 1);
+  gtk_grid_attach(GTK_GRID(grid), level_b, 7, row, 2, 1);
   g_signal_connect(level_b, "toggled", G_CALLBACK(normalise_cb), NULL);
   div_level_sensitive();
 #endif
+  if (RECEIVERS > 1 && n_adc > 1) {
+    //
+    // The ears' shared AGC: only means anything where there are two ears,
+    // and greyed by div_split_sensitive() when Audio is Summed.
+    //
+    agc_link_check = gtk_check_button_new_with_label("Link AGC");
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(agc_link_check), div_agc_link);
+    gtk_widget_set_tooltip_text(agc_link_check,
+                                "Both ears take one AGC gain, set by the stronger "
+                                "antenna, so the gains move together at every "
+                                "instant and the stronger ear does not clip. Off: "
+                                "each ear has its own AGC. Applies while a per-ear "
+                                "Audio mode is running.");
+    gtk_grid_attach(GTK_GRID(grid), agc_link_check, 9, row, 2, 1);
+    g_signal_connect(agc_link_check, "toggled", G_CALLBACK(agc_link_cb), NULL);
+  }
   //gtk_widget_set_tooltip_text(auto_combo,
   //                          "Sum combines both antennas. Best measures the "
   //                          "signal-to-noise ratio on each and hands the "
@@ -1184,6 +1453,7 @@ void diversity_menu(GtkWidget *parent) {
     gtk_grid_attach(GTK_GRID(grid), lbl, 0, row, 2, 1);
     btn = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 0.0, 31.0, 1.0);
     gtk_range_set_value(GTK_RANGE(btn), adc[rxadc].attenuation);
+    att_scale[rxadc] = btn;
     g_signal_connect(btn, "value_changed", G_CALLBACK(att_cb), GINT_TO_POINTER(rxadc));
     gtk_grid_attach(GTK_GRID(grid), btn, 2, row, 4, 1);
     gtk_widget_add_events(btn, GDK_SCROLL_MASK);
@@ -1200,16 +1470,136 @@ void diversity_menu(GtkWidget *parent) {
     gtk_grid_attach(GTK_GRID(grid), lbl, 6, row, 1, 1);
     btn = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 0.0, 31.0, 1.0);
     gtk_range_set_value(GTK_RANGE(btn), adc[otheradc].attenuation);
+    att_scale[otheradc] = btn;
     g_signal_connect(btn, "value_changed", G_CALLBACK(att_cb), GINT_TO_POINTER(otheradc));
     gtk_widget_add_events(btn, GDK_SCROLL_MASK);
     g_signal_connect(G_OBJECT(btn), "scroll-event", G_CALLBACK(my_scroll_cb), NULL);
     gtk_grid_attach(GTK_GRID(grid), btn, 7, row, 4, 1);
+    row++;
+    btn = gtk_button_new_with_label("Balance ATT");
+    gtk_widget_set_tooltip_text(btn,
+                                "One press, once: reads each antenna's noise floor and "
+                                "puts the difference on the hotter antenna's attenuator "
+                                "so the two floors match. Brings the arms to similar "
+                                "levels for the shared AGC and the weight; it is not an "
+                                "SNR optimisation. Needs diversity running and a few "
+                                "seconds on the frequency first. Uses the noise floor "
+                                "only, never the overload flag.");
+    gtk_grid_attach(GTK_GRID(grid), btn, 2, row, 2, 1);
+    g_signal_connect(btn, "clicked", G_CALLBACK(att_cal_cb), NULL);
+    att_cal_status = gtk_label_new("");
+    gtk_widget_set_halign(att_cal_status, GTK_ALIGN_START);
+    gtk_grid_attach(GTK_GRID(grid), att_cal_status, 4, row, 7, 1);
   }
+  if (RECEIVERS > 1 && n_adc > 1) {
+    row++;
+    //
+    // What the two arms are presented as: summed (the normal combiner),
+    // or one to each ear. Like Level output it changes what is heard, not
+    // what is measured - the analysis sees both raw arms either way.
+    //
+    lbl = gtk_label_new("Audio:");
+    gtk_widget_set_name(lbl, "boldlabel");
+    gtk_widget_set_halign(lbl, GTK_ALIGN_END);
+    gtk_grid_attach(GTK_GRID(grid), lbl, 0, row, 2, 1);
+    split_combo = gtk_combo_box_text_new();
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(split_combo), "Summed");
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(split_combo), "Antenna per ear");
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(split_combo), "Sum L / Difference R");
+    gtk_combo_box_set_active(GTK_COMBO_BOX(split_combo), div_split);
+    gtk_widget_set_tooltip_text(split_combo,
+                                "Present the two antennas one to each ear instead of "
+                                "summing them. The DDCs are locked together in the "
+                                "FPGA, so the ears cannot drift apart.\n\n"
+                                "Antenna per ear: the ADC RX1 is set to in the left "
+                                "ear, the other ADC in the right.\n\n"
+                                "Sum L / Difference R: the combined output in the "
+                                "left ear and its inverse (the null) in the right, "
+                                "so a signal nulls in one ear while it peaks in the "
+                                "other.\n\n"
+                                "Uses the second receiver without putting it on "
+                                "screen; it follows RX1's mode, filter, AGC and "
+                                "noise settings. Not available while RX2 is shown. "
+                                "A mono output device mixes the ears back together.");
+    gtk_grid_attach(GTK_GRID(grid), split_combo, 2, row, 4, 1);
+    g_signal_connect(split_combo, "changed", G_CALLBACK(split_cb), NULL);
+    lbl = gtk_label_new("Balance:");
+    gtk_widget_set_name(lbl, "boldlabel");
+    gtk_widget_set_halign(lbl, GTK_ALIGN_END);
+    gtk_grid_attach(GTK_GRID(grid), lbl, 6, row, 1, 1);
+    balance_scale = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL,
+                    -DIV_BALANCE_MAX, +DIV_BALANCE_MAX, 0.25);
+    gtk_range_set_value(GTK_RANGE(balance_scale), div_split_balance);
+    gtk_widget_set_tooltip_text(balance_scale,
+                                "Trim the two ears against each other, up to 12 dB. "
+                                "Slide toward the ear you want louder: the other ear "
+                                "is brought down and this one left alone, so this "
+                                "never asks for level the AF gain has not got.");
+    gtk_grid_attach(GTK_GRID(grid), balance_scale, 7, row, 4, 1);
+    g_signal_connect(balance_scale, "value_changed", G_CALLBACK(balance_cb), NULL);
+    div_split_sensitive();
+  }
+#ifdef DIVERSITY_CAPTURE
+  row++;
+  //
+  // DEVELOPMENT TOOLS. Recording. In the main grid rather than with the
+  // auto controls, which are hidden in Manual. WAV is the audio output
+  // (before the AF gain); Capture is the two antenna streams for offline
+  // replay, with the audio beside it in captures/.
+  //
+  lbl = gtk_label_new("Record:");
+  gtk_widget_set_name(lbl, "boldlabel");
+  gtk_widget_set_halign(lbl, GTK_ALIGN_END);
+  gtk_grid_attach(GTK_GRID(grid), lbl, 0, row, 2, 1);
+  //
+  // A capture survives the menu being closed, so the
+  // button is set before its handler is connected and does not read as
+  // the operator pressing it. It cannot work from a remote client: the
+  // file is written by the analysis thread, on the radio.
+  //
+  divcap_b = gtk_toggle_button_new_with_label("Capture");
+  gtk_widget_set_tooltip_text(divcap_b,
+                              "Development tool. Record the two antenna streams as "
+                              "the analysis thread sees them, for replaying offline, "
+                              "and the audio output beside them (captures/ears-*). "
+                              "Switches diversity on if it is off, in the objective "
+                              "last used; works in Manual too. Stops by itself at "
+                              "PIHPSDR_DIVCAP_SECONDS (default 60). The label counts "
+                              "blocks written.");
+  gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(divcap_b), div_capture_active != 0);
+  g_signal_connect(divcap_b, "toggled", G_CALLBACK(divcap_cb), NULL);
+  gtk_grid_attach(GTK_GRID(grid), divcap_b, 2, row, 4, 1);
+
+  if (radio_is_remote) { gtk_widget_set_sensitive(divcap_b, FALSE); }
+
+  wav_b = gtk_toggle_button_new_with_label("WAV");
+  gtk_widget_set_tooltip_text(wav_b,
+                              "Development tool. Record the audio output before the "
+                              "AF gain, both channels, 16-bit, to the wav/ folder, "
+                              "with a CSV of the per-block state beside it. Press "
+                              "again, or close this dialog, to stop. "
+                              "The file is named for the time, frequency, mode and "
+                              "what is presented (RX1 alone, a diversity objective, "
+                              "or the ear split).");
+  gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(wav_b), ear_record_owner() == EAR_REC_WAV);
+  g_signal_connect(wav_b, "toggled", G_CALLBACK(wav_cb), NULL);
+  gtk_grid_attach(GTK_GRID(grid), wav_b, 7, row, 4, 1);
+
+  if (radio_is_remote) { gtk_widget_set_sensitive(wav_b, FALSE); }
+
+#endif
   row++;
   //
   // Container for the "manual" controls
   //
-  mcontainer = gtk_fixed_new();
+  //
+  // A box, not a fixed: a fixed gives its child only its natural width, so the
+  // nested grids' columns came out narrower than this grid's and every row
+  // below the top ones sat further left, by more the further right the cell.
+  // A box stretches the child across all 11 columns, and two homogeneous
+  // grids of 11 columns with the same spacing have the same columns.
+  //
+  mcontainer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
   gtk_grid_attach(GTK_GRID(grid), mcontainer, 0, row, 11, 1);
   GtkWidget *mgrid = gtk_grid_new();
   gtk_grid_set_column_homogeneous(GTK_GRID(mgrid), TRUE);
@@ -1264,7 +1654,7 @@ void diversity_menu(GtkWidget *parent) {
   //
   // Container for the "automatic" case
   //
-  acontainer = gtk_fixed_new();
+  acontainer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
   gtk_grid_attach(GTK_GRID(grid), acontainer, 0, row, 11, 1);
   GtkWidget *agrid = gtk_grid_new();
   gtk_grid_set_column_homogeneous(GTK_GRID(agrid), TRUE);
@@ -1379,27 +1769,6 @@ void diversity_menu(GtkWidget *parent) {
   //                            "an antenna rather than steering a null.");
   gtk_grid_attach(GTK_GRID(agrid), btn, 8, 4, 3, 1);
   g_signal_connect(btn, "clicked", G_CALLBACK(invert_cb), NULL);
-#ifdef DIVERSITY_CAPTURE
-  //
-  // DEVELOPMENT TOOL. Where the Hang slider was. A capture survives the
-  // menu being closed, so the button is set before its handler is
-  // connected and does not read as the operator pressing it. It cannot
-  // work from a remote client: the file is written by the analysis
-  // thread, on the radio.
-  //
-  divcap_b = gtk_toggle_button_new_with_label("Capture");
-  gtk_widget_set_tooltip_text(divcap_b,
-                              "Development tool. Record the two antenna streams as "
-                              "the analysis thread sees them, for replaying offline. "
-                              "Stops by itself at PIHPSDR_DIVCAP_SECONDS (default 60). "
-                              "The label counts blocks written.");
-  gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(divcap_b), div_capture_active != 0);
-  g_signal_connect(divcap_b, "toggled", G_CALLBACK(divcap_cb), NULL);
-  gtk_grid_attach(GTK_GRID(agrid), divcap_b, 2, 5, 4, 1);
-
-  if (radio_is_remote) { gtk_widget_set_sensitive(divcap_b, FALSE); }
-
-#endif
   //
   // The status line: five columns side by side. See the note above
   // div_status_set().

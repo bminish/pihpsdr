@@ -686,7 +686,8 @@ ifdef DIVCAP
 # Instrumentation for tuning the RADE V1 pilot correlator against
 # recorded real-world signals. Not part of the diversity feature: this
 # block, the guarded blocks in src/diversity_auto.c and
-# src/diversity_menu.c, and src/diversity_capture.[ch] all come out
+# src/diversity_menu.c and src/receiver.c, src/diversity_capture.[ch] and
+# src/ear_record.[ch] all come out
 # before it is submitted upstream. See test/diversity/devtools/README.md,
 # which has a script that does it.
 #
@@ -694,8 +695,8 @@ ifdef DIVCAP
 # conditional removes the comment with it.
 #
 CFLAGS  += -DDIVERSITY_CAPTURE
-SOURCES += src/diversity_capture.c
-OBJS    += src/diversity_capture.o
+SOURCES += src/diversity_capture.c src/ear_record.c
+OBJS    += src/diversity_capture.o src/ear_record.o
 #
 # Switching the instrument on or off changes -D for two files that are
 # built either way, and make cannot see a changed flag - it only looks at
@@ -708,11 +709,11 @@ OBJS    += src/diversity_capture.o
 # compiled into a binary that is supposed to be clean.
 #
 DIVCAP_SWITCH := $(shell test -f src/.divcap-on || \
-    { rm -f src/diversity_auto.o src/diversity_menu.o; touch src/.divcap-on; })
+    { rm -f src/diversity_auto.o src/diversity_menu.o src/receiver.o; touch src/.divcap-on; })
 else
 DIVCAP_SWITCH := $(shell test -f src/.divcap-on && \
     rm -f src/.divcap-on src/diversity_auto.o src/diversity_menu.o \
-          src/diversity_capture.o)
+          src/receiver.o src/diversity_capture.o src/ear_record.o)
 endif
 
 ##############################################################################
@@ -965,6 +966,7 @@ src/diversity_menu.o: src/wdsp_null_menu.h
 src/diversity_auto.o: src/mode.h src/property.h src/radio.h src/adc.h
 src/diversity_auto.o: src/discovered.h src/receiver.h src/transmitter.h
 src/diversity_auto.o: src/rade_correlator.h src/rade_v2_correlator.h src/vfo.h
+src/diversity_menu.o: src/ear_record.h
 src/diversity_menu.o: src/client_server.h src/diversity_auto.h src/mode.h
 src/diversity_menu.o: src/receiver.h src/transmitter.h src/message.h
 src/diversity_menu.o: src/new_menu.h src/radio.h src/adc.h src/discovered.h
@@ -985,6 +987,7 @@ src/dxcluster_popup.o: src/dxcluster_popup.h src/dxcluster.h src/band.h
 src/dxcluster_popup.o: src/bandstack.h src/main.h src/radio.h src/adc.h
 src/dxcluster_popup.o: src/discovered.h src/receiver.h src/transmitter.h
 src/dxcluster_popup.o: src/vfo.h src/mode.h src/message.h
+src/ear_record.o: src/atomic.h src/ear_record.h src/message.h
 src/encoder_menu.o: src/action_dialog.h src/actions.h src/agc.h src/band.h
 src/encoder_menu.o: src/bandstack.h src/channel.h src/gpio.h src/i2c.h
 src/encoder_menu.o: src/main.h src/new_menu.h src/radio.h src/adc.h
@@ -1158,6 +1161,7 @@ src/radio_menu.o: src/transmitter.h src/discovered.h src/ext.h src/gpio.h
 src/radio_menu.o: src/main.h src/message.h src/new_menu.h src/new_protocol.h
 src/radio_menu.o: src/MacOS.h src/buffer.h src/atomic.h src/radio.h src/adc.h
 src/radio_menu.o: src/sliders.h src/actions.h src/soapy_protocol.h src/vfo.h
+src/receiver.o: src/ear_record.h
 src/receiver.o: src/agc.h src/audio.h src/receiver.h src/transmitter.h
 src/receiver.o: src/band.h src/bandstack.h src/channel.h src/client_server.h
 src/receiver.o: src/diversity_auto.h src/mode.h src/discovered.h src/ext.h
