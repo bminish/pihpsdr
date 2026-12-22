@@ -531,15 +531,20 @@ been tested against a client.
 
 ---
 
-## 10. This branch (`feature/diversity-binaural`) — where it differs from TEST
+## 10. This branch (`devtest/everything`): how it differs from TEST
 
-Everything above describes TEST, which carries dl1ycf's `tci.c` unchanged.
-This branch keeps his TCI code as it is, apart from the items below, so his
-TCI updates can be taken as they come. Each line in `tci.c` that differs is
-marked `LOCAL (LC-nnn)`; search for `LOCAL (` to find them all. Anything
-more than a call into our own code belongs outside `tci.c`.
+Everything above describes TEST, which carries dl1ycf's `tci.c` unchanged
+(TEST `429229ca`, upstream `c50a2115`). This branch keeps his TCI code apart
+from the items below, so his TCI updates can be taken as they come. The ear
+split's lines are marked `LOCAL (LC-nnn)`; search for `LOCAL (` to find them.
+The diversity commands and the TX release came from the earlier
+`devtest/everything` and are not marked. Where §3, §6 and §9 describe the
+TX ownership and the write-failure clean-up, they describe TEST: here the
+second row below applies. The WDSP Null console (LC-083) has no TCI commands.
 
 | What | Where | Behaviour on this branch |
 |---|---|---|
+| `diversity_enable`, `diversity_gain`, `diversity_phase` | `tci_cmd_div_*`, `tci_send_div_*` | `diversity_enable[:<bool>];` global, no receiver argument; set goes through `radio_set_diversity()` and is refused (current value re-sent) with one ADC. `diversity_gain[:<dB>];` (as `man_div_gain`, one decimal, clamped to ±27) and `diversity_phase[:<deg>];` (as `man_div_phase`, one decimal, wrapped to ±180); a non-number re-sends the current value to the asker only. A set is broadcast to all clients; a change from the UI, MIDI or auto-phasing reaches clients through the reporter diff (tenths of a unit). All three are in the initial-state block. |
+| TX ownership released | `tci_release_tx()`, `tci_drop_tx_owner()` | Ownership is not sticky here: it is given up when the owner's transmission ends (`trx:0,false` once the TX->RX timer fires, unless a TUNE is still on) and when its TUNE ends with no `trx` transmission going, so another client can take the TX. A client that goes away while owning the TX (close, stop, write error) drops a pending TX->RX timer, puts the radio back to RX if it had keyed it, and releases. |
 | `mute` (LC-078) | `tci_cmd_mute`, `tci_send_mute` → `radio_set_mute_all()`, `radio_is_muted()` in `radio.c` | `mute:<bool>;` is the general MUTE, the same as the MUTE action: a flag over every receiver, including one that comes up later (the second ear when the split starts). Unmuting also clears the per-receiver mutes. `mute;` reports true if the general mute or the active receiver's own mute is on. As upstream, the answer goes to the asking client only. `rx_mute` is unchanged (per receiver). |
 | RX audio under the ear split | `rx_process_buffer()` in `receiver.c` (not `tci.c`) | While the diversity split is active, **stream 0** carries the pair: left = RX1's ear folded to mono × left balance, right = RX2's ear × right balance, both at RX1's TCI volume. The pair follows stream 0's `audio_start`; stream 1 gets nothing in that mode. Blocks whose sizes do not match (first block after the split starts, around sample-rate changes) are skipped. No protocol change: the frames are ordinary stereo RX audio. |
