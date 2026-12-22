@@ -1879,11 +1879,13 @@ void rx_add_div_iq_samples(RECEIVER *rx, double i0, double q0, double i1, double
     // devel/wdsp220 (LC-083): WDSP's Adaptive Null Estimator supplies both
     // multipliers (see wdsp_null.c), so arm 0 is weighted too, and nothing
     // levels the result (its Combine sets the level). Our own engine is fed
-    // as usual, so that switching back to it finds its statistics current.
-    // The ear split takes the terms as it takes our engine's: Sum/Diff is
-    // the null in the left ear and the anti-null in the right.
+    // as usual, so that switching back to it finds its statistics current:
+    // whenever its analysis runs, as on the Manual path below (in Manual that
+    // is only for a development capture, DIVCAP=1, which would otherwise get
+    // no samples). The ear split takes the terms as it takes our engine's:
+    // Sum/Diff is the null in the left ear and the anti-null in the right.
     //
-    if (div_auto_mode != DIV_MANUAL && div_auto_running) { diversity_auto_sample(i0, q0, i1, q1); }
+    if (div_auto_running) { diversity_auto_sample(i0, q0, i1, q1); }
 
     wdsp_null_terms(rx, i0, q0, i1, q1, &ia, &qa, &iw, &qw);
     nrm = 1.0;
