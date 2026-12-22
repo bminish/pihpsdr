@@ -43,6 +43,8 @@
 #define NOTE_CWR 20      // as in the piHPSDR MIDI table of this installation
 #define NOTE_CWL 21
 #define NOTE_PTT 22
+#define NOTE_KEY 23      // external keyer, used by --test ext: map it to "CW Key (Keyer)" (CW_KEYER_KEYDOWN) in the MIDI menu
+#define NOTE_EXTPTT 24   // ... and this one to "PTT (CW Keyer)" (CW_KEYER_PTT), the PTT of an external keyer (note 22 stays the footswitch PTT)
 
 /* ------------------------------------------------------------------ utilities */
 
@@ -72,6 +74,7 @@ static const char *opt_test = NULL;
 static const char *opt_label = "";
 static const char *opt_csv = NULL;
 static const char *opt_events = NULL;
+static const char *opt_sinkwav = NULL;
 static int opt_trials = 120;
 static int opt_wpm = 22;
 static int opt_freq = 550;
@@ -81,6 +84,7 @@ static int opt_confirm = 0;
 static int opt_selftest = 0;
 static double opt_pause_frac = 0.2;
 static double opt_cold_ms = 400.0;
+static double opt_hang_from = 100.0, opt_hang_to = 1400.0, opt_hang_step = 50.0;   // hang test: grid of D
 static unsigned long long opt_seed = 12345;
 
 /* --------------------------------------------------------------- the schedule */
@@ -94,8 +98,9 @@ typedef struct {
 } EVENT;
 
 typedef struct {
-  int    kind;        // 0 straight, 1 dit, 2 dah, 3 squeeze
+  int    kind;        // 0 straight, 1 dit, 2 dah, 3 squeeze, 4 hang (pairs of dit taps), 5 blip (pairs: blip or tap, then a probe tap)
   double hold;        // ms
+  double gap;         // hang test: time between the keyer finishing the previous tap and this tap, ms (0 otherwise)
   int    ev_press;    // index of the first press event
   int    ev_release;  // index of the release event of the primary key
 } TRIAL;
@@ -128,7 +133,13 @@ static int cmp_ev(const void *a, const void *b) {
 static double build_schedule(void) {
   static const double tap_holds[] = {20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 140};
   static const double sq_holds[] = {40, 60, 80, 100, 140, 200};
-  int kind = !strcmp(opt_test, "straight") ? 0 : !strcmp(opt_test, "dit") ? 1 : !strcmp(opt_test, "dah") ? 2 : 3;
+  static const double short_holds[] = {5, 10, 15, 20, 25, 30, 35, 40, 50};
+  static const double ext_holds[] = {40, 60, 80};          // ext: key hold, ms
+  static const double ext_leads[] = {5, 30, 100};          // ext: key-down this long after PTT on (5: before TX is up)
+  static const double ext_gaps[] = {120, 250, 380};        // ext: previous key-up to PTT on (the first wait is gap + lead, below 500 ms)
+  int ext = !strcmp(opt_test, "ext");
+  int kind = !strcmp(opt_test, "straight") || !strcmp(opt_test, "short") || ext ? 0 : !strcmp(opt_test, "dit") ? 1 : !strcmp(opt_test, "dah") ? 2 : !strcmp(opt_test, "hang") ? 4 : !strcmp(opt_test, "blip") ? 5 : 3;
+  double press_prev = 0.0, pending_gap = 0.0;
   double t = 0.0;
   tr = calloc(opt_trials, sizeof(TRIAL));
   if (opt_ptt) {
@@ -145,24 +156,57 @@ static double build_schedule(void) {
     T->kind = kind;
     switch (kind) {
     case 0:
-      hold = uni(30.0, 160.0);
+      //
+      // short: straight key holds of 5 to 50 ms, every one after a long pause, so that each lands in the
+      // time the keyer needs to switch from RX to TX
+      //
+      hold = ext ? ext_holds[i % 3] : !strcmp(opt_test, "short") ? short_holds[(i * 4) % 9] : uni(30.0, 160.0);
       break;
     case 1:
     case 2:
       hold = tap_holds[(i * 7) % 12];
+      break;
+    case 4:
+      hold = 40.0;
+      break;
+    case 5:
+      //
+      // pairs. Even trials: the first of four pair types is a real 60 ms tap (reference: starts TX, so its
+      // probe is warm), the other three are blips of 1, 2 and 3 ms. Odd trials: the probe, a 60 ms tap.
+      //
+      hold = (i % 2) ? 60.0 : (double[]){60.0, 1.0, 2.0, 3.0}[(i / 2) % 4];
       break;
     default:
       hold = sq_holds[(i * 5) % 6];
       break;
     }
     T->hold = hold;
-    if (kind == 0 || kind == 2) {
+    if (ext) {
+      //
+      // external keyer: PTT on, the key down after a lead time, key up, PTT off 60 ms later. The PTT events belong to
+      // no trial (the analysis looks at the key). The next trial comes ext_gaps ms after this key-up, so its first key-down
+      // carries a wait of gap + lead (below 500 ms) in CW_KEYER_KEYDOWN: the case the side tone's idle state is for.
+      //
+      double lead = ext_leads[(i / 3) % 3];
+      cur_trial = -1;
+      add_event(t, NOTE_EXTPTT, 1);
+      cur_trial = i;
+      e1 = add_event(t + lead / 1000.0, NOTE_KEY, 1);
+      e2 = add_event(t + (lead + hold) / 1000.0, NOTE_KEY, 0);
+      cur_trial = -1;
+      add_event(t + (lead + hold + 60.0) / 1000.0, NOTE_EXTPTT, 0);
+      cur_trial = i;
+      last = t + (lead + hold) / 1000.0;
+      T->gap = ext_gaps[(i / 9) % 3];
+      T->ev_press = e1;
+      T->ev_release = e2;
+    } else if (kind == 0 || kind == 2 || kind == 5) {
       e1 = add_event(t, NOTE_CWR, 1);
       e2 = add_event(t + hold / 1000.0, NOTE_CWR, 0);
       last = t + hold / 1000.0;
       T->ev_press = e1;
       T->ev_release = e2;
-    } else if (kind == 1) {
+    } else if (kind == 1 || kind == 4) {
       e1 = add_event(t, NOTE_CWL, 1);
       e2 = add_event(t + hold / 1000.0, NOTE_CWL, 0);
       last = t + hold / 1000.0;
@@ -182,10 +226,42 @@ static double build_schedule(void) {
     // gap to the next trial: usually short (keyer still hanging in TX), sometimes a long
     // pause after which break-in has to go to TX again
     //
-    double settle = kind == 0 ? 0.05 : kind == 1 ? 0.25 : kind == 2 ? 0.35 : 0.80;
-    double gap = settle + uni(0.0, 0.15);
-    if (!opt_ptt && urand() < opt_pause_frac) { gap = uni(0.9, 1.6); }
-    t = last + gap;
+    if (kind == 5) {
+      //
+      // blip test: the probe comes 150 ms after the press of the blip (inside the hang time if the blip started
+      // TX, long after the cold start is over if it did not); after the probe a long pause, so that the next
+      // pair starts from RX (the keyer's hang time may be as short as 300 ms)
+      //
+      if (i % 2 == 0) {
+        press_prev = t;
+        t = press_prev + 0.150;
+      } else {
+        t = last + 2.5;
+      }
+    } else if (kind == 4) {
+      //
+      // hang test: even trials follow a long pause (TX has dropped); odd trials come D ms after the keyer
+      // has finished the preceding dit (press + dot + gap) - the keyer's hang time counts from there
+      //
+      double two_dots = 2.0 * 1.2 / opt_wpm;          // seconds: dot + inter-element gap
+      if (i % 2 == 0) {
+        press_prev = t;
+        int nd_ = (int)((opt_hang_to - opt_hang_from) / opt_hang_step + 0.5) + 1;
+        pending_gap = opt_hang_from + opt_hang_step * ((i / 2) % nd_);   // default 100 .. 1400 ms in steps of 50
+        t = press_prev + two_dots + pending_gap / 1000.0;
+      } else {
+        T->gap = pending_gap;
+        t = last + 2.5;
+      }
+    } else if (ext) {
+      t = last + T->gap / 1000.0;
+    } else {
+      double settle = kind == 0 ? 0.05 : kind == 1 ? 0.25 : kind == 2 ? 0.35 : 0.80;
+      double gap = settle + uni(0.0, 0.15);
+      if (!opt_ptt && urand() < opt_pause_frac) { gap = uni(0.9, 1.6); }
+      if (!strcmp(opt_test, "short")) { gap = uni(1.2, 1.8); }
+      t = last + gap;
+    }
   }
   cur_trial = -1;
   if (opt_ptt) { add_event(t + 0.8, NOTE_PTT, 0); }
@@ -253,6 +329,16 @@ static double midi_send(int note, int on) {
   snd_seq_ev_set_source(&e, seq_port);
   snd_seq_ev_set_subs(&e);
   snd_seq_ev_set_direct(&e);
+  //
+  // The virtual MIDI port turns sequencer events into a raw byte stream with RUNNING STATUS: a message with the
+  // same status as the one before it is sent without its status byte. piHPSDR's parser does not support running
+  // status and drops such a message. Two note-ons in a row (PTT and a paddle, or both paddles of a squeeze) or two
+  // note-offs in a row (the end of a run, a PTT release) lost their second message: this was the "PTT stuck" and
+  // "first tap after PTT lost" fault of the PTT runs, and the squeeze test never squeezed. A Program Change in
+  // front of every note changes the status, so the note always carries its own (piHPSDR ignores Program Change).
+  //
+  snd_seq_ev_set_pgmchange(&e, opt_chan, 0);
+  snd_seq_event_output_direct(seq, &e);
   if (on) {
     snd_seq_ev_set_noteon(&e, opt_chan, note, 100);
   } else {
@@ -267,6 +353,8 @@ static void release_all(void) {
   if (!seq) { return; }
   midi_send(NOTE_CWL, 0);
   midi_send(NOTE_CWR, 0);
+  midi_send(NOTE_KEY, 0);
+  midi_send(NOTE_EXTPTT, 0);
   midi_send(NOTE_PTT, 0);
 }
 
@@ -442,7 +530,13 @@ static void find_segments(int *ok) {
         nseg++;
       }
       on = 0;
-      i = j;
+      //
+      // Resume 3 ms after the end of the tone, not where the level falls below 10 %: with receiver audio on
+      // the sink the level may stay above 10 % into the next tone, which would then be skipped (seen on
+      // 2026-11-09 at every cold start, with the AF gain at its minimum, which is not a mute).
+      //
+      i = (size_t) off50 + (size_t) (0.003 * FS);
+      if (i < j && j - (size_t) off50 < (size_t) (0.003 * FS)) { i = j; }
     }
   }
   free(I); free(Q); free(env);
@@ -525,7 +619,7 @@ static void analyse(void) {
     n = 0;
     for (int i = 0; i < ntr; i++) if (!R[i].dropped && (g == 0 || (g == 1 && !R[i].cold) || (g == 2 && R[i].cold))) {
         double ref = R[i].kind == 0 ? R[i].hold : R[i].kind == 2 ? 3.0 * dot : dot;
-        if (R[i].kind == 3) { continue; }
+        if (R[i].kind == 3 || R[i].kind == 5) { continue; }
         v[n++] = R[i].len[0] - ref;
       }
     stats_line(R[0].kind == 0 ? "first tone length minus hold (ms)" : "first tone length minus nominal (ms)", v, n);
@@ -535,7 +629,7 @@ static void analyse(void) {
       stats_line("release -> tone off, 50% point (ms)", v, n);
     }
   }
-  if (tr[0].kind != 0) {
+  if (tr[0].kind != 0 && tr[0].kind != 4 && tr[0].kind != 5) {
     printf("-- elements produced per tap, by hold time (keyer repeat point)\n");
     printf("  hold ms | trials | 1 elem | 2 elem | 3+ elem | dropped | mean onset lat (ms)\n");
     double hs[16];
@@ -561,14 +655,81 @@ static void analyse(void) {
       printf("  %7.0f | %6d | %6d | %6d | %7d | %7d | %8.2f\n", hs[j], t, e1, e2, e3, dr, nl ? sl / nl : 0.0);
     }
   }
+  if (tr[0].kind == 5) {
+    //
+    // pair types: even trial 4k+0 and its probe. Hold 60 = real tap (starts TX): its probe is the warm reference and
+    // the tap itself the cold reference. A blip is shorter than the transition into TX; if the keyer starts TX for it
+    // anyway, its probe is warm, if it swallows it the probe is cold (about 20 ms later).
+    //
+    double hs[4] = {60.0, 1.0, 2.0, 3.0};
+    double cold_sum = 0, warm_sum = 0; int cold_n = 0, warm_n = 0;
+    for (int i = 0; i + 1 < ntr; i += 2) {
+      if (tr[i].hold == 60.0) {
+        if (!R[i].dropped) { cold_sum += R[i].lat50; cold_n++; }
+        if (!R[i + 1].dropped) { warm_sum += R[i + 1].lat50; warm_n++; }
+      }
+    }
+    double cold_ref = cold_n ? cold_sum / cold_n : 0.0, warm_ref = warm_n ? warm_sum / warm_n : 0.0;
+    printf("-- blip test: probe tap 150 ms after the press of a first tap (sink latency, 50%% point)\n");
+    printf("  reference: real tap, cold %.1f ms (n=%d); its probe, warm %.1f ms (n=%d); cold-like = probe later than warm+10 ms\n", cold_ref, cold_n, warm_ref, warm_n);
+    printf("  first tap ms | pairs | tap produced tone | probe lat50 mean | min .. max | probe cold-like | probe dropped\n");
+    for (int j = 0; j < 4; j++) {
+      int np = 0, tone = 0, cl = 0, dr = 0, nl = 0; double sm = 0, mn = 1e9, mx = -1e9;
+      for (int i = 0; i + 1 < ntr; i += 2) {
+        if (tr[i].hold != hs[j]) { continue; }
+        np++;
+        if (!R[i].dropped) { tone++; }
+        if (R[i + 1].dropped) { dr++; continue; }
+        nl++; sm += R[i + 1].lat50; if (R[i + 1].lat50 < mn) { mn = R[i + 1].lat50; } if (R[i + 1].lat50 > mx) { mx = R[i + 1].lat50; }
+        if (R[i + 1].lat50 > warm_ref + 10.0) { cl++; }
+      }
+      printf("  %12.0f | %5d | %17d | %16.1f | %6.1f .. %6.1f | %d of %d | %d\n", hs[j], np, tone, nl ? sm / nl : 0.0, nl ? mn : 0.0, nl ? mx : 0.0, cl, nl, dr);
+    }
+  }
+  if (tr[0].kind == 4) {
+    //
+    // latency of the 2nd tap of each pair against D. The 1st tap of each pair follows a long pause and shows the
+    // delay of a cold start. The effective hang time is the D at which the 2nd tap starts to show it too.
+    //
+    double dd[64]; int nd = 0;
+    for (int i = 1; i < ntr; i += 2) {
+      int f = 0;
+      for (int j = 0; j < nd; j++) if (dd[j] == tr[i].gap) { f = 1; }
+      if (!f && nd < 64) { dd[nd++] = tr[i].gap; }
+    }
+    qsort(dd, nd, sizeof(double), cmp_d);
+    double cold_sum = 0; int cold_n = 0;
+    for (int i = 0; i < ntr; i += 2) { if (!R[i].dropped) { cold_sum += R[i].lat50; cold_n++; } }
+    double warm_sum = 0; int warm_n = 0;
+    double warm_lim = dd[0] + 50.0 > 200.0 ? dd[0] + 50.0 : 200.0;   // the smallest D values are the warm reference
+    for (int i = 1; i < ntr; i += 2) { if (!R[i].dropped && tr[i].gap <= warm_lim) { warm_sum += R[i].lat50; warm_n++; } }
+    double cold_ref = cold_n ? cold_sum / cold_n : 0.0, warm_ref = warm_n ? warm_sum / warm_n : 0.0;
+    printf("-- hang time: 2nd tap against D (D counts from the end of the previous element and its gap, in ms)\n");
+    printf("  reference: first tap after a long pause (cold) %.1f ms (n=%d), 2nd tap with D<=%.0f ms (warm) %.1f ms (n=%d)\n", cold_ref, cold_n, warm_lim, warm_ref, warm_n);
+    printf("  D ms | n | mean lat50 (ms) | min .. max | cold-like (lat > warm+10) | dropped\n");
+    double est = -1.0;
+    for (int j = 0; j < nd; j++) {
+      int n_ = 0, cl = 0, dr = 0; double sm = 0, mn = 1e9, mx = -1e9;
+      for (int i = 1; i < ntr; i += 2) {
+        if (tr[i].gap != dd[j]) { continue; }
+        if (R[i].dropped) { dr++; continue; }
+        n_++; sm += R[i].lat50; if (R[i].lat50 < mn) { mn = R[i].lat50; } if (R[i].lat50 > mx) { mx = R[i].lat50; }
+        if (R[i].lat50 > warm_ref + 10.0) { cl++; }
+      }
+      printf("  %5.0f | %d | %8.1f | %6.1f .. %6.1f | %d of %d | %d\n", dd[j], n_, n_ ? sm / n_ : 0.0, n_ ? mn : 0.0, n_ ? mx : 0.0, cl, n_, dr);
+      if (est < 0 && n_ && 2 * cl >= n_) { est = dd[j]; }
+    }
+    if (est >= 0) { printf("  => the radio has dropped out of TX when the next tap comes %.0f ms after the keyer finished (effective hang)\n", est); }
+    else { printf("  => no cold-like second taps up to the largest D: effective hang is longer than the range tested\n"); }
+  }
   if (opt_csv) {
     FILE *f = fopen(opt_csv, "w");
     if (f) {
-      fprintf(f, "label,test,ptt,trial,kind,hold_ms,lat10_ms,lat50_ms,nel,len0_ms,len1_ms,len2_ms,len3_ms,off_lat_ms,idle_ms,cold,dropped\n");
+      fprintf(f, "label,test,ptt,trial,kind,hold_ms,lat10_ms,lat50_ms,nel,len0_ms,len1_ms,len2_ms,len3_ms,off_lat_ms,idle_ms,cold,dropped,gap_ms\n");
       for (int i = 0; i < ntr; i++) {
-        fprintf(f, "%s,%s,%d,%d,%d,%.2f,%.3f,%.3f,%d,%.2f,%.2f,%.2f,%.2f,%.3f,%.1f,%d,%d\n", opt_label, opt_test, opt_ptt, i, R[i].kind,
+        fprintf(f, "%s,%s,%d,%d,%d,%.2f,%.3f,%.3f,%d,%.2f,%.2f,%.2f,%.2f,%.3f,%.1f,%d,%d,%.0f\n", opt_label, opt_test, opt_ptt, i, R[i].kind,
                 R[i].hold, R[i].lat10, R[i].lat50, R[i].nel, R[i].len[0], R[i].len[1], R[i].len[2], R[i].len[3], R[i].offlat,
-                R[i].idle > 1e8 ? -1.0 : R[i].idle, R[i].cold, R[i].dropped);
+                R[i].idle > 1e8 ? -1.0 : R[i].idle, R[i].cold, R[i].dropped, tr[i].gap);
       }
       fclose(f);
       printf("per-trial results written to %s\n", opt_csv);
@@ -659,13 +820,42 @@ static void write_events(void) {
   fclose(f);
 }
 
+
+static void write_sinkwav(void) {
+  if (!opt_sinkwav || nrec == 0) { return; }
+  FILE *f = fopen(opt_sinkwav, "wb");
+  if (!f) { return; }
+  // mono IEEE float WAV, 48 kHz (the capture is the mean of the two channels, as analysed)
+  uint32_t datalen = (uint32_t)(nrec * sizeof(float)), riff = 36 + datalen, fmtlen = 16, rate = 48000, brate = 48000 * 4;
+  uint16_t fmt = 3, ch = 1, align = 4, bits = 32;
+  fwrite("RIFF", 1, 4, f); fwrite(&riff, 4, 1, f); fwrite("WAVEfmt ", 1, 8, f); fwrite(&fmtlen, 4, 1, f);
+  fwrite(&fmt, 2, 1, f); fwrite(&ch, 2, 1, f); fwrite(&rate, 4, 1, f); fwrite(&brate, 4, 1, f);
+  fwrite(&align, 2, 1, f); fwrite(&bits, 2, 1, f); fwrite("data", 1, 4, f); fwrite(&datalen, 4, 1, f);
+  fwrite(rec, sizeof(float), nrec, f);
+  fclose(f);
+  char name[1100];
+  snprintf(name, sizeof(name), "%s.cb.csv", opt_sinkwav);
+  f = fopen(name, "w");
+  if (!f) { return; }
+  fprintf(f, "# first-sample index and CLOCK_MONOTONIC time of each capture callback; utc = mono + offset in the events file\n");
+  fprintf(f, "t_mono_s,first,n\n");
+  for (size_t k = 0; k < ncb; k++) { fprintf(f, "%.6f,%zu,%d\n", cbs[k].t, cbs[k].first, cbs[k].n); }
+  fclose(f);
+}
+
 /* ------------------------------------------------------------------------ main */
 
 static void usage(void) {
-  printf("usage: cwlat --confirm-safe --sink NODE --test straight|dit|dah|squeeze [options]\n"
+  printf("usage: cwlat --confirm-safe --sink NODE --test straight|short|dit|dah|squeeze|hang|blip|ext [options]\n"
          "  --sink NAME       PipeWire sink piHPSDR plays to (its monitor is captured)\n"
          "  --dest C:P        ALSA seq destination, default 32:0 (VirMIDI 4-0)\n"
-         "  --test T          straight: CWR held; dit: CWL tap; dah: CWR tap; squeeze: both\n"
+         "  --test T          straight: CWR held; dit: CWL tap; dah: CWR tap; squeeze: both;\n"
+         "                    hang: pairs of dit taps, 2nd tap D=100..1400 ms after the keyer finished the 1st (break-in hang time);\n"
+         "                          --hang-from MS --hang-to MS --hang-step MS change the grid of D (default 100 1400 50, at most 64 values)\n"
+         "                    short: straight key holds of 5-50 ms, each after a long pause (every one in the RX->TX switch)\n"
+         "                    ext: an external keyer (needs note 23 mapped to \"CW Key (Keyer)\" and note 24 to \"PTT (CW Keyer)\"): PTT on, key down after a lead of 5/30/100 ms, hold 40/60/80 ms,\n"
+         "                          key up, PTT off; the next trial 120/250/380 ms after the key-up (the first wait of the key-down is below 500 ms)\n"
+         "                    blip: pairs (tap or 1-3 ms blip, then a probe tap 150 ms later); a probe that is warm shows TX was started\n"
          "  --trials N        default 120\n"
          "  --wpm N           keyer speed set in piHPSDR (for nominal lengths), default 22\n"
          "  --freq HZ         sidetone frequency, default 550\n"
@@ -675,6 +865,7 @@ static void usage(void) {
          "  --cold-ms MS      idle time above which a first element counts as 'cold', default 400\n"
          "  --label TEXT      free text copied to the output\n"
          "  --csv FILE        per-trial results\n"
+         "  --sink-wav FILE   the recorded sink monitor as a mono float32 WAV (48 kHz), with FILE.cb.csv (callback times)\n"
          "  --events FILE     every MIDI event with monotonic and UTC send times (for external captures)\n"
          "  --seed N          random seed\n"
          "  --selftest        analysis check on synthetic data (no radio, no MIDI, no PipeWire)\n"
@@ -684,8 +875,8 @@ static void usage(void) {
 int main(int argc, char **argv) {
   static struct option lo[] = {
     {"sink", 1, 0, 's'}, {"dest", 1, 0, 'd'}, {"test", 1, 0, 't'}, {"trials", 1, 0, 'n'}, {"wpm", 1, 0, 'w'},
-    {"freq", 1, 0, 'f'}, {"chan", 1, 0, 'c'}, {"ptt", 0, 0, 'p'}, {"pause-frac", 1, 0, 'P'}, {"cold-ms", 1, 0, 'C'},
-    {"label", 1, 0, 'l'}, {"csv", 1, 0, 'o'}, {"events", 1, 0, 'E'}, {"seed", 1, 0, 'S'}, {"selftest", 0, 0, 'T'}, {"confirm-safe", 0, 0, 'y'},
+    {"freq", 1, 0, 'f'}, {"chan", 1, 0, 'c'}, {"ptt", 0, 0, 'p'}, {"pause-frac", 1, 0, 'P'}, {"cold-ms", 1, 0, 'C'}, {"hang-from", 1, 0, 'F'}, {"hang-to", 1, 0, 'G'}, {"hang-step", 1, 0, 'H'},
+    {"label", 1, 0, 'l'}, {"csv", 1, 0, 'o'}, {"events", 1, 0, 'E'}, {"sink-wav", 1, 0, 'W'}, {"seed", 1, 0, 'S'}, {"selftest", 0, 0, 'T'}, {"confirm-safe", 0, 0, 'y'},
     {"help", 0, 0, 'h'}, {0, 0, 0, 0}
   };
   int c;
@@ -701,9 +892,13 @@ int main(int argc, char **argv) {
     case 'p': opt_ptt = 1; break;
     case 'P': opt_pause_frac = atof(optarg); break;
     case 'C': opt_cold_ms = atof(optarg); break;
+    case 'F': opt_hang_from = atof(optarg); break;
+    case 'G': opt_hang_to = atof(optarg); break;
+    case 'H': opt_hang_step = atof(optarg); break;
     case 'l': opt_label = optarg; break;
     case 'o': opt_csv = optarg; break;
     case 'E': opt_events = optarg; break;
+    case 'W': opt_sinkwav = optarg; break;
     case 'S': opt_seed = strtoull(optarg, NULL, 10); break;
     case 'T': opt_selftest = 1; break;
     case 'y': opt_confirm = 1; break;
@@ -711,7 +906,7 @@ int main(int argc, char **argv) {
     }
   }
   rng_state ^= opt_seed * 0x9E3779B97F4A7C15ULL;
-  if (!opt_test || (strcmp(opt_test, "straight") && strcmp(opt_test, "dit") && strcmp(opt_test, "dah") && strcmp(opt_test, "squeeze"))) {
+  if (!opt_test || (strcmp(opt_test, "straight") && strcmp(opt_test, "dit") && strcmp(opt_test, "dah") && strcmp(opt_test, "squeeze") && strcmp(opt_test, "hang") && strcmp(opt_test, "blip") && strcmp(opt_test, "short") && strcmp(opt_test, "ext"))) {
     usage();
     return 1;
   }
@@ -759,6 +954,9 @@ int main(int argc, char **argv) {
     while (now() < target && !stop_flag) { }
     ev[i].t_send = midi_send(ev[i].note, ev[i].on);
   }
+  // Let the last element and the radio's TX finish before anything is released: release_all() sends the
+  // PTT note-offs at once, which cut the last element (6 of 6 HL2 runs).
+  if (!stop_flag) { usleep(1000000); }
   release_all();
   off_end = real_minus_mono();
   write_events();
@@ -766,6 +964,7 @@ int main(int argc, char **argv) {
   capture_stop();
   if (atomic_load(&cap_overflow)) { fprintf(stderr, "cwlat: warning: capture buffer overflow, run truncated\n"); }
   if (stop_flag) { fprintf(stderr, "cwlat: interrupted; analysing what was recorded\n"); }
+  write_sinkwav();
   analyse();
   snd_seq_close(seq);
   return 0;
