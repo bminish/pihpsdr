@@ -83,10 +83,11 @@ is Opus's `config.h` included everywhere, float weights kept; `aae32b9`'s build 
 `third_party/rade_c-build-aae32b9`). Old tip: tag `backup/devtest-everything-pre-rebuild-20261222b`.
 
 **What changes for the operator:**
-- **The menu's Sum, Null and Best are upstream's mis-mapped rows** (`770d2824`, see
-  [upstream-reconcile.md](archive/diversity/changes/upstream-reconcile.md)): the row "Sum" selects
-  the WDSP-floor placeholder, "Best" selects Sum. Until upstream mends it, test our modes by number
-  only with care; Manual, WDSP Null and the ear split are unaffected.
+- **The menu's Sum, Null and Best work again** (LC-085, `c1c86ef9`): upstream's `770d2824` renumbered the
+  modes and its menu stored the row as the mode, so every Sum or Null cancelled and Best gave Sum.
+  Here the rows map by name to upstream's new numbers. The props files in this checkout were
+  converted once (`tools/props_div_mode_renumber.py`, backups `*.bak-divmode`); **convert a copy of
+  the canonical props before using it here**, never `../bin-pihpsdr`'s own (older builds read it).
 - **TCI's `diversity_gain`/`diversity_phase`** now report upstream's single pair: the setting in
   Manual, the applied weight in the auto modes (so clients see it move while the engine tracks).
 - **Smoothing:** our engine eases its weight as before (rade-native's time-based slew for the
@@ -108,6 +109,7 @@ is Opus's `config.h` included everywhere, float weights kept; `aae32b9`'s build 
 | new | devtools link `menu_stubs.c` (rade-native's engine calls the menu; `replay_rade`, `run_ref`, `auto_replay` did not link on the old devtest either) and `ear_record.c` for `test_capture`; `auto_replay` on the `rx_set_div_rot()` stub | `feature/rade-native` (menu stubs), binaural (ear_record) |
 | WDSP Null pick | `dc6a504d` re-expressed: WDSP Null's terms in the split's Sum/Diff case (now `0a46d2bc`) | devtest only (LC-083 is devel only) |
 | seen, not ours | upstream's `gpio.c:180` and `soapy_protocol.c:668` still use `mox` (not compiled here: GPIO off, no Soapy) | nothing; upstream's |
+| LC-085 | the Mode rows mapped by name to upstream's numbers; props converter (`c1c86ef9`) | `feature/diversity-binaural`, `feature/rade-native`, `devel/wdsp220` (every branch on new TEST) |
 | not done | `feature/synth-sidetone` is not rebased (still old TEST; its code arrives via binaural) | `feature/synth-sidetone` |
 
 **Host tests on this build** (`make clean && make -j16 DIVCAP=1`, only the two `tci.c` warnings):
