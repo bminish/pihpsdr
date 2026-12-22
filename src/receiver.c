@@ -1314,9 +1314,11 @@ void rx_add_div_iq_samples(RECEIVER *rx, double i0, double q0, double i1, double
     //
     // WDSP's Adaptive Null Estimator supplies both multipliers (see
     // wdsp_null.c). Our own engine is fed as usual, so that switching
-    // back to it finds its statistics current.
+    // back to it finds its statistics current. Fed whenever its analysis
+    // runs, as on the Manual path below: in Manual that is only for a
+    // development capture (DIVCAP=1), which would otherwise get no samples.
     //
-    if (div_auto_mode != DIV_MANUAL && div_auto_running) { diversity_auto_sample(i0, q0, i1, q1); }
+    if (div_auto_running) { diversity_auto_sample(i0, q0, i1, q1); }
 
     wdsp_null_mix(rx, i0, q0, i1, q1, &i_sample, &q_sample);
     rx_add_iq_samples(rx, i_sample, q_sample);

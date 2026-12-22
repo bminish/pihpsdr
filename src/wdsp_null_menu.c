@@ -34,6 +34,7 @@
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "new_menu.h"
 #include "radio.h"
@@ -106,6 +107,24 @@ static gboolean status_cb(gpointer data) {
     snprintf(st, sizeof(st), "Nulling %+.1f dB", in[WN_INFO_PASSBAND]);
   } else {
     snprintf(st, sizeof(st), "%s", wdsp_null_state_name(state, wdsp_null_mode));
+  }
+
+  //
+  // Combine runs on top of the null, so info[0] stays the null's state
+  // ("Nulling") while it combines; its own state is in the Combine info
+  // (Guide 8.7.9). With Combine on, say which multipliers are in force.
+  //
+  if (wdsp_null_exists() && wdsp_null_combine) {
+    const int cs = (int)ci[WN_CMB_STATE];
+    const size_t len = strlen(st);
+
+    if (cs == WN_CMB_COMBINING) {
+      snprintf(st + len, sizeof(st) - len, "; Combining %+.1f dB", ci[WN_CMB_GAIN]);
+    } else if (cs == WN_CMB_BASE) {
+      snprintf(st + len, sizeof(st) - len, "; Combine: no wanted signal, null only");
+    } else if (cs == WN_CMB_WAITING) {
+      snprintf(st + len, sizeof(st) - len, "; Combine waiting");
+    }
   }
 
   gtk_label_set_text(GTK_LABEL(state_l), st);
