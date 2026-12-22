@@ -1797,7 +1797,7 @@ Per capture (|aux|, first 15 s):
 ## T-036 to T-038: WDSP Null on 40 m, nothing heard - why, measured offline (2026-12-22)
 
 Three captures from `devtest/everything` (`5c4726b7`), 7146.100 kHz LSB, filter −2850 to −150 Hz, 192 kHz,
-ADC1 inverted L (arm 0), ADC2 loop (arm 1), split off (the ear WAVs are mono, lag 0, correlation 1.000).
+CTUN off, ADC1 inverted L (arm 0), ADC2 loop (arm 1), split off (the ear WAVs are mono, lag 0, correlation 1.000).
 
 | T | Capture | What the operator did and heard |
 |---|---|---|
@@ -1806,42 +1806,54 @@ ADC1 inverted L (arm 0), ADC2 loop (arm 1), split off (the ear WAVs are mono, la
 | T-038 | `captures/divcap-20261222-125743.divc`, `ears-…-125743.{wav,csv}` | WDSP Null, various modes: nothing audible but "some echo" during some Acquires |
 
 The capture records our engine's weight, not WDSP Null's (no WDSP figures are in the file), so what follows
-replays WDSP's estimator over the same IQ offline (`anull_ref`); the live weights are **not measured**.
+replays WDSP's estimator over the same IQ offline (`anull_ref`); the live weights are **not measured**. (From
+`fdee484c` on, DIVCAP builds write WDSP Null's live record beside each capture, LT-044.)
 
-**1. The estimator is reached and runs; it stands down, by design.** Replayed with the console's defaults over all
-three captures: Floor is "No local noise" for the whole minute (coherence 0.035 to 0.038 against the 0.25 threshold),
-so W1 = 0 and the output is arm 0 alone; Floor + Combine stays at "No local noise" and adds arm 1 at about −5 dB,
-within 0.1 to 0.2 dB of arm 0; Passband NNR is "Searching" throughout (at best a group of 6 of the 8 bins it needs);
-Passband with Acquire at 2, 20 and 40 s returns to "Press Acquire" every time. All of these are arm 0 alone, which is
-what was heard.
+**Which band is the passband.** The capture's I/Q is mirrored against the audio: an LSB −2850 to −150 Hz
+filter listens to stream bins **+150 to +2850 Hz** (the estimator is handed the filter's own edges and maps them
+itself, as `test_wdsp_null` case 2b checks). Checked here: the level of the ear WAV follows the stream's +150 to
++2850 Hz band (r = 0.51 to 0.58 at the best lag), not −2850 to −150 (r = 0.14 to 0.18). *The first version of this
+entry measured the wrong side; the figures below are the corrected ones. The WDSP replays were not affected.*
 
-**2. Why: the arms are coherent per bin, but not in the way WDSP's tests ask.** Measured from the IQ (4096-point FFT,
-47 Hz bins, 60 s): mean per-bin coherence 0.18 to 0.41 in the passband and 0.24 to 0.35 outside it, with narrow
-places at 0.98 (carriers near +43 kHz; in T-038, +470 to +1360 Hz). WDSP's "coherence" is the share of arm 0's power
-that **one** complex weight removes across its estimation band: over Floor's band (1.5 to 60 kHz either side) that
-is 2 to 7 % here (median of 1 s stretches), which is what it reports. Floor mode is built for broadband local noise
-common to both antennas; these captures have none. Lowering the threshold to 0.02 makes it act ("Nulling" on 91 to
-97 % of blocks) and changes the passband by −0.2 to −0.3 dB: no threshold rescues it on this data.
+**1. The estimator is reached and runs; most of the time it stands down, by design.** Replayed with the console's
+defaults over all three captures: Floor is "No local noise" for the whole minute (coherence 0.035 to 0.038
+against the 0.25 threshold), so W1 = 0 and the output is arm 0 alone; Floor + Combine stays at "No local noise"
+and adds arm 1 at about −5 dB (passband within +0.1 to +0.5 dB of arm 0); Passband NNR is "Searching" throughout
+(at best a group of 6 of the 8 bins it needs); Passband with Acquire at 2, 20 and 40 s returns to "Press Acquire"
+every time. All of these are arm 0 alone, which is what was heard.
 
-A Passband Acquire is a snapshot of about 0.2 s that needs at least 8 bins at per-bin coherence ≥ 0.8 sharing one
-weight within 15 %. On T-038, Acquire at 1 s found none (best bin 0.42); Acquire at 30 s found 46 coherent bins, a
-group of 15 at 0.968, went to "Nulling" and then "Holding" for the rest of the minute. So the mode works on these
-antennas when Acquire lands in a moment of strong local noise, and not otherwise.
+**2. Floor mode has nothing to work on.** WDSP's "coherence" is the share of arm 0's power that **one** complex
+weight removes across its estimation band: over Floor's band (1.5 to 60 kHz either side) that is 2 to 7 % here
+(median of 1 s stretches), as it reports. Floor mode is built for broadband local noise common to both antennas;
+these captures have none. With the threshold lowered to 0.02 it acts ("Nulling" on 91 to 97 % of blocks) and the
+passband moves by −0.3 to +0.2 dB: no threshold rescues it on this data.
 
-**3. The arms are time-aligned.** The cross-spectrum's phase slope is tens of µs at most (−28 to +10 µs over the bands; one
-band −88 µs in T-037 at low coherence), cable-length scale, not a frame. No sync event in any replay.
+**3. The passband is where the coherent energy is, and WDSP can null it when an Acquire catches it.** In the heard
+passband one weight removes 10 % (T-036), 4 % (T-037) and **83 % (T-038)** of arm 0's power (median of 1 s
+stretches; at best 90, 36 and 99 %). A Passband Acquire is a snapshot of about 0.2 s that needs at least 8 bins at
+per-bin coherence ≥ 0.8 sharing one weight within 15 %. On T-038, Acquire at 1 s found none (best bin 0.42);
+Acquire at 30 s found 46 coherent bins, a group of 15 at 0.968, and nulled: the passband **−13.6 dB** against arm 0
+(median, −19 dB at best) for ten seconds. It then went to "Holding" (the passband's power rose more than its rule
+allows) and kept that weight for the rest of the minute, where it made the passband **+5.7 to +7.6 dB** louder
+than arm 0 alone (median, 40 to 60 s): the held weight no longer fitted. Our engine's Null on T-036 (26 blocks):
+the passband −8.0 dB (median, −11.6 dB at best), the deep null heard. In our own window (−3300 Hz, 900 Hz) one
+weight removes 8 %, 5 % and 25 % (median; 36, 19 and 81 % at the 90th percentile).
 
-**4. Both engines meet the same imbalance.** Arm 1 is 9 to 13 dB below arm 0. Our Null in T-036 applied +15 dB on
-arm 1 (passband total +8.2 dB before levelling); WDSP's acquired weight in T-038 is |W1/W0| ≈ 3 (passband total
-+6.6 to +8.2 dB). A null of a common source costs arm 1's own noise times that gain. Whether arm 1 is limited by the
-receiver's own noise rather than the antenna's is **not measured**.
+**4. The arms are time-aligned.** The cross-spectrum's phase slope is tens of µs at most (−28 to +10 µs over the
+bands; one band 88 µs in T-037 at low coherence), cable-length scale, not a frame. No sync event in any replay.
 
-**5. The echo is not in these recordings.** Autocorrelation of the ear WAVs over 5 s stretches: the strongest peaks
+**5. Both engines meet the same imbalance.** Arm 1 is 9 to 16 dB below arm 0. Our Null applied +15 dB on arm 1;
+WDSP's acquired weight is |W1/W0| ≈ 3 (+9.5 dB). Nulling a common source costs arm 1's own noise times that gain,
+which is what a weight held after the source changes then adds. Whether arm 1 is limited by the receiver's own
+noise rather than the antenna's is **not measured**.
+
+**6. The echo is not in these recordings.** Autocorrelation of the ear WAVs over 5 s stretches: the strongest peaks
 are 4 to 12 ms at r = 0.1 to 0.3 in all three, T-036 (our engine only) included, i.e. speech pitch, not an echo. It
 may have fallen outside these minutes or be too short to show; nothing explains it yet.
 
-**Found on the way:** the console prints "best bin" with `%.0f`, so a coherence of 0.42 reads as 0: the one figure
-that says how near an Acquire came is hidden.
+**Found on the way:** the console printed "best bin" with `%.0f`, so a coherence of 0.42 read as 0 (fixed in
+`fdee484c`).
 
-**Not covered:** WDSP Null's live weights and states (not recorded); whether the live chain matches the replay; the
-echo; a capture with a known broadband local noise source (plan §6 test B), where Floor mode should act.
+**Not covered:** WDSP Null's live weights and states; whether the live chain matches the replay; the echo; why the
+held weight went wrong after 40 s (what changed in the passband); a capture with a known broadband local noise
+source (plan §6 test B), where Floor mode should act.
