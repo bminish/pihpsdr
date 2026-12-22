@@ -881,6 +881,12 @@ static struct div_context lastctx;
 static int div_rade_side = 1;
 
 //
+// Set when the next weight update should be applied without slewing
+// (LC-084).
+//
+static int div_jump = 0;
+
+//
 // Operator hold. The analysis carries on; only the application of its
 // answer is suspended, so the weight in force stays exactly where it was -
 // a valid way to keep a local noise source nulled, or a peak that favours
@@ -968,6 +974,10 @@ void diversity_auto_invert(void) {
 
   while (div_phase < -180.0) { div_phase += 360.0; }
 
+  //
+  // The magnitude is unchanged, so div_gain is left alone.
+  //
+  div_jump = 1;
 }
 
 void diversity_auto_set_hold(int on) {
@@ -976,6 +986,15 @@ void diversity_auto_set_hold(int on) {
   if (on == div_auto_hold) { return; }
 
   div_auto_hold = on;
+
+  if (!on) {
+    //
+    // Apply what the loop has tracked to meanwhile, in one step. Done by
+    // the analysis thread on its next block rather than here, so the
+    // weight is only ever written from one place (LC-084).
+    //
+    div_jump = 1;
+  }
 
   //
   // Hold hands the weight back to the operator, so it changes whether the
@@ -2380,8 +2399,26 @@ static void div_apply_weight(double wr, double wi) {
   // - inaudible - and the alternative, locking per sample at up to 384 kHz,
   // is not worth it.
   //
-  div_cos = wr;
-  div_sin = wi;
+  // LC-084: eased towards the new answer, DIV_SLEW_FRAC of the way per
+  // block, as before upstream 770d2824. WDSP's mixer ramps each change
+  // across one receive buffer (a few ms), which removes the click but not
+  // the block-to-block jitter of the estimate; on RADE captures where the
+  // correlator's answer is jumpy that is worth 35 to 45 decoded frames
+  // (docs/wdsp220-bench.md, "Weight smoothing").
+  //
+  if (div_jump) {
+    //
+    // The operator asked for a different objective; go straight there so
+    // the two can be compared without waiting out the slew.
+    //
+    div_jump = 0;
+    div_cos = wr;
+    div_sin = wi;
+  } else {
+    div_cos += DIV_SLEW_FRAC * (wr - div_cos);
+    div_sin += DIV_SLEW_FRAC * (wi - div_sin);
+  }
+
   //
   // Back-compute gain/phase and re-calc norm
   //
