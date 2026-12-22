@@ -1988,6 +1988,54 @@ int diversity_auto_noise_floor(double *n0, double *n1) {
 }
 
 //
+// The floor on demand, for the references that do not make it themselves.
+// RADE V1 correlates in the time domain and never transforms, so it has
+// no spectrum and no floor; the attenuator calibration asks for one here.
+// While the demand lasts (seconds, counted down in block times) the RADE
+// blocks are also windowed and transformed, only to read the floor, and
+// the first of them seeds it afresh: what is left from before a mode
+// change is not the band as it is now. Nothing else uses the spectrum
+// from these blocks. Costs two FFTs per block for the few seconds asked,
+// and nothing when nobody asks.
+//
+static volatile double div_nf_demand_s = 0.0;
+static int             div_nf_demand_on = 0;
+
+void diversity_auto_noise_floor_demand(double seconds) {
+  div_nf_demand_s = seconds;
+}
+
+static void div_floor_on_demand(const struct div_context *ctx, const float *w0, const float *w1) {
+  if (div_nf_demand_s <= 0.0) {
+    div_nf_demand_on = 0;
+    return;
+  }
+
+  if (fftout0 == NULL || fftin0 == NULL || window == NULL || nfft <= 0) { return; }
+
+  int klo, khi;
+
+  if (!div_bin_range(ctx, &klo, &khi)) { return; }
+
+  if (!div_nf_demand_on) {
+    div_nf_demand_on = 1;
+    div_nf_valid = 0;
+  }
+
+  for (int i = 0; i < nfft; i++) {
+    fftin0[i][0] = w0[2 * i    ] * window[i];
+    fftin0[i][1] = w0[2 * i + 1] * window[i];
+    fftin1[i][0] = w1[2 * i    ] * window[i];
+    fftin1[i][1] = w1[2 * i + 1] * window[i];
+  }
+
+  fftwf_execute(plan0);
+  fftwf_execute(plan1);
+  div_noise_floor_update(ctx, klo, khi);
+  div_nf_demand_s -= blocktime;
+}
+
+//
 // ------------------------------------------------------------------
 // Which antenna is better
 // ------------------------------------------------------------------
@@ -3566,8 +3614,14 @@ static void div_process_block(void) {
     m.live_coherence   = div_auto_coherence;
     m.live_track_gain  = div_track_gain;
     m.live_track_phase = div_track_phase;
-    m.live_cos         = div_cos;
-    m.live_sin         = div_sin;
+    //
+    // The weight applied to the audio: in Manual that is the manual one,
+    // which since upstream 770d2824 is div_gain/div_phase (one pair).
+    //
+    m.live_cos         = (div_auto_mode == DIV_MANUAL)
+                         ? pow(10.0, 0.05 * div_gain) * cos(div_phase * (M_PI / 180.0)) : div_cos;
+    m.live_sin         = (div_auto_mode == DIV_MANUAL)
+                         ? pow(10.0, 0.05 * div_gain) * sin(div_phase * (M_PI / 180.0)) : div_sin;
     diversity_capture_block(work0, work1, &m);
   }
 
@@ -3603,6 +3657,8 @@ static void div_process_block(void) {
     // to act on here. See the note there.
     //
     int ok;
+
+    div_floor_on_demand(&ctx, work0, work1);
 
     if (ctx.ref == DIV_REF_RADE_V2) {
       ok = rade_v2c_process(work0, work1, nfft, bank,
@@ -3928,6 +3984,11 @@ static void div_process_block(void) {
   // why this cannot happen in div_bin_range() with the rest.
   //
   if (ctx.ref == DIV_REF_DIGITAL_IQ) {
+    //
+    // Digital returns before the update below, so the floor is taken here, as
+    // CW does: the transform is done.
+    //
+    div_noise_floor_update(&ctx, klo, khi);
     div_digital_solve(&ctx, klo, khi);
     return;
   }
@@ -4228,10 +4289,35 @@ void diversity_auto_gap(void) {
   g_atomic_int_inc(&gap_gen);
 }
 
+#ifdef DIVERSITY_CAPTURE
+//
+// DEVELOPMENT TOOL. Set while a capture has the analysis thread running in
+// Manual, where nothing else would start it. See
+// diversity_auto_capture_start().
+//
+static int div_capture_manual = 0;
+#endif
+
+//
+// Set while Balance ATT has the analysis thread running in Manual, where
+// nothing else would start it and the floor it reads would otherwise be
+// whatever an automatic mode last left (or none). See
+// diversity_auto_measure_start().
+//
+static int div_measure_manual = 0;
+
 void diversity_auto_start(void) {
   if (div_auto_running) { return; }
 
-  if (div_auto_mode == DIV_MANUAL) { return; }
+#ifdef DIVERSITY_CAPTURE
+
+  if (div_auto_mode == DIV_MANUAL && !div_capture_manual && !div_measure_manual) { return; }
+
+#else
+
+  if (div_auto_mode == DIV_MANUAL && !div_measure_manual) { return; }
+
+#endif
 
   if (!diversity_enabled || receivers < 1 || receiver[0] == NULL) { return; }
 
@@ -4330,6 +4416,29 @@ void diversity_auto_start(void) {
 // has to be sized for - nfft - is private to this file.
 //
 int diversity_auto_capture_start(void) {
+  //
+  // In Manual the analysis thread is not running, and the capture is
+  // written from it. Start it for the capture alone: in Manual the sample
+  // path combines with the manual weight and never reads the loop's, so
+  // the loop running changes nothing that is heard. Each block records
+  // the manual weight as the live one, since that is what was applied.
+  //
+  if (div_measure_manual) {
+    //
+    // Already running for Balance ATT: the capture takes it over, so the
+    // end of the measurement does not stop the thread under the capture.
+    //
+    div_measure_manual = 0;
+    div_capture_manual = 1;
+  }
+
+  if (!div_auto_running && diversity_enabled && div_auto_mode == DIV_MANUAL) {
+    div_capture_manual = 1;
+    diversity_auto_start();
+
+    if (!div_auto_running) { div_capture_manual = 0; }
+  }
+
   if (!div_auto_running || receivers < 1 || receiver[0] == NULL) { return 0; }
 
   //
@@ -4338,6 +4447,16 @@ int diversity_auto_capture_start(void) {
   //
   divcap_haveprev = 0;
   return diversity_capture_start(receiver[0]->sample_rate, nfft);
+}
+
+//
+// The menu stops a capture through here, so that an analysis thread
+// started for it in Manual goes with it.
+//
+void diversity_auto_capture_stop(void) {
+  diversity_capture_stop();
+
+  if (div_capture_manual) { diversity_auto_stop(); }
 }
 
 #endif
@@ -4351,9 +4470,16 @@ void diversity_auto_stop(void) {
   //
   if (radio_is_remote) { return; }
 
+  div_measure_manual = 0;
+
   if (!div_auto_running) { return; }
 
 #ifdef DIVERSITY_CAPTURE
+  //
+  // Whatever stops the thread ends a Manual capture's reason to run it, so
+  // a restart in Manual (a sample-rate change, say) does not bring it back.
+  //
+  div_capture_manual = 0;
   //
   // The blocks stop here, so the file has to be closed here: a capture
   // left armed across a sample-rate change would otherwise be waiting for
@@ -4395,6 +4521,33 @@ void diversity_auto_stop(void) {
   //
   div_auto_coherence = 0.0;
   div_auto_holding = 1;
+}
+
+//
+// Balance ATT in Manual. The analysis thread is what measures the noise
+// floor, and in Manual it is not running, so start it for the measurement
+// alone. As for a Manual capture: the sample path combines with the manual
+// weight and never reads the loop's, so nothing heard changes. Starting it
+// also clears the floor, so the reading is of the band as it is now, not
+// one left over from an automatic mode. In the automatic modes the thread
+// is running already and this does nothing.
+//
+void diversity_auto_measure_start(void) {
+  if (radio_is_remote || div_auto_running) { return; }
+
+  if (!diversity_enabled || div_auto_mode != DIV_MANUAL) { return; }
+
+  div_measure_manual = 1;
+  diversity_auto_start();
+
+  if (!div_auto_running) { div_measure_manual = 0; }
+}
+
+//
+// The end of the measurement: stop the thread if it was started for it.
+//
+void diversity_auto_measure_stop(void) {
+  if (div_measure_manual) { diversity_auto_stop(); }
 }
 
 void diversity_auto_restart(void) {

@@ -1134,7 +1134,7 @@ int process_action(gpointer data) {
     break;
   case MUTE:
     if (a->mode == PRESSED) {
-      active_receiver->mute_radio = !active_receiver->mute_radio;
+      radio_set_mute_all(!radio_is_muted());  // the general mute, see radio.c
     }
     break;
   case MUTE_RX1:

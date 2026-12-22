@@ -53,6 +53,8 @@ typedef struct _iobf
 	int   r1_buffs;								// buffers counted, not yet processed
 	CRITICAL_SECTION r2_ControlSection;			// guards r2_havesamps, r1_pending, r1_buffs
 
+	int pend_doit;								// fexchange0_submit() to fexchange0_collect() (binaural, local)
+	int pend_error;								// the same: the input side's error
 	int bfo;									// block_for_output, wait until output is available
 	HANDLE Sem_OutReady;						// count = number of buffers ready for output
 	HANDLE Sem_BuffReady;						// count = number of buffers queued to process
@@ -107,6 +109,11 @@ enum wdspExchangeError
 
 PORT
 void fexchange0 (int channel, double* in, double* out, int* error);	
+
+PORT	// fexchange0() in two halves, for two channels that must run at the same time (binaural, local)
+int fexchange0_submit (int channel, double* in);
+PORT
+void fexchange0_collect (int channel, double* out, int* error);
 
 PORT
 extern void fexchange2 (int channel, INREAL *Iin, INREAL *Qin, OUTREAL *Iout, OUTREAL *Qout, int* error);

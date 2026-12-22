@@ -313,7 +313,9 @@ extern void   rx_capture_end(const RECEIVER *rx);
 extern void   rx_set_active(RECEIVER *rx);
 extern void   rx_set_af_binaural(const RECEIVER *rx);
 extern void   rx_set_af_gain(const RECEIVER *rx);
+extern void   rx_link_agc(int on);
 extern void   rx_set_agc(RECEIVER *rx);
+extern void   rx_set_agc_gain(RECEIVER *rx);
 extern void   rx_set_analyzer(RECEIVER *rx);
 extern void   rx_set_average(const RECEIVER *rx);
 extern void   rx_set_bandpass(const RECEIVER *rx);
@@ -335,6 +337,20 @@ extern void   rx_set_noise(const RECEIVER *rx);
 extern void   rx_set_notch(const RECEIVER *rx);
 extern void   rx_set_offset(const RECEIVER *rx);
 extern void   rx_set_squelch(const RECEIVER *rx);
+//
+// The same two with the mode supplied rather than taken from the
+// receiver's own VFO, for rx_clone_dsp(). The wrappers above pass
+// vfo[rx->id]'s and are what every other caller uses.
+//
+extern void   rx_set_offset_for(const RECEIVER *rx, int mode, long long offset);
+extern void   rx_set_squelch_for(const RECEIVER *rx, int mode);
+//
+// Give dst src's demodulation - mode, filter, squelch, BFO offset -
+// without going through dst's own VFO. Used by the diversity ear split
+// to drive receiver[1] while leaving VFO B to the operator.
+//
+extern void   rx_clone_dsp(RECEIVER *dst, const RECEIVER *src);
+extern void   rx_split_follow_edges(const RECEIVER *rx);
 
 extern void   rx_vfo_changed(RECEIVER *rx);
 extern void   rx_update_zoom(RECEIVER *rx);
