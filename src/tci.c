@@ -190,6 +190,9 @@ typedef struct _client {
   int last_mb;                  // last VFO-B  mode reported
   int last_split;               // last split state reported
   int last_xmit;                // last xmit  state reported
+  int last_div_en;              // last diversity state reported
+  int last_div_gain;            // last diversity gain  reported (tenths of dB)
+  int last_div_phase;           // last diversity phase reported (tenths of degree)
   int count;                    // ping counter
   int rxsensor;                 // enable transmit of S meter data
   int txsensor;                 // enable transmit of drive data
@@ -871,6 +874,49 @@ static void tci_send_split (CLIENT *client) {
   }
 }
 
+//
+// Diversity (global, no receiver argument). Gain in dB, phase in degrees, both sent with one decimal;
+// the "last" fields hold tenths so that the 500 msec diff compares integers.
+//
+static int tci_div_tenths(double v) {
+  return (int) lround(v * 10.0);
+}
+
+static void tci_send_div_enable (CLIENT *client) {
+  char msg[MAXMSGSIZE];
+  snprintf (msg, MAXMSGSIZE, "diversity_enable:%s;", diversity_enabled ? "true" : "false");
+  tci_send_text (client, msg);
+  client->last_div_en = diversity_enabled ? 1 : 0;
+}
+
+static void tci_send_div_gain (CLIENT *client) {
+  char msg[MAXMSGSIZE];
+  snprintf (msg, MAXMSGSIZE, "diversity_gain:%.1f;", div_gain);
+  tci_send_text (client, msg);
+  client->last_div_gain = tci_div_tenths(div_gain);
+}
+
+static void tci_send_div_phase (CLIENT *client) {
+  char msg[MAXMSGSIZE];
+  snprintf (msg, MAXMSGSIZE, "diversity_phase:%.1f;", div_phase);
+  tci_send_text (client, msg);
+  client->last_div_phase = tci_div_tenths(div_phase);
+}
+
+static void tci_send_diversity (CLIENT *client) {
+  tci_send_div_enable (client);
+  tci_send_div_gain (client);
+  tci_send_div_phase (client);
+}
+
+static void tci_broadcast_diversity (void) {
+  for (int c = 0; c < TCI_MAX_CLIENTS; c++) {
+    if (tciclient[c].running) {
+      tci_send_diversity (tciclient + c);
+    }
+  }
+}
+
 static void tci_send_tx_enable (CLIENT *client) {
   char msg[MAXMSGSIZE];
   snprintf (msg, MAXMSGSIZE, "tx_enable:0,%s;",
@@ -1208,6 +1254,44 @@ static void tci_cmd_vfo_lock (CLIENT *client, const TCI_CMD *cmd) {
   tci_send_vfo_locks (client, receiver_id); // report for both channels
 }
 
+static void tci_cmd_div_enable (CLIENT *client, const TCI_CMD *cmd) {
+  if (cmd->argc >= 1) {
+    int state = tci_bool (cmd->argv[0]) ? 1 : 0;
+    if (n_adc > 1) {
+      radio_set_diversity (state);
+      tci_broadcast_diversity ();
+      return;
+    }
+  }
+  tci_send_div_enable (client);        // query, or refused (one ADC): the current value
+}
+
+static void tci_cmd_div_gain (CLIENT *client, const TCI_CMD *cmd) {
+  if (cmd->argc >= 1) {
+    char *end = NULL;
+    double v = strtod (cmd->argv[0], &end);
+    if (end != cmd->argv[0] && *end == 0 && v == v) {
+      radio_set_diversity_gain (v);    // clamps to +-27
+      tci_broadcast_diversity ();
+      return;
+    }
+  }
+  tci_send_div_gain (client);          // query, or not a number: the current value
+}
+
+static void tci_cmd_div_phase (CLIENT *client, const TCI_CMD *cmd) {
+  if (cmd->argc >= 1) {
+    char *end = NULL;
+    double v = strtod (cmd->argv[0], &end);
+    if (end != cmd->argv[0] && *end == 0 && v == v && v > -1e6 && v < 1e6) {
+      radio_set_diversity_phase (v);   // wraps to +-180
+      tci_broadcast_diversity ();
+      return;
+    }
+  }
+  tci_send_div_phase (client);
+}
+
 static void tci_cmd_split_enable (CLIENT *client, const TCI_CMD *cmd) {
   int trx = tci_int (cmd->argv[0], -1);
   if (trx != 0) { return; }
@@ -1267,6 +1351,34 @@ static void tci_cmd_trx_count (CLIENT *client, const TCI_CMD *cmd) {
   tci_send_trx_count (client);
 }
 
+//
+// Give up the right to transmit, so that another client can take it.
+// Nothing is done to the radio: the caller has already ended (or is ending) the transmission.
+//
+static void tci_release_tx(CLIENT *client) {
+  if (client->tx_owner) {
+    client->tx_owner = 0;
+    tci_transmitter_owned = 0;
+  }
+}
+
+//
+// A client that goes away (close frame, write error, socket closed) while it owns the TX:
+// drop a pending TX->RX timer, put the radio back to RX if this client had put it TX, release.
+//
+static void tci_drop_tx_owner(CLIENT *client) {
+  if (!client->tx_owner) { return; }
+  if (client->tci_clearxmit_timer != 0) {
+    g_source_remove(client->tci_clearxmit_timer);
+    client->tci_clearxmit_timer = 0;
+  }
+  if (client->last_trx) {
+    g_idle_add(ext_radio_set_xmit, GINT_TO_POINTER(0));
+    client->last_trx = 0;
+  }
+  tci_release_tx(client);
+}
+
 static int tci_radio_clear_xmit(gpointer data) {
   CLIENT *client = (CLIENT *) data;
   client->tx_audio_enabled = 0;
@@ -1283,6 +1395,10 @@ static int tci_radio_clear_xmit(gpointer data) {
   }
   tci_send_xmit(client);
   tci_update_audio_global();
+  // The transmission is over (unless a TUNE is still going): relinquish, so that another client can have the TX
+  if (transmitter == NULL || !transmitter->tune) {
+    tci_release_tx(client);
+  }
   //
   // This is not thread-safe.
   // A binary frame may be "in the process" when tx_audio_enabled goes to zero,
@@ -1403,6 +1519,10 @@ static void tci_cmd_tune (CLIENT *client, const TCI_CMD *cmd) {
           g_main_context_iteration(NULL, 0);
           usleep(10000);
        }
+      }
+      // TUNE ended and no trx transmission of this client going on: relinquish
+      if (!state && !client->last_trx) {
+        tci_release_tx(client);
       }
     }
   }
@@ -2204,6 +2324,9 @@ static const TCI_DISPATCH tci_dispatch[] = {
   { "trx_count",         0,  0, tci_cmd_trx_count },
   { "trx",               0, -1, tci_cmd_trx },
   { "split_enable",      1,  2, tci_cmd_split_enable },
+  { "diversity_enable",  0,  1, tci_cmd_div_enable },
+  { "diversity_gain",    0,  1, tci_cmd_div_gain },
+  { "diversity_phase",   0,  1, tci_cmd_div_phase },
   { "lock",              1,  2, tci_cmd_lock },
   { "vfo_lock",          1,  3, tci_cmd_vfo_lock },
   { "sql_enable",        1,  2, tci_cmd_sql_enable },
@@ -2328,6 +2451,10 @@ static gboolean tci_reporter (gpointer data) {
       tci_send_xmit (client);
     }
   }
+  // diversity: changed from the radio side (button, MIDI, auto-phasing)
+  if ((diversity_enabled ? 1 : 0) != client->last_div_en) { tci_send_div_enable (client); }
+  if (tci_div_tenths(div_gain) != client->last_div_gain) { tci_send_div_gain (client); }
+  if (tci_div_tenths(div_phase) != client->last_div_phase) { tci_send_div_phase (client); }
   if (client->count % 5 == 0) {
     if (client->rxsensor) {
       tci_send_rx (client, 0);
@@ -2390,7 +2517,10 @@ static int tci_init_client (int fd) {
       client->last_ma           = -1;
       client->last_mb           = -1;
       client->last_split        = -1;
-      client->last_xmit         = -1;
+      client->last_xmit          = -1;
+      client->last_div_en       = -1;
+      client->last_div_gain     = 1000000;
+      client->last_div_phase    = 1000000;
       client->count             =  0;
       client->rxsensor          =  0;
       client->txsensor          =  0;
@@ -2440,10 +2570,7 @@ static int tci_process_ws_payload (gpointer data) {
   case opCLOSE:
     if (rigctl_debug) { t_print ("TCI%d CLOSE rcvd\n", load->client->seq); }
     load->client->running = 0;
-    if (load->client->tx_owner) {
-      load->client->tx_owner = 0;
-      tci_transmitter_owned = 0;
-    }
+    tci_drop_tx_owner(load->client);
     load->client->tx_audio_enabled = 0;
     for (int i = 0; i < TCI_RX_AUDIO_MAX_RECEIVERS; i++) {
       load->client->rx_audio_enabled[i] = 0;
@@ -2522,6 +2649,7 @@ static void tci_send_initial_state (CLIENT *client) {
   tci_send_tune_drive (client);
   tci_send_tx_enable (client);
   tci_send_split (client);
+  tci_send_diversity (client);
   tci_send_xmit (client);
   tci_send_tune (client);
   tci_send_mute (client);
@@ -2618,10 +2746,7 @@ static int tci_lws_write_queued (CLIENT *client) {
   }
   if (rc < 0) {
     client->running = 0;
-    if (client->tx_owner) {
-      client->tx_owner = 0;
-      tci_transmitter_owned = 0;
-    }
+    tci_drop_tx_owner(client);
     client->tx_audio_enabled = 0;
     for (int i = 0; i > TCI_RX_AUDIO_MAX_RECEIVERS; i++) {
       client->rx_audio_enabled[i] = 0;
@@ -2756,22 +2881,7 @@ static int tci_lws_callback (struct lws *wsi, enum lws_callback_reasons reason,
       t_print ("LWS CLOSED client=%d\n", client->seq);
     }
     client->running = 0;
-    if (client->tx_owner) {
-      //
-      // If the last trx command from this client was "go TX", then
-      // put piHPSDR into RX mode
-      //
-      if (client->tci_clearxmit_timer != 0) {
-        g_source_remove(client->tci_clearxmit_timer);
-        client->tci_clearxmit_timer = 0;
-      }
-      if (client->last_trx) {
-        g_idle_add(ext_radio_set_xmit, GINT_TO_POINTER(0));
-        client->last_trx = 0;
-      }
-      client->tx_owner = 0;
-      tci_transmitter_owned = 0;
-    }
+    tci_drop_tx_owner(client);
     client->wsi = NULL;
     tci_update_audio_global();
     if (client->tci_timer != 0) {
