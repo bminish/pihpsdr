@@ -50,6 +50,7 @@
 #include "receiver.h"
 #include "vfo.h"
 #include "adc.h"
+#include "radio.h"
 #include "wdsp_null.h"
 #include "wdsp_null_ids.h"
 
@@ -59,6 +60,8 @@ ADC adc[3];
 RECEIVER *receiver[8];
 int cw_keyer_sidetone_frequency = 700;
 int radio_is_remote = 0;
+int diversity_enabled = 0;
+int div_auto_mode = DIV_MANUAL;
 static double set_gain = NAN, set_phase = NAN;
 void radio_set_diversity_gain(double g) { set_gain = g; }
 void radio_set_diversity_phase(double p) { set_phase = p; }
@@ -357,6 +360,34 @@ int main(void) {
     rmdir(dir);
   }
   wdsp_null_set_enable(0);
+  //
+  // devtest/everything: the Diversity menu's mode is the only switch.
+  // WDSP Null runs exactly in mode WDSP with diversity on; every other
+  // mode, diversity off, or a client leaves it off.
+  //
+  {
+    printf("mode is the switch (wdsp_null_follow_mode)\n");
+    static const struct { int en, mode, remote, want; const char *what; } c[] = {
+      { 1, DIV_WDSP,      0, 1, "WDSP, diversity on: on" },
+      { 1, DIV_AUTO_SUM,  0, 0, "Sum: off" },
+      { 1, DIV_WDSP,      0, 1, "back to WDSP: on" },
+      { 1, DIV_AUTO_NULL, 0, 0, "Null: off" },
+      { 1, DIV_AUTO_BEST, 0, 0, "Best: off" },
+      { 1, DIV_MANUAL,    0, 0, "Manual: off" },
+      { 1, DIV_WDSP,      0, 1, "WDSP again: on" },
+      { 0, DIV_WDSP,      0, 0, "diversity off in WDSP: off" },
+      { 1, DIV_WDSP,      1, 0, "on a client: off" },
+    };
+    for (size_t k = 0; k < sizeof c / sizeof c[0]; k++) {
+      diversity_enabled = c[k].en; div_auto_mode = c[k].mode; radio_is_remote = c[k].remote;
+      wdsp_null_follow_mode();
+      check(wdsp_null_enable == c[k].want, c[k].what);
+    }
+    radio_is_remote = 0;
+    check(!div_mode_is_engine(DIV_WDSP) && !div_mode_is_engine(DIV_MANUAL) &&
+          div_mode_is_engine(DIV_AUTO_SUM) && div_mode_is_engine(DIV_AUTO_NULL) &&
+          div_mode_is_engine(DIV_AUTO_BEST), "our engine applies only in Sum, Null, Best");
+  }
   printf("%s\n", failures ? "FAIL" : "PASS");
   return failures ? 1 : 0;
 }

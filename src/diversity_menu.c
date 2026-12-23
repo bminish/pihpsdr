@@ -65,6 +65,7 @@ static GtkWidget *win_centre_btn = NULL;
 static GtkWidget *coh_scale = NULL;
 static GtkWidget *mcontainer = NULL;
 static GtkWidget *acontainer = NULL;
+static GtkWidget *wcontainer = NULL;   // devtest/everything: the WDSP Null panel
 static GtkWidget *coh_label = NULL;
 static GtkWidget *arm_label = NULL;
 static GtkWidget *hold_b = NULL;
@@ -308,16 +309,6 @@ static void cleanup(void) {
 
 static gboolean close_cb(void) {
   cleanup();
-  return TRUE;
-}
-
-//
-// devel/wdsp220 (LC-083): the WDSP 2.20 Adaptive Null Estimator's own
-// dialog (wdsp_null_menu.c), opened beside this one for side-by-side
-// comparison.
-//
-static gboolean wdsp_null_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
-  wdsp_null_menu(GTK_WIDGET(gtk_window_get_transient_for(GTK_WINDOW(dialog))));
   return TRUE;
 }
 
@@ -1035,9 +1026,20 @@ static const char *const div_ref_labels[] = {
 // devtest/everything: the "Mode" rows and the mode numbers. Upstream TEST
 // 770d2824 put DIV_WDSP_FLOOR and DIV_WDSP_NNR at 1 and 2 (no row yet), so
 // Sum, Null and Best are 3, 4 and 5 while the rows stay Manual, Sum, Null,
-// Best. The rows are mapped by name, never used as the mode.
+// Best. The rows are mapped by name, never used as the mode. The "WDSP"
+// row (upstream's DIV_WDSP_FLOOR slot) hands the antennas to WDSP 2.20's
+// estimator and shows its panel; our engine applies nothing there.
 //
-static const int div_mode_rows[] = { DIV_MANUAL, DIV_AUTO_SUM, DIV_AUTO_NULL, DIV_AUTO_BEST };
+static const int div_mode_rows[] = { DIV_MANUAL, DIV_AUTO_SUM, DIV_AUTO_NULL, DIV_WDSP, DIV_AUTO_BEST };
+
+//
+// One panel per mode: Manual's sliders, our engine's controls, or WDSP's.
+//
+static void show_mode_panel(void) {
+  gtk_widget_set_visible(mcontainer, div_auto_mode == DIV_MANUAL);
+  gtk_widget_set_visible(acontainer, div_mode_is_engine(div_auto_mode));
+  gtk_widget_set_visible(wcontainer, div_auto_mode == DIV_WDSP);
+}
 #define DIV_MODE_NROWS ((int)(sizeof(div_mode_rows) / sizeof(div_mode_rows[0])))
 
 static int div_mode_of_row(int row) {
@@ -1067,12 +1069,9 @@ static void mode_changed_cb(GtkWidget *widget, gpointer data) {
     gtk_range_set_value(GTK_RANGE(gain_fine_scale), gain_fine);
     gtk_range_set_value(GTK_RANGE(phase_coarse_scale), phase_coarse);
     gtk_range_set_value(GTK_RANGE(phase_fine_scale), phase_fine);
-    gtk_widget_hide(acontainer);
-    gtk_widget_show(mcontainer);
-  } else {
-    gtk_widget_hide(mcontainer);
-    gtk_widget_show(acontainer);
   }
+
+  show_mode_panel();
   gtk_window_resize(GTK_WINDOW(dialog), 1, 1);
 
   //
@@ -1088,7 +1087,13 @@ static void mode_changed_cb(GtkWidget *widget, gpointer data) {
   //
   // Only whether the analysis thread exists depends on this control.
   //
-  if ((previous == DIV_MANUAL) != (div_auto_mode == DIV_MANUAL)) {
+  //
+  // devtest/everything: our engine runs only in Sum, Null and Best, and
+  // WDSP Null only in WDSP; diversity_auto_restart() sets both, so either
+  // can run, never both.
+  //
+  if (div_mode_is_engine(previous) != div_mode_is_engine(div_auto_mode) ||
+      previous == DIV_WDSP || div_auto_mode == DIV_WDSP) {
     diversity_auto_restart();
   } else if ((previous == DIV_AUTO_NULL && div_auto_mode == DIV_AUTO_SUM) ||
              (previous == DIV_AUTO_SUM && div_auto_mode == DIV_AUTO_NULL)) {
@@ -1443,9 +1448,6 @@ void diversity_menu(GtkWidget *parent) {
   gtk_widget_set_name(btn, "close_button");
   g_signal_connect (btn, "button-press-event", G_CALLBACK(close_cb), NULL);
   gtk_grid_attach(GTK_GRID(grid), btn, 0, 0, 2, 1);
-  btn = gtk_button_new_with_label("WDSP Null...");
-  g_signal_connect(btn, "button-press-event", G_CALLBACK(wdsp_null_cb), NULL);
-  gtk_grid_attach(GTK_GRID(grid), btn, 8, 0, 3, 1);
   //
   // First row: basic controls
   //
@@ -1459,6 +1461,7 @@ void diversity_menu(GtkWidget *parent) {
   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(auto_btn), "Manual");
   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(auto_btn), "Sum (co-phase antennas)");
   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(auto_btn), "Null (cancel common signal)");
+  gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(auto_btn), "WDSP (adaptive null)");
   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(auto_btn), "Best (use the better antenna)");
   gtk_combo_box_set_active(GTK_COMBO_BOX(auto_btn), div_row_of_mode(div_auto_mode));
   gtk_grid_attach(GTK_GRID(grid), auto_btn, 2, row, 4, 1);
@@ -1841,6 +1844,12 @@ void diversity_menu(GtkWidget *parent) {
   gtk_grid_attach(GTK_GRID(agrid), arm_label, 0, 9, 10, 1);
   gtk_container_add(GTK_CONTAINER(acontainer), agrid);
   //
+  // devtest/everything: the WDSP Null panel, in the same place
+  //
+  wcontainer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+  gtk_grid_attach(GTK_GRID(grid), wcontainer, 0, row, 11, 1);
+  gtk_container_add(GTK_CONTAINER(wcontainer), wdsp_null_panel_new());
+  //
   gtk_container_add(GTK_CONTAINER(content), grid);
   gtk_widget_show_all(dialog);
 
@@ -1855,7 +1864,7 @@ void diversity_menu(GtkWidget *parent) {
   //
   gtk_widget_set_sensitive(win_centre_btn, NOT(div_auto_follow_filter));
   gtk_widget_set_sensitive(win_width_btn, NOT(div_auto_follow_filter));
-  gtk_widget_hide(div_auto_mode > 0 ? mcontainer : acontainer);
+  show_mode_panel();
   gtk_window_resize(GTK_WINDOW(dialog), 1, 1);
   status_timer = g_timeout_add(250, status_update_cb, NULL);
 }

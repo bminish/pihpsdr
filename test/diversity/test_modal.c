@@ -42,6 +42,7 @@ double auto_div_cos = 1.0, auto_div_sin = 0.0, div_gain = 0.0, div_phase = 0.0;
 // diversity mixer through rx_set_div_rot(); the tests read it from here.
 //
 void rx_set_div_rot(double norm, double wr, double wi) { (void)norm; auto_div_cos = wr; auto_div_sin = wi; }
+void wdsp_null_follow_mode(void) { }
 double div_norm = 1.0;   /* the output-level normaliser; receiver.c applies it */
 //
 // The engine reads the two step attenuators as part of its analysis

@@ -259,6 +259,20 @@ enum {
   DIV_AUTO_BEST       // use whichever antenna has the better SNR
 };
 
+//
+// devtest/everything: the Diversity menu's "WDSP" row is upstream's
+// DIV_WDSP_FLOOR slot (empty upstream so far): WDSP 2.20's estimator mixes
+// the antennas through the WDSP Null window, which chooses its own Floor /
+// Passband / NNR mode. Our engine's objectives are Sum, Null and Best only;
+// in Manual and WDSP it may run (a capture, Balance ATT) but never applies
+// a weight.
+//
+#define DIV_WDSP DIV_WDSP_FLOOR
+
+static inline int div_mode_is_engine(int m) {
+  return m == DIV_AUTO_SUM || m == DIV_AUTO_NULL || m == DIV_AUTO_BEST;
+}
+
 extern int diversity_enabled;
 extern int div_auto_mode;
 extern double div_gain, div_phase, div_norm;

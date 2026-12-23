@@ -541,6 +541,12 @@ void wdsp_null_set_enable(int on) {
 #endif
 }
 
+void wdsp_null_follow_mode(void) {
+  const int want = diversity_enabled && div_auto_mode == DIV_WDSP && !radio_is_remote;
+
+  if (want != wdsp_null_enable) { wdsp_null_set_enable(want); }
+}
+
 void wdsp_null_acquire(void) {
   if (g_atomic_int_get(&created)) { SetEXTANULLAcquire(WN_ID); }
 

@@ -21,6 +21,6 @@
 
 #include <gtk/gtk.h>
 
-extern void wdsp_null_menu(GtkWidget *parent);
+extern GtkWidget *wdsp_null_panel_new(void);
 
 #endif

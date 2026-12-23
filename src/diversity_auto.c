@@ -35,6 +35,7 @@
 #endif
 #include "receiver.h"
 #include "vfo.h"
+#include "wdsp_null.h"
 
 #ifdef DIVERSITY_CAPTURE
   //
@@ -2551,6 +2552,17 @@ static void div_apply_weight(double wr, double wi) {
   }
 
   //
+  // devtest/everything: since upstream's 770d2824 there is one weight
+  // (div_gain/div_phase, rx_set_div_rot), shared with the manual sliders.
+  // The engine also runs in Manual and WDSP for a capture or Balance ATT;
+  // there it tracks (above) but applies nothing, or it would overwrite
+  // the manual setting and change what is heard.
+  //
+  if (!div_mode_is_engine(div_auto_mode)) {
+    return;
+  }
+
+  //
   // The sample path reads div_cos and div_sin one after the other without
   // a lock, so a read can catch the old value of one and the new value of
   // the other. That costs a single sample computed with a mismatched pair
@@ -3618,9 +3630,9 @@ static void div_process_block(void) {
     // The weight applied to the audio: in Manual that is the manual one,
     // which since upstream 770d2824 is div_gain/div_phase (one pair).
     //
-    m.live_cos         = (div_auto_mode == DIV_MANUAL)
+    m.live_cos         = !div_mode_is_engine(div_auto_mode)
                          ? pow(10.0, 0.05 * div_gain) * cos(div_phase * (M_PI / 180.0)) : div_cos;
-    m.live_sin         = (div_auto_mode == DIV_MANUAL)
+    m.live_sin         = !div_mode_is_engine(div_auto_mode)
                          ? pow(10.0, 0.05 * div_gain) * sin(div_phase * (M_PI / 180.0)) : div_sin;
     diversity_capture_block(work0, work1, &m);
   }
@@ -4311,11 +4323,11 @@ void diversity_auto_start(void) {
 
 #ifdef DIVERSITY_CAPTURE
 
-  if (div_auto_mode == DIV_MANUAL && !div_capture_manual && !div_measure_manual) { return; }
+  if (!div_mode_is_engine(div_auto_mode) && !div_capture_manual && !div_measure_manual) { return; }
 
 #else
 
-  if (div_auto_mode == DIV_MANUAL && !div_measure_manual) { return; }
+  if (!div_mode_is_engine(div_auto_mode) && !div_measure_manual) { return; }
 
 #endif
 
@@ -4432,7 +4444,7 @@ int diversity_auto_capture_start(void) {
     div_capture_manual = 1;
   }
 
-  if (!div_auto_running && diversity_enabled && div_auto_mode == DIV_MANUAL) {
+  if (!div_auto_running && diversity_enabled && !div_mode_is_engine(div_auto_mode)) {
     div_capture_manual = 1;
     diversity_auto_start();
 
@@ -4535,7 +4547,7 @@ void diversity_auto_stop(void) {
 void diversity_auto_measure_start(void) {
   if (radio_is_remote || div_auto_running) { return; }
 
-  if (!diversity_enabled || div_auto_mode != DIV_MANUAL) { return; }
+  if (!diversity_enabled || div_mode_is_engine(div_auto_mode)) { return; }
 
   div_measure_manual = 1;
   diversity_auto_start();
@@ -4553,9 +4565,17 @@ void diversity_auto_measure_stop(void) {
 void diversity_auto_restart(void) {
   diversity_auto_stop();
 
-  if (diversity_enabled && div_auto_mode != DIV_MANUAL) {
+  if (diversity_enabled && div_mode_is_engine(div_auto_mode)) {
     diversity_auto_start();
   }
+
+  //
+  // devtest/everything: WDSP Null runs exactly when the mode is WDSP
+  // (with diversity on); every path that changes either comes through
+  // here or radio_set_diversity(), so nothing can leave it engaged
+  // behind our engine's back.
+  //
+  wdsp_null_follow_mode();
 }
 
 //
@@ -4727,7 +4747,8 @@ void diversity_auto_apply_settings(const DIV_SETTINGS *s, int action) {
   // pilot correlator's front end has to be built or torn down when a RADE
   // reference is selected or left.
   //
-  if ((old_mode == DIV_MANUAL) != (s->mode == DIV_MANUAL) ||
+  if (div_mode_is_engine(old_mode) != div_mode_is_engine(s->mode) ||
+      (old_mode != s->mode && (old_mode == DIV_WDSP || s->mode == DIV_WDSP)) ||
       old_res != div_target_hz() ||
       (old_ref != s->ref && (DIV_REF_IS_RADE(old_ref) || DIV_REF_IS_RADE(s->ref)))) {
     diversity_auto_restart();
@@ -5019,7 +5040,8 @@ void diversity_auto_mode_changed(int mode) {
   }
 
   div_group_current = g;
-  const int    was_off = (div_auto_mode == DIV_MANUAL);
+  const int    was_off = !div_mode_is_engine(div_auto_mode);
+  const int    old_mode = div_auto_mode;
   const int    old_ref = div_auto_ref;
   const double old_res = div_target_hz();
   div_settings_load(&div_group_set[g]);
@@ -5031,7 +5053,8 @@ void diversity_auto_mode_changed(int mode) {
   // correlator's front end is built or torn down when a RADE reference is
   // taken up or left.
   //
-  if (was_off != (div_auto_mode == DIV_MANUAL) ||
+  if (was_off != !div_mode_is_engine(div_auto_mode) ||
+      (old_mode != div_auto_mode && (old_mode == DIV_WDSP || div_auto_mode == DIV_WDSP)) ||
       old_res != div_target_hz() ||
       (old_ref != div_auto_ref &&
        (DIV_REF_IS_RADE(old_ref) || DIV_REF_IS_RADE(div_auto_ref)))) {
@@ -5058,7 +5081,7 @@ void diversity_auto_mode_changed(int mode) {
 // goes through here, not just the live one.
 //
 static void div_settings_validate(DIV_SETTINGS *s) {
-  if (s->mode < DIV_MANUAL || s->mode > DIV_AUTO_BEST) {
+  if (s->mode != DIV_MANUAL && s->mode != DIV_WDSP && !div_mode_is_engine(s->mode)) {
     s->mode = DIV_MANUAL;
   }
 
