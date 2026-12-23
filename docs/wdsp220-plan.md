@@ -239,6 +239,8 @@ air now and taken out or folded in later without touching the engine:
   inliers, delay, both multipliers, frames, dropped, sync, restarts, nfft/bin width, last step, all
   of CombineInfo and SearchInfo), with warnings for Diversity off, sync events and dropped frames.
   Reached from one **WDSP Null...** button in the Diversity menu (the only line in dl1ycf's file).
+  On devtest/everything (LC-086) it is the Diversity Mode **WDSP** instead: the controls are a panel
+  of the Diversity menu, and the mode is the only on/off.
 - Settings saved in the props file, except On and Hold, which start off. Not on a client.
 - Not done from the list above: the NNR slot and CW rule follow the receive mode directly, and there
   is no `profiles.c` entry, since they are not operator settings; `diversity_capture` does not

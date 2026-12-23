@@ -35,7 +35,8 @@ PASS, the 4 known gaps).
   - RADE V1: below our correlator;
   - CW: level with us.
   Passband and NNR modes are not benchmarked yet.
-- LC-083, the **WDSP Null console** (Diversity menu → **WDSP Null...**):
+- LC-083, the **WDSP Null console** (Diversity menu → **WDSP Null...**; on devtest/everything,
+  since LC-086, the Mode row **WDSP** with the controls in the menu itself):
   - all three modes (Floor, Passband, Passband NNR), plus Combine;
   - every tunable and every readout, with warnings.
   It runs beside our engine, which keeps being fed, so switching back finds it current. The
@@ -88,6 +89,13 @@ is Opus's `config.h` included everywhere, float weights kept; `aae32b9`'s build 
   Here the rows map by name to upstream's new numbers. The props files in this checkout were
   converted once (`tools/props_div_mode_renumber.py`, backups `*.bak-divmode`); **convert a copy of
   the canonical props before using it here**, never `../bin-pihpsdr`'s own (older builds read it).
+- **WDSP is a Diversity mode** (LC-086, `30b628d6`): the Mode rows are Manual, Sum, Null, WDSP, Best.
+  Choosing WDSP shows the WDSP Null controls in the Diversity menu, where our engine's controls
+  were, and turns WDSP Null on; any other mode, or Enable off, turns it off. There is no separate
+  WDSP Null window or on/off any more, so it can't be left running under Sum, Null or Best.
+  Our engine still runs in Manual and WDSP for Balance ATT and captures, but it no longer changes
+  the weight there: before, a Balance ATT in Manual overwrote the manual gain and phase.
+  Not yet tried on the radio.
 - **TCI's `diversity_gain`/`diversity_phase`** now report upstream's single pair: the setting in
   Manual, the applied weight in the auto modes (so clients see it move while the engine tracks).
 - **Smoothing:** our engine eases its weight as before (rade-native's time-based slew for the
@@ -110,6 +118,7 @@ is Opus's `config.h` included everywhere, float weights kept; `aae32b9`'s build 
 | WDSP Null pick | `dc6a504d` re-expressed: WDSP Null's terms in the split's Sum/Diff case (now `0a46d2bc`) | devtest only (LC-083 is devel only) |
 | seen, not ours | upstream's `gpio.c:180` and `soapy_protocol.c:668` still use `mox` (not compiled here: GPIO off, no Soapy) | nothing; upstream's |
 | LC-085 | the Mode rows mapped by name to upstream's numbers; props converter (`c1c86ef9`) | `feature/diversity-binaural`, `feature/rade-native`, `devel/wdsp220` (every branch on new TEST) |
+| LC-086 | WDSP as a Mode row with its panel in the Diversity menu; WDSP Null follows the mode; the engine applies only in Sum/Null/Best (`30b628d6`) | the no-apply guard: every branch on new TEST; the WDSP row and panel: `devel/wdsp220` (where LC-083 is) |
 | not done | `feature/synth-sidetone` is not rebased (still old TEST; its code arrives via binaural) | `feature/synth-sidetone` |
 
 **Host tests on this build** (`make clean && make -j16 DIVCAP=1`, only the two `tci.c` warnings):
