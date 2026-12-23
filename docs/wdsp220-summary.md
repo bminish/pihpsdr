@@ -96,6 +96,10 @@ is Opus's `config.h` included everywhere, float weights kept; `aae32b9`'s build 
   Our engine still runs in Manual and WDSP for Balance ATT and captures, but it no longer changes
   the weight there: before, a Balance ATT in Manual overwrote the manual gain and phase.
   Not yet tried on the radio.
+- **The Carrier and CW tracking centre is the dial** (LC-087, `21ab19c3`): with Follow RX Filter ticked,
+  AM and SAM search around the dial frequency and CW favours the note at the pitch, however lopsided
+  the filter. Before, both centred on the middle of the filter, which a filter cut more on one side
+  moved off the signal. The panadapter overlay shows the same window. Not yet tried on the radio.
 - **TCI's `diversity_gain`/`diversity_phase`** now report upstream's single pair: the setting in
   Manual, the applied weight in the auto modes (so clients see it move while the engine tracks).
 - **Smoothing:** our engine eases its weight as before (rade-native's time-based slew for the
@@ -119,6 +123,7 @@ is Opus's `config.h` included everywhere, float weights kept; `aae32b9`'s build 
 | seen, not ours | upstream's `gpio.c:180` and `soapy_protocol.c:668` still use `mox` (not compiled here: GPIO off, no Soapy) | nothing; upstream's |
 | LC-085 | the Mode rows mapped by name to upstream's numbers; props converter (`c1c86ef9`) | `feature/diversity-binaural`, `feature/rade-native`, `devel/wdsp220` (every branch on new TEST) |
 | LC-086 | WDSP as a Mode row with its panel in the Diversity menu; WDSP Null follows the mode; the engine applies only in Sum/Null/Best (`30b628d6`) | the no-apply guard: every branch on new TEST; the WDSP row and panel: `devel/wdsp220` (where LC-083 is) |
+| LC-087 | Carrier/CW tracking centre on the dial, not the filter middle (`21ab19c3`) | every branch with our engine, TEST included |
 | not done | `feature/synth-sidetone` is not rebased (still old TEST; its code arrives via binaural) | `feature/synth-sidetone` |
 
 **Host tests on this build** (`make clean && make -j16 DIVCAP=1`, only the two `tci.c` warnings):
