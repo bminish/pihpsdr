@@ -35,6 +35,7 @@
 #endif
 #include "receiver.h"
 #include "vfo.h"
+#include "wdsp_null.h"
 
 #ifdef DIVERSITY_CAPTURE
   //
@@ -4598,11 +4599,17 @@ void diversity_auto_measure_stop(void) {
 void diversity_auto_restart(void) {
   diversity_auto_stop();
 
-  if (!diversity_enabled) { return; }
+  if (diversity_enabled && div_mode_is_engine(div_auto_mode)) {
+    diversity_auto_start();
+  }
 
-  if (!div_mode_is_engine(div_auto_mode)) { return; }
-
-  diversity_auto_start();
+  //
+  // devtest/everything: WDSP Null runs exactly when the mode is WDSP
+  // (with diversity on); every path that changes either comes through
+  // here or radio_set_diversity(), so nothing can leave it engaged
+  // behind our engine's back.
+  //
+  wdsp_null_follow_mode();
 }
 
 //
@@ -4776,6 +4783,7 @@ void diversity_auto_apply_settings(const DIV_SETTINGS *s, int action) {
   // reference is selected or left.
   //
   if (div_mode_is_engine(old_mode) != div_mode_is_engine(s->mode) ||
+      (old_mode != s->mode && (old_mode == DIV_WDSP || s->mode == DIV_WDSP)) ||
       old_res != div_target_hz() ||
       (old_ref != s->ref && (DIV_REF_IS_RADE(old_ref) || DIV_REF_IS_RADE(s->ref)))) {
     diversity_auto_restart();
@@ -5068,6 +5076,7 @@ void diversity_auto_mode_changed(int mode) {
 
   div_group_current = g;
   const int    was_off = !div_mode_is_engine(div_auto_mode);
+  const int    old_mode = div_auto_mode;
   const int    old_ref = div_auto_ref;
   const double old_res = div_target_hz();
   div_settings_load(&div_group_set[g]);
@@ -5081,6 +5090,7 @@ void diversity_auto_mode_changed(int mode) {
   // taken up or left.
   //
   if (was_off != !div_mode_is_engine(div_auto_mode) ||
+      (old_mode != div_auto_mode && (old_mode == DIV_WDSP || div_auto_mode == DIV_WDSP)) ||
       old_res != div_target_hz() ||
       (old_ref != div_auto_ref &&
        (DIV_REF_IS_RADE(old_ref) || DIV_REF_IS_RADE(div_auto_ref)))) {
@@ -5107,7 +5117,7 @@ void diversity_auto_mode_changed(int mode) {
 // goes through here, not just the live one.
 //
 static void div_settings_validate(DIV_SETTINGS *s) {
-  if (s->mode < DIV_MANUAL || s->mode > DIV_AUTO_BEST) {
+  if (s->mode < DIV_MANUAL || s->mode > DIV_WDSP) {
     s->mode = DIV_MANUAL;
   }
 

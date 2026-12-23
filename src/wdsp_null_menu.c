@@ -42,10 +42,10 @@
 #include "wdsp_null_ids.h"
 #include "wdsp_null_menu.h"
 
-static GtkWidget *dialog = NULL;
+static GtkWidget *dialog = NULL;   // the panel's grid while it exists
 static guint status_timer = 0;
 
-static GtkWidget *enable_b, *mode_b, *combine_b, *hold_b, *acquire_b, *premium_b, *cwband_b;
+static GtkWidget *mode_b, *combine_b, *hold_b, *acquire_b, *premium_b, *cwband_b;
 static GtkWidget *tau_b, *thr_b, *guard_b, *half_b;
 static GtkWidget *warn_l, *state_l;
 
@@ -59,23 +59,17 @@ static const char *s_name[S_N] = {
 };
 static GtkWidget *s_val[S_N];
 
-static void cleanup(void) {
+//
+// The panel goes with the Diversity menu (or when it is rebuilt): stop the
+// status timer and forget the widgets.
+//
+static void destroy_cb(GtkWidget *w, gpointer data) {
   if (status_timer != 0) {
     g_source_remove(status_timer);
     status_timer = 0;
   }
 
-  if (dialog != NULL) {
-    GtkWidget *tmp = dialog;
-    dialog = NULL;
-    gtk_widget_destroy(tmp);
-    radio_save_state();
-  }
-}
-
-static gboolean close_cb(void) {
-  cleanup();
-  return TRUE;
+  dialog = NULL;
 }
 
 static void set(int k, const char *fmt, ...) G_GNUC_PRINTF(2, 3);
@@ -137,6 +131,7 @@ static gboolean status_cb(gpointer data) {
 
   if (radio_is_remote) { warn = "Not available on a client"; }
   else if (!diversity_enabled) { warn = "Diversity is off: the null is not heard"; }
+  else if (!wdsp_null_enable) { warn = "WDSP Null is not running"; }
   else if (in[WN_INFO_SYNC] > 0) { warn = "Sync events: the radio's streams are not aligned"; }
   else if (in[WN_INFO_DROPPED] > 0) { warn = "Dropped frames: the processor is not keeping up"; }
 
@@ -171,10 +166,6 @@ static void sensitivity(void) {
   gtk_widget_set_sensitive(acquire_b, pb);
   gtk_widget_set_sensitive(premium_b, wdsp_null_mode == WDSP_NULL_PB_NNR);
   gtk_widget_set_sensitive(cwband_b, pb);
-}
-
-static void enable_cb(GtkWidget *w, gpointer data) {
-  wdsp_null_set_enable(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(w)));
 }
 
 static void mode_cb(GtkWidget *w, gpointer data) {
@@ -246,30 +237,20 @@ static GtkWidget *button(const char *text, GCallback cb) {
   return b;
 }
 
-void wdsp_null_menu(GtkWidget *parent) {
-  if (dialog != NULL) {
-    gtk_window_present(GTK_WINDOW(dialog));
-    return;
-  }
-
-  dialog = gtk_dialog_new();
-  gtk_window_set_transient_for(GTK_WINDOW(dialog), GTK_WINDOW(parent));
-  GtkWidget *headerbar = gtk_header_bar_new();
-  gtk_window_set_titlebar(GTK_WINDOW(dialog), headerbar);
-  gtk_header_bar_set_show_close_button(GTK_HEADER_BAR(headerbar), TRUE);
-  gtk_header_bar_set_title(GTK_HEADER_BAR(headerbar), "piHPSDR - WDSP Null (development)");
-  g_signal_connect(dialog, "delete_event", G_CALLBACK(close_cb), NULL);
-  g_signal_connect(dialog, "destroy", G_CALLBACK(close_cb), NULL);
-  GtkWidget *content = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+//
+// devtest/everything: the WDSP Null controls as a panel of the Diversity
+// menu, shown while its mode is WDSP. There is no on/off of its own: the
+// mode is the switch (wdsp_null_follow_mode()).
+//
+GtkWidget *wdsp_null_panel_new(void) {
   GtkWidget *grid = gtk_grid_new();
+  dialog = grid;
+  g_signal_connect(grid, "destroy", G_CALLBACK(destroy_cb), NULL);
   gtk_grid_set_column_homogeneous(GTK_GRID(grid), TRUE);
   gtk_grid_set_column_spacing(GTK_GRID(grid), 5);
   gtk_grid_set_row_spacing(GTK_GRID(grid), 5);
   int row = 0;
-  GtkWidget *b = gtk_button_new_with_label("Close");
-  gtk_widget_set_name(b, "close_button");
-  g_signal_connect(b, "button-press-event", G_CALLBACK(close_cb), NULL);
-  gtk_grid_attach(GTK_GRID(grid), b, 0, row, 1, 1);
+  gtk_grid_attach(GTK_GRID(grid), bold("WDSP Null"), 0, row, 1, 1);
   warn_l = gtk_label_new("");
   gtk_widget_set_name(warn_l, "boldlabel");
   gtk_grid_attach(GTK_GRID(grid), warn_l, 1, row, 3, 1);
@@ -277,10 +258,7 @@ void wdsp_null_menu(GtkWidget *parent) {
   // Operating controls (the Guide's items 1, 2, 3, 6, plus Restart and Copy)
   //
   row++;
-  enable_b = gtk_check_button_new_with_label("WDSP Null on");
-  gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(enable_b), wdsp_null_enable);
-  g_signal_connect(enable_b, "toggled", G_CALLBACK(enable_cb), NULL);
-  gtk_grid_attach(GTK_GRID(grid), enable_b, 0, row, 1, 1);
+  gtk_grid_attach(GTK_GRID(grid), bold("Estimator"), 0, row, 1, 1);
   mode_b = gtk_combo_box_text_new();
   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode_b), "Floor (wideband)");
   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(mode_b), "Passband (Acquire)");
@@ -343,9 +321,9 @@ void wdsp_null_menu(GtkWidget *parent) {
     gtk_grid_attach(GTK_GRID(grid), s_val[k], col + 1, row + k / 2, 1, 1);
   }
 
-  gtk_container_add(GTK_CONTAINER(content), grid);
-  gtk_widget_show_all(dialog);
+  gtk_widget_show_all(grid);
   sensitivity();
   status_cb(NULL);
   status_timer = g_timeout_add(250, status_cb, NULL);
+  return grid;
 }

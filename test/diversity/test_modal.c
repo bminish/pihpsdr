@@ -42,6 +42,7 @@ double auto_div_cos = 1.0, auto_div_sin = 0.0, div_gain = 0.0, div_phase = 0.0;
 // diversity mixer through rx_set_div_rot(); the tests read it from here.
 //
 void rx_set_div_rot(double norm, double wr, double wi) { (void)norm; auto_div_cos = wr; auto_div_sin = wi; }
+void wdsp_null_follow_mode(void) { }
 double div_norm = 1.0;   /* the output-level normaliser; receiver.c applies it */
 //
 // The engine reads the two step attenuators as part of its analysis
@@ -315,12 +316,12 @@ int main(void) {
    * down, and so do settings arriving from a client.
    */
   {
-    static const char *names3[] = { "Manual", "Floor", "NNR", "Sum", "Null", "Best" };
+    static const char *names3[] = { "Manual", "Floor", "NNR", "Sum", "Null", "Best", "WDSP" };
     diversity_enabled = 1;
 
     for (int how = 0; how < 2; how++) {
-      for (int from = DIV_MANUAL; from <= DIV_AUTO_BEST; from++) {
-        for (int to = DIV_MANUAL; to <= DIV_AUTO_BEST; to++) {
+      for (int from = DIV_MANUAL; from <= DIV_WDSP; from++) {
+        for (int to = DIV_MANUAL; to <= DIV_WDSP; to++) {
           DIV_SETTINGS set;
           diversity_auto_stop();
           props_clear();
@@ -340,7 +341,7 @@ int main(void) {
             diversity_auto_apply_settings(&set, DIV_ACTION_NONE);
           }
 
-          const int want = to >= DIV_AUTO_SUM;
+          const int want = to >= DIV_AUTO_SUM && to <= DIV_AUTO_BEST;
 
           if (div_auto_mode != to || div_auto_running != want) {
             fails++;
@@ -353,7 +354,7 @@ int main(void) {
 
     diversity_auto_stop();
     diversity_enabled = 0;
-    printf("    36 moves by mode group, 36 by settings\n");
+    printf("    49 moves by mode group, 49 by settings\n");
   }
   printf("\n%s\n", fails ? "FAIL" : "PASS");
   return fails ? 1 : 0;

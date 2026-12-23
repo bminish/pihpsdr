@@ -38,6 +38,7 @@ double auto_div_cos = 1.0, auto_div_sin = 0.0, div_gain = 0.0, div_phase = 0.0;
 // diversity mixer through rx_set_div_rot(); the tests read it from here.
 //
 void rx_set_div_rot(double norm, double wr, double wi) { (void)norm; auto_div_cos = wr; auto_div_sin = wi; }
+void wdsp_null_follow_mode(void) { }
 double div_norm = 1.0;   /* the output-level normaliser; receiver.c applies it */
 //
 // The engine reads the two step attenuators as part of its analysis
@@ -431,6 +432,7 @@ static int test_numbering(void) {
     { "Sum",         DIV_AUTO_SUM,       3 },
     { "Null",        DIV_AUTO_NULL,      4 },
     { "Best",        DIV_AUTO_BEST,      5 },
+    { "WDSP",        DIV_WDSP,           6 },
     { "Window",      DIV_REF_BAND,       0 },
     { "CW",          DIV_REF_CW,         1 },
     { "FSK/Digital", DIV_REF_DIGITAL_IQ, 2 },

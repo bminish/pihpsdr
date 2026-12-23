@@ -256,7 +256,9 @@ enum {
   DIV_WDSP_NNR,       // WDSP NNR mode (in-passband)
   DIV_AUTO_SUM,       // co-phase the two antennas (maximum ratio combining)
   DIV_AUTO_NULL,      // minimise the correlated component (noise cancelling)
-  DIV_AUTO_BEST       // use whichever antenna has the better SNR
+  DIV_AUTO_BEST,      // use whichever antenna has the better SNR
+  DIV_WDSP            // devtest/everything: WDSP Null (wdsp_null.c), the same
+                      // estimator as Floor and NNR with every setting shown
 };
 
 //

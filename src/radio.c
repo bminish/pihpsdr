@@ -2724,6 +2724,8 @@ void radio_set_diversity(int state) {
       diversity_auto_stop();
     }
 
+    wdsp_null_follow_mode();   // devtest/everything: on only in mode WDSP with diversity on
+
     //
     // And bring the ear split up or take it down with the combiner it
     // rides on. div_split itself is left where the operator put it, so it

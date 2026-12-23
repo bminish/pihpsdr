@@ -707,6 +707,7 @@ static const char *div_mode_name(int m) {
   case DIV_AUTO_SUM:   return "auto-sum";
   case DIV_AUTO_NULL:  return "auto-null";
   case DIV_AUTO_BEST:  return "auto-best";
+  case DIV_WDSP:       return "wdsp-null";
   default:             return "?";
   }
 }

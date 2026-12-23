@@ -57,6 +57,12 @@ extern double wdsp_null_half_width;   // Hz from the passband centre
 
 // GTK thread: act on the settings above.
 extern void wdsp_null_set_enable(int on);
+//
+// devtest/everything: WDSP Null is on exactly when diversity is enabled and
+// the Diversity menu's mode is WDSP; this sets it so. Called wherever
+// either changes (diversity_auto_restart(), radio_set_diversity()).
+//
+extern void wdsp_null_follow_mode(void);
 extern void wdsp_null_apply(void);    // mode, combine, hold, model, tau, threshold, band
 extern void wdsp_null_acquire(void);
 extern void wdsp_null_restart(void);

@@ -65,6 +65,7 @@ static GtkWidget *win_centre_btn = NULL;
 static GtkWidget *coh_scale = NULL;
 static GtkWidget *mcontainer = NULL;
 static GtkWidget *acontainer = NULL;
+static GtkWidget *wcontainer = NULL;   // devtest/everything: the WDSP Null panel
 static GtkWidget *coh_label = NULL;
 static GtkWidget *arm_label = NULL;
 static GtkWidget *hold_b = NULL;
@@ -311,16 +312,6 @@ static gboolean close_cb(void) {
   return TRUE;
 }
 
-//
-// devel/wdsp220 (LC-083): the WDSP 2.20 Adaptive Null Estimator's own
-// dialog (wdsp_null_menu.c), opened beside this one for side-by-side
-// comparison.
-//
-static gboolean wdsp_null_cb(GtkWidget *widget, GdkEventButton *event, gpointer data) {
-  wdsp_null_menu(GTK_WIDGET(gtk_window_get_transient_for(GTK_WINDOW(dialog))));
-  return TRUE;
-}
-
 static void sanitize_man_values() {
   //
   // set coarse/fine values from "sanitized" actual values
@@ -410,6 +401,10 @@ static void wav_name(char *buf, size_t len) {
 
     case DIV_WDSP_NNR:
       pres = "div-wdsp-nnr";
+      break;
+
+    case DIV_WDSP:
+      pres = "div-wdsp-null";
       break;
 
     case DIV_AUTO_SUM:
@@ -1039,6 +1034,16 @@ static const char *const div_ref_labels[] = {
 
 #define DIV_REF_NROWS ((int)(sizeof(div_ref_labels) / sizeof(div_ref_labels[0])))
 
+//
+// devtest/everything: one panel per mode. Manual's sliders; WDSP Null's
+// controls in mode WDSP; upstream's panel for the rest, as upstream.
+//
+static void show_mode_panel(void) {
+  gtk_widget_set_visible(mcontainer, div_auto_mode == DIV_MANUAL);
+  gtk_widget_set_visible(acontainer, div_auto_mode != DIV_MANUAL && div_auto_mode != DIV_WDSP);
+  gtk_widget_set_visible(wcontainer, div_auto_mode == DIV_WDSP);
+}
+
 static void mode_changed_cb(GtkWidget *widget, gpointer data) {
   int previous = div_auto_mode;
   div_auto_mode = gtk_combo_box_get_active(GTK_COMBO_BOX(widget));
@@ -1054,12 +1059,9 @@ static void mode_changed_cb(GtkWidget *widget, gpointer data) {
     gtk_range_set_value(GTK_RANGE(gain_fine_scale), gain_fine);
     gtk_range_set_value(GTK_RANGE(phase_coarse_scale), phase_coarse);
     gtk_range_set_value(GTK_RANGE(phase_fine_scale), phase_fine);
-    gtk_widget_hide(acontainer);
-    gtk_widget_show(mcontainer);
-  } else {
-    gtk_widget_hide(mcontainer);
-    gtk_widget_show(acontainer);
   }
+
+  show_mode_panel();
   gtk_window_resize(GTK_WINDOW(dialog), 1, 1);
 
   //
@@ -1430,9 +1432,6 @@ void diversity_menu(GtkWidget *parent) {
   gtk_widget_set_name(btn, "close_button");
   g_signal_connect (btn, "button-press-event", G_CALLBACK(close_cb), NULL);
   gtk_grid_attach(GTK_GRID(grid), btn, 0, 0, 2, 1);
-  btn = gtk_button_new_with_label("WDSP Null...");
-  g_signal_connect(btn, "button-press-event", G_CALLBACK(wdsp_null_cb), NULL);
-  gtk_grid_attach(GTK_GRID(grid), btn, 8, 0, 3, 1);
   //
   // First row: basic controls
   //
@@ -1449,6 +1448,7 @@ void diversity_menu(GtkWidget *parent) {
   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(auto_btn), "Sum (co-phase antennas)");
   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(auto_btn), "Null (cancel common signal)");
   gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(auto_btn), "Best (use the better antenna)");
+  gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(auto_btn), "WDSP (adaptive null, all settings)");
   gtk_combo_box_set_active(GTK_COMBO_BOX(auto_btn), div_auto_mode);
   gtk_grid_attach(GTK_GRID(grid), auto_btn, 2, row, 4, 1);
   g_signal_connect(auto_btn, "changed", G_CALLBACK(mode_changed_cb), NULL);
@@ -1830,6 +1830,12 @@ void diversity_menu(GtkWidget *parent) {
   gtk_grid_attach(GTK_GRID(agrid), arm_label, 0, 9, 10, 1);
   gtk_container_add(GTK_CONTAINER(acontainer), agrid);
   //
+  // devtest/everything: the WDSP Null panel, in the same place
+  //
+  wcontainer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+  gtk_grid_attach(GTK_GRID(grid), wcontainer, 0, row, 11, 1);
+  gtk_container_add(GTK_CONTAINER(wcontainer), wdsp_null_panel_new());
+  //
   gtk_container_add(GTK_CONTAINER(content), grid);
   gtk_widget_show_all(dialog);
 
@@ -1844,7 +1850,7 @@ void diversity_menu(GtkWidget *parent) {
   //
   gtk_widget_set_sensitive(win_centre_btn, NOT(div_auto_follow_filter));
   gtk_widget_set_sensitive(win_width_btn, NOT(div_auto_follow_filter));
-  gtk_widget_hide(div_auto_mode > 0 ? mcontainer : acontainer);
+  show_mode_panel();
   gtk_window_resize(GTK_WINDOW(dialog), 1, 1);
   status_timer = g_timeout_add(250, status_update_cb, NULL);
 }

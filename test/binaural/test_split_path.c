@@ -22,6 +22,8 @@
 #include "adc.h"
 #include "radio.h"
 
+#include "wdsp_null.h"
+
 #undef ASSERT_SERVER
 #define ASSERT_SERVER(...)
 #define N 1024
@@ -57,6 +59,19 @@ void diversity_auto_sample(double *c0, double *c1, int n) {
     fed++;
   }
 }
+/* WDSP Null, stubbed with fixed weights: arm 0 as it is, arm 1 times -0.5 */
+int wdsp_null_enable;
+static long wnfed;
+void wdsp_null_terms(const RECEIVER *rx, double i0, double q0, double i1, double q1,
+                     double *ia, double *qa, double *ib, double *qb) {
+  wnfed++;
+  *ia = i0; *qa = q0; *ib = -0.5 * i1; *qb = -0.5 * q1;
+}
+void wdsp_null_mix(const RECEIVER *rx, double i0, double q0, double i1, double q1, double *i, double *q) {
+  double ia, qa, ib, qb;
+  wdsp_null_terms(rx, i0, q0, i1, q1, &ia, &qa, &ib, &qb);
+  *i = ia + ib; *q = qa + qb;
+}
 static void rx_full_buffer(RECEIVER *rx) {
   ears[rx->id]++;
   memcpy(last[rx->id], rx->iq_input_buffer, sizeof(last[0]));
@@ -76,7 +91,7 @@ static void expect(int ok, const char *mode, const char *what) {
 
 int main(void) {
   static RECEIVER r[2];
-  static const char *mn[] = { "Manual", "Floor", "NNR", "Sum", "Null", "Best" };
+  static const char *mn[] = { "Manual", "Floor", "NNR", "Sum", "Null", "Best", "WDSP" };
   static const char *sn[] = { "off", "raw", "sum/diff" };
   static double iq[2][2 * N];
 
@@ -86,9 +101,11 @@ int main(void) {
     receiver[k] = &r[k];
   }
 
-  for (int m = DIV_MANUAL; m <= DIV_AUTO_BEST; m++) {
+  for (int m = DIV_MANUAL; m <= DIV_WDSP; m++) {
     const int wdsp = (m == DIV_WDSP_FLOOR || m == DIV_WDSP_NNR);
+    const int wn = (m == DIV_WDSP);
     div_auto_mode = m;
+    wdsp_null_enable = wn;
     sent = fed = bad_order = 0;
     /* two different weights: what the estimator gives, what was set */
     wI[0] = 0.9; wQ[0] = 0.1; wI[1] = -0.3; wQ[1] = 0.4;
@@ -101,13 +118,15 @@ int main(void) {
       div_split = sp; div_split_on = (sp != DIV_SPLIT_OFF);
       div_split_realign = 0;
       r[1].samples = r[0].samples;
-      anulls = mixes = 0; ears[0] = ears[1] = 0;
+      anulls = mixes = wnfed = 0; ears[0] = ears[1] = 0;
       feed(4 * N);
       expect(anulls == (wdsp ? 4 : 0), mn[m], "estimator runs once a buffer, in Floor and NNR only");
-      expect(mixes == (sp == DIV_SPLIT_OFF ? 4 : 0), mn[m], "WDSP's mixer runs only with the split off");
+      expect(mixes == (sp == DIV_SPLIT_OFF && !wn ? 4 : 0), mn[m], "WDSP's mixer runs only with the split and WDSP Null off");
+      expect(wnfed == (wn && sp != DIV_SPLIT_RAW ? 4 * N : 0), mn[m], "WDSP Null is fed every pair in its own mode, except per ear");
       expect(ears[0] == 4 && ears[1] == (sp == DIV_SPLIT_OFF ? 0 : 4), mn[m], "each ear gets its buffers");
       /* the last buffer: made with the estimator's weights in Floor/NNR */
-      const double I0 = wdsp ? 0.9 : 0.8, Q0 = wdsp ? 0.1 : 0.0, I1 = wdsp ? -0.3 : 0.4, Q1 = wdsp ? 0.4 : -0.2;
+      const double I0 = wn ? 1.0 : wdsp ? 0.9 : 0.8, Q0 = wdsp ? 0.1 : 0.0;
+      const double I1 = wn ? -0.5 : wdsp ? -0.3 : 0.4, Q1 = wn ? 0.0 : wdsp ? 0.4 : -0.2;
       double e = 0;
 
       for (int i = 0; i < N - 1; i++) {
