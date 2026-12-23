@@ -12,8 +12,9 @@ works with the new numbers, so an old file is converted once:
 Old 1, 2, 3 become 3, 4, 5; 0 (Manual) stays. A copy is kept first as
 FILE.props.bak-divmode. Old and new can't always be told apart:
 - a 4 or a 5 means the file is new already: nothing is done;
-- a 1 or a 2 means it is old (no row of the new menu selects 1 or 2);
-- only 0 and 3 is ambiguous (old Best or new Sum): give --old to convert.
+- a 2 means it is old (old Null; the new menu has no row at 2);
+- otherwise 1 (old Sum or new WDSP, LC-086) and 3 (old Best or new Sum)
+  can't be told apart: give --old to convert.
 The canonical copy in ../bin-pihpsdr is read by builds with the old numbers:
 convert a copy of it, never the file itself.
 """
@@ -52,12 +53,12 @@ def main(argv):
         print(f'{path}: unexpected values {sorted(values)}, nothing done')
         return 1
 
-    if not values & {1, 2} and not force_old:
+    if 2 not in values and not force_old:
         if values <= {0}:
             print(f'{path}: every mode is Manual (0), the same in both numberings: nothing to do')
             return 0
 
-        print(f'{path}: only {sorted(values)} - 3 is old Best or new Sum; give --old if this file is old')
+        print(f'{path}: only {sorted(values)} - 1 is old Sum or new WDSP, 3 old Best or new Sum; give --old if this file is old')
         return 1
 
     for i, key, v in hits:
