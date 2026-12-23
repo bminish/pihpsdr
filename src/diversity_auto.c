@@ -1312,19 +1312,32 @@ double div_window_zero(int mode, int sidetone) {
 
 //
 // The Carrier reference's search region when it follows the RX filter: the
-// default width, centred in the passband - the carrier of AM and SAM sits
-// at the middle of the filter, and searching the whole passband would let
-// a sideband peak win. A passband narrower than that is used whole.
-// Edges in the shifted frame.
+// default width, centred on the dial frequency - zero, the zero-beat pitch
+// in CW (div_window_zero()). The carrier of AM and SAM is on the dial
+// whatever the filter does: a variable filter cut more on one side than the
+// other moves the middle of the passband, not the carrier, and centring on
+// the middle (as before) moved the search off it. Searching the whole
+// passband would let a sideband peak win. The window stays symmetric about
+// the dial; a filter edge nearer than half the width narrows it.
 //
-void div_carrier_follow_window(double filter_low, double filter_high, double *lo, double *hi) {
-  const double mid = 0.5 * (filter_low + filter_high);
-  double w = DIV_CARRIER_WIDTH_DEFAULT;
+// When the dial is not inside the passband (SSB with the Carrier
+// reference), there is no carrier there to centre on: the middle of the
+// passband, as before. Edges in the shifted frame.
+//
+void div_carrier_follow_window(double filter_low, double filter_high, double zero, double *lo, double *hi) {
+  double c = zero;
+  double half = 0.5 * DIV_CARRIER_WIDTH_DEFAULT;
 
-  if (w > filter_high - filter_low) { w = filter_high - filter_low; }
+  if (zero <= filter_low || zero >= filter_high) {
+    c = 0.5 * (filter_low + filter_high);
+  }
 
-  *lo = mid - 0.5 * w;
-  *hi = mid + 0.5 * w;
+  if (half > c - filter_low)  { half = c - filter_low; }
+
+  if (half > filter_high - c) { half = filter_high - c; }
+
+  *lo = c - half;
+  *hi = c + half;
 }
 
 //
@@ -3239,9 +3252,18 @@ static void div_cw_solve(const struct div_context *ctx, int klo, int khi) {
   if (acc_valid) { div_cw_age(klo, khi, 1.0 - alpha); }
 
   //
-  // The peak, weighted towards the centre of the region.
+  // The peak, weighted towards the centre of the region. Following the
+  // filter, that centre is the zero-beat note (the pitch), not the middle
+  // of the passband, which an asymmetric filter moves off the tone being
+  // listened to; a hand-placed window keeps its own centre.
   //
-  const double k_centre = 0.5 * (double)(klo + khi);
+  double k_centre = 0.5 * (double)(klo + khi);
+
+  if (ctx->follow) {
+    const double kz = div_shift_to_bin(ctx, div_window_zero(ctx->mode, ctx->sidetone)) / binhz;
+
+    if (kz > (double)klo && kz < (double)khi) { k_centre = kz; }
+  }
   const double sigma = 0.25 * (double)(khi - klo + 1);
   int peak = klo;
   double peakval = -1.0, peak_raw = 0.0, p_region = 0.0;
@@ -3811,7 +3833,8 @@ static void div_process_block(void) {
     double wlo, whi;
 
     if (ctx.follow) {
-      div_carrier_follow_window(ctx.filter_low, ctx.filter_high, &wlo, &whi);
+      div_carrier_follow_window(ctx.filter_low, ctx.filter_high,
+                                div_window_zero(ctx.mode, ctx.sidetone), &wlo, &whi);
     } else {
       div_manual_window(&ctx, &wlo, &whi);
     }
@@ -4607,7 +4630,7 @@ int diversity_auto_seed_window(double *centre, double *width) {
 
   if (div_auto_ref == DIV_REF_CARRIER) {
     double clo, chi;
-    div_carrier_follow_window(lo, hi, &clo, &chi);
+    div_carrier_follow_window(lo, hi, div_window_zero(vfo[0].mode, cw_keyer_sidetone_frequency), &clo, &chi);
     *centre = 0.5 * (clo + chi) - div_window_zero(vfo[0].mode, cw_keyer_sidetone_frequency);
     *width  = chi - clo;
     return 1;

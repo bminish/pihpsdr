@@ -99,6 +99,37 @@ static void feed(int nblocks, double f_tone, double amp, double hr, double hi,
   g_usleep(300000);
 }
 
+//
+// Two keyed tones at once, equal and keyed together, on channels h and g.
+//
+static double ph_a = 0.0, ph_b = 0.0;
+
+static void feed2(int nblocks, double fa, double hr, double hi, double fb, double gr, double gi) {
+  for (int b = 0; b < nblocks; b++) {
+    const int keyed = (b % 7 < 4);
+
+    for (int c = 0; c < BLOCK / CHUNK; c++) {
+      for (int n = 0; n < CHUNK; n++) {
+        ph_a += 2.0 * M_PI * fa / RATE;
+        ph_b += 2.0 * M_PI * fb / RATE;
+        const double s = keyed ? 0.5 * cos(ph_a) : 0.0, t = keyed ? 0.5 * sin(ph_a) : 0.0;
+        const double u = keyed ? 0.5 * cos(ph_b) : 0.0, v = keyed ? 0.5 * sin(ph_b) : 0.0;
+        const double n0r = 0.02 * (2.0 * rand() / RAND_MAX - 1.0);
+        const double n0i = 0.02 * (2.0 * rand() / RAND_MAX - 1.0);
+        const double n1r = 0.02 * (2.0 * rand() / RAND_MAX - 1.0);
+        const double n1i = 0.02 * (2.0 * rand() / RAND_MAX - 1.0);
+        diversity_auto_sample(s + u + n0r, t + v + n0i,
+                              hr * s - hi * t + gr * u - gi * v + n1r,
+                              hr * t + hi * s + gr * v + gi * u + n1i);
+      }
+
+      g_usleep(300);
+    }
+  }
+
+  g_usleep(300000);
+}
+
 static int fails = 0;
 
 //
@@ -194,6 +225,47 @@ int main(void) {
   printf("   notch moved clear: weight %+.2f dB %+.1f deg\n", div_track_gain, div_track_phase);
   expect(near_channel(h1r, h1i), "tracked again once the notch is moved clear");
   diversity_auto_stop();
+  //
+  // 5. An asymmetric filter: a variable filter cut more on one side of
+  //    the note than the other (400..1800 Hz around a 700 Hz note, middle
+  //    1100 Hz). Two equal keyed stations, one on the note and one near
+  //    the middle of the passband. Following the filter, the tone pick
+  //    is weighted towards the note - the dial - not the middle.
+  //
+  rx0.multi_notch_enable[0] = 0;
+  rx0.filter_low = 400;
+  rx0.filter_high = 1800;
+  diversity_auto_start();
+  const double other = 1150.0, f_other = -(other - cw_keyer_sidetone_frequency);
+  feed2(94, f_tone, h1r, h1i, f_other, h3r, h3i);
+  printf("5. asymmetric filter 400..1800: readout %+.1f Hz, weight %+.2f dB %+.1f deg\n",
+         div_auto_carrier, div_track_gain, div_track_phase);
+  expect(div_auto_carrier_valid && fabs(div_auto_carrier - note) < 25.0, "the readout is the station on the note");
+  expect(near_channel(h1r, h1i), "the weight is the note's station, not the one mid-passband");
+  diversity_auto_stop();
+  //
+  // 6. The Carrier reference's follow window (AM, SAM, CW): centred on
+  //    the dial whatever the filter's shape, narrowed only by a nearer
+  //    edge; the middle of the passband only when the dial is outside it.
+  //
+  {
+    struct { const char *what; double flo, fhi, zero, lo, hi; } w[] = {
+      { "AM -4000..+4000",          -4000, 4000,   0, -200,  200 },
+      { "AM cut low -2000..+5000",  -2000, 5000,   0, -200,  200 },
+      { "AM cut high -6000..+1500", -6000, 1500,   0, -200,  200 },
+      { "AM edge near -100..+3000",  -100, 3000,   0, -100,  100 },
+      { "CWU 400..1800, note 700",    400, 1800, 700,  500,  900 },
+      { "USB 150..2850 (dial out)",   150, 2850,   0, 1300, 1700 },
+    };
+
+    for (size_t k = 0; k < sizeof w / sizeof w[0]; k++) {
+      double lo, hi;
+      div_carrier_follow_window(w[k].flo, w[k].fhi, w[k].zero, &lo, &hi);
+      char what[160];
+      snprintf(what, sizeof what, "carrier window %s: %.0f..%.0f (want %.0f..%.0f)", w[k].what, lo, hi, w[k].lo, w[k].hi);
+      expect(fabs(lo - w[k].lo) < 0.5 && fabs(hi - w[k].hi) < 0.5, what);
+    }
+  }
   printf("\n%s\n", fails ? "FAIL" : "PASS");
   return fails ? 1 : 0;
 }
