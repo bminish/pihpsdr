@@ -36,10 +36,9 @@ def wait(f, to=5.0):
             return True
     return False
 
-s1, s2 = MockServer().start(), MockServer().start()
+s1 = MockServer().start()
 cfg = core.load_config()
-cfg["servers"]["v1"].update(host="127.0.0.1", port=s1.port, secure=False)
-cfg["servers"]["v2"].update(host="127.0.0.1", port=s2.port, secure=False)
+cfg["server"] = {"host": "127.0.0.1", "port": s1.port, "secure": False}
 cfg["grid"] = "IO53hu"
 core.save_config(cfg)
 os.makedirs(os.path.dirname(core.state_path()), exist_ok=True)
@@ -52,18 +51,17 @@ app = rr.App(show=False)
 app._ident_since = 0
 shown = []
 real_qsy = app._qsy_request
-app._qsy_request = lambda d, key=None: shown.append((d, key))        # the dialog itself is not opened
+app._qsy_request = shown.append        # the dialog itself is not opened
 
 def tick():
     state(); app._tick(); app.dirty = True; app._fill(); pump(0.2)
-def select_row(sid_suffix):
+def select_row(sid):
     for r in app.sort:
-        if r[rr.C_SID].endswith(":" + sid_suffix):
+        if r[rr.C_SID] == sid:
             app.tree.get_selection().select_path(r.path)
             return True
     return False
 
-app.show_chk["v1"].set_active(True); app.show_chk["follow"].set_active(False)
 tick()
 check(wait(lambda: s1.clients and s1.clients[0]["auth"] is not None), "connected as a viewer")
 tick()
@@ -86,12 +84,12 @@ check(q["dest_sid"] == "s1" and q["message"] == "" and q["frequency"] == 1423600
 
 print("when freedv-gui would not offer it")
 n0 = len([e for e in cl["events"] if e[0] == "qsy_request"])
-app.rosters["v1"].event("new_connection", {"sid": "me", "last_update": "2026-10-15T20:00:00+00:00", "callsign": "EI6IZ", "grid_square": "IO53",
+app.roster.event("new_connection", {"sid": "me", "last_update": "2026-10-15T20:00:00+00:00", "callsign": "EI6IZ", "grid_square": "IO53",
                                           "version": "x", "rx_only": False, "connect_time": "x"})
 app.dirty = True; app._fill(); pump(0.1)
 select_row("me"); app._on_qsy(); pump(0.4)
 check(len([e for e in cl["events"] if e[0] == "qsy_request"]) == n0, "to our own callsign: not sent")
-app.rosters["v1"].event("freq_change", {"sid": "s1", "last_update": "2026-10-15T20:10:00+00:00", "freq": 14236000})
+app.roster.event("freq_change", {"sid": "s1", "last_update": "2026-10-15T20:10:00+00:00", "freq": 14236000})
 app.dirty = True; app._fill(); pump(0.1)
 select_row("s1"); app._on_qsy(); pump(0.4)
 check(len([e for e in cl["events"] if e[0] == "qsy_request"]) == n0, "to a station already on our frequency: not sent")
@@ -111,10 +109,11 @@ for payload, label, expect in (
 print("the dialog: Change Frequency")
 dialogs = []
 Gtk.MessageDialog.show = lambda self: dialogs.append(self)
-def ask(key="v1", **kw):
+def ask(mode="RADEV1", **kw):
     dialogs.clear()
+    app.roster.event("tx_report", {"sid": "s1", "mode": mode, "transmitting": False})      # what the caller is listed with
     state(**kw); app._tick()
-    real_qsy({"callsign": "VK5DGR", "frequency": 7053000, "message": "to 40m?"}, key)
+    real_qsy({"callsign": "VK5DGR", "frequency": 7053000, "message": "to 40m?"})
     return dialogs[0] if dialogs else None
 def press(dlg, resp):
     dlg.emit("response", resp)
@@ -126,23 +125,34 @@ def cmd():
 d = ask()
 check(d and d.get_property("text") == "VK5DGR has requested that you QSY to 7.0530 MHz." and "to 40m?" in d.get_property("secondary-text")
       and "RADE V1" in d.get_property("secondary-text") and "change to that frequency now" in d.get_property("secondary-text"),
-      "names the caller and the frequency (MHz, 4 places), the message and the reporter, and offers the change")
+      "names the caller and the frequency (MHz, 4 places), the message and the caller's mode, and offers the change")
 labels = sorted(b.get_label() for b in d.get_action_area().get_children())
 check(labels == ["Cancel", "Change Frequency"], "buttons: Cancel and Change Frequency (freedv-gui's)", str(labels))
 before = cmd().get("seq")
 press(d, Gtk.ResponseType.CANCEL)
 check(cmd().get("seq") == before, "Cancel: nothing asked of piHPSDR")
-d = ask("v2", wave=2)
+d = ask("RADEV2", wave=1)
 press(d, Gtk.ResponseType.YES)
 c = cmd()
-check(c.get("wave") == 2 and c.get("dial_hz") == 7053000, "Change Frequency on a V2 request: RADE V2 and the frequency", str(c))
-d = ask("v1", wave=2)
+check(c.get("wave") == 2 and c.get("dial_hz") == 7053000, "a caller on V2: RADE V2 and the frequency, whatever piHPSDR was in", str(c))
+d = ask("RADEV1", wave=2)
 press(d, Gtk.ResponseType.YES)
 c = cmd()
-check(c.get("wave") == 1 and c.get("dial_hz") == 7053000, "the mode is the reporter the request came on (V1), whatever piHPSDR was in", str(c))
+check(c.get("wave") == 1 and c.get("dial_hz") == 7053000, "a caller on V1: RADE V1", str(c))
+d = ask("700D", wave=2); d_text = d.get_property("secondary-text")
+press(d, Gtk.ResponseType.YES)
+c = cmd()
+check("wave" not in c and c.get("dial_hz") == 7053000 and "RADE" not in d_text, "a caller on no RADE mode: the frequency only", str(c))
+app.roster.event("new_connection", {"sid": "s9", "callsign": "vk5dgr"}); app.roster.event("tx_report", {"sid": "s9", "mode": "RADEV2"})
+d = ask("RADEV2", wave=1); press(d, Gtk.ResponseType.YES)
+check(cmd().get("wave") == 2, "listed twice with one mode: that mode")
+d = ask("RADEV1", wave=2); press(d, Gtk.ResponseType.YES)
+c = cmd()
+check("wave" not in c, "listed twice with different modes: the frequency only", str(c))
+app.roster.event("remove_connection", {"sid": "s9"})
 seq = c["seq"]
 state(1, tx=1); app._tick()
-d = ask("v1", tx=1)
+d = ask("RADEV1", tx=1)
 check(d and [b.get_label() for b in d.get_action_area().get_children()] == ["OK"] and "change to that frequency" not in d.get_property("secondary-text"),
       "while transmitting: only tells, no offer")
 press(d, Gtk.ResponseType.OK)
@@ -152,7 +162,7 @@ try:
 except OSError:
     pass
 app._tick()
-dialogs.clear(); real_qsy({"callsign": "VK5DGR", "frequency": 7053000, "message": ""}, "v1")
+dialogs.clear(); real_qsy({"callsign": "VK5DGR", "frequency": 7053000, "message": ""})
 check(dialogs and [b.get_label() for b in dialogs[0].get_action_area().get_children()] == ["OK"], "piHPSDR not running: only tells")
 for dlg in dialogs:
     dlg.destroy()

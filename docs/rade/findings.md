@@ -79,8 +79,9 @@ signals use the band-power SNR or the feature loss. The weak-signal emulation (`
 
 ## 9. Reporter (tested against mock servers only; never published to a live service in tests)
 
-- V1 -> qso.freedv.org, V2 -> reporter-radev2.k6aq.net (the host freedv-gui hard-codes; a view-only connection returned a station list). Show V1 / V2 / both is separate from where
-  reports go; reports go only to the reporter of the active mode, and only for a RADE transmission (not tune, two-tone or SSB).
+- One reporter for V1 and V2, qso.freedv.org, since freedv-gui 3.0.0 (2026-12-22): a view-only look on 2026-12-24 listed 94 stations there
+  (64 RADEV2, 21 RADEV1) and 2 on V2's former reporter-radev2.k6aq.net. The list shows every mode; we report in the active mode, and only
+  for a RADE transmission (not tune, two-tone or SSB).
 
 ## 10. Open items
 
