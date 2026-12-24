@@ -85,8 +85,8 @@ Keeping these small and rebasing onto upstream: [upstreaming.md](upstreaming.md)
   needs the engine's 170 ms of real speech as well as the key and no TUNE / two-tone / noise flag; (2) `state_cb` reports it
   only after two 250 ms polls in a row, and counts `tx_count` (the short TX pulse) from that. Test: `test_tx_live` (guard 1); guard 2 is **not yet tested**, on the bench or in a test.
   A latch in `tx_full_buffer` that kept the engine from being keyed after a TUNE, once seen, was tried on 2026-10-17 and **removed: it left RADE with no RF at all** (TUNE worked, RADE keyed with nothing on the power meter); the guards above are what remain.
-- **Reporter** is a separate process (so a network fault cannot touch the audio), driven by `state.json`; V1 reports to
-  qso.freedv.org, V2 to the radev2 reporter. It reports only to the reporter of the active mode. Tests use mock servers
+- **Reporter** is a separate process (so a network fault cannot touch the audio), driven by `state.json`; V1 and V2 report to
+  the one reporter, qso.freedv.org, in the active mode (V2 had its own until freedv-gui 3.0.0, 2026-12-22), and the list shows both. Tests use mock servers
   only. [tools/rade-reporter/README.md](../../tools/rade-reporter/README.md).
 - **The Reporter can tune piHPSDR** (click a station's MHz, a kHz box, a per-mode frequency list kept in `reporter.json` and edited in Settings > Frequencies).
   It is a second file next to `state.json`, `command.json` (`{"seq","wave","dial_hz"}`), because piHPSDR has no port for it and the

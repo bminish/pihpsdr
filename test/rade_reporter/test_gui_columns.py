@@ -21,22 +21,19 @@ def check(c, what):
     print("  %-4s %s" % ("ok" if c else "FAIL", what)); fails += (not c)
 
 cfg = core.load_config()
-for k in cfg["servers"]:
-    cfg["servers"][k]["host"] = ""            # nothing to connect to: the rosters are filled by hand
+cfg["server"]["host"] = ""                    # nothing to connect to: the roster is filled by hand
 cfg["callsign"], cfg["grid"] = "EI6IZ", "IO53hu"
 core.save_config(cfg)
 import rade_reporter as rr
 
 def make():
-    app = rr.App(show=False)
-    app.view_keys = ["v1"]
-    return app
+    return rr.App(show=False)
 
 def feed(app, sid, call, grid, mhz):
-    app.rosters["v1"].event("new_connection", {"sid": sid, "last_update": "2026-10-15T20:00:00+00:00", "callsign": call,
+    app.roster.event("new_connection", {"sid": sid, "last_update": "2026-10-15T20:00:00+00:00", "callsign": call,
                                                "grid_square": grid, "version": "x", "rx_only": False, "connect_time": "x"})
     if mhz:
-        app.rosters["v1"].event("freq_change", {"sid": sid, "freq": int(mhz * 1e6), "last_update": "2026-10-15T20:00:00+00:00"})
+        app.roster.event("freq_change", {"sid": sid, "freq": int(mhz * 1e6), "last_update": "2026-10-15T20:00:00+00:00"})
 
 def shown(app):
     app._fill()
@@ -108,8 +105,7 @@ d = json.load(open(core.config_path()))
 check(d["columns"]["hidden"] == ["Version", "Msg"] or sorted(d["columns"]["hidden"]) == ["Msg", "Version"], "written to the config: hidden %s" % d["columns"]["hidden"])
 check(d["columns"]["order"][:3] == ["SNR", "Callsign", "Status"], "written to the config: order %s ..." % d["columns"]["order"][:4])
 check((d["dist_min"], d["dist_max"], d["f_min"], d["f_max"]) == (0, 2500, 14.0, 14.5), "the filters too")
-for lk in app.links.values():
-    lk.close()
+app.link.close()
 
 print("a new start")
 app2 = make()
@@ -117,7 +113,6 @@ check(app2._col_names()[:3] == ["SNR", "Callsign", "Status"], "the order is back
 check(not app2.cols["Msg"].get_visible() and not app2.cols["Version"].get_visible() and app2.cols["Callsign"].get_visible(), "the hidden columns are back")
 check(app2._dist == (0, 2500) and app2._frng == (14.0, 14.5) and app2.labels["km"].get_text() == "km *" and app2.labels["MHz"].get_text() == "MHz *",
       "the filters are back, with their stars")
-for lk in app2.links.values():
-    lk.close()
+app2.link.close()
 print("FAILED %d" % fails if fails else "all passed")
 sys.exit(1 if fails else 0)

@@ -14,9 +14,9 @@ rx_only, os} to be listed), then events:
 
 What this program reports is presence: that the station is on a frequency in
 the RADE mode piHPSDR has selected (RADEV1 or RADEV2), and whether it is
-transmitting; and the receive reports (heard calls, SNR). All of it goes only to
-the reporter for the mode piHPSDR has selected: V1 to qso.freedv.org, V2 to
-reporter-radev2.k6aq.net. What is *shown* is chosen separately: V1, V2 or both.
+transmitting; and the receive reports (heard calls, SNR). There is one reporter
+for every mode, qso.freedv.org (V2 had its own until freedv-gui 3.0.0, December
+2026): the mode is part of what is sent, and the list shows every station.
 """
 import json
 import math
@@ -192,41 +192,19 @@ class Roster:
 
 # ---------------------------------------------------------------------- servers
 
-DEFAULT_SERVERS = {
-    # key: the RADE mode piHPSDR has selected -> where it is reported
-    "v1": {"label": "RADE V1", "mode": "RADEV1", "host": "qso.freedv.org", "port": 443, "secure": True,
-           "web": "https://qso.freedv.org/"},
-    # RADE V2 has its own reporter: freedv-gui's ms-rade-v2 branch hard-codes this host (GUI/main.cpp),
-    # TLS on 443 like the other. Settings can change it; empty means nothing is sent for V2.
-    "v2": {"label": "RADE V2", "mode": "RADEV2", "host": "reporter-radev2.k6aq.net", "port": 443, "secure": True,
-           "web": "https://reporter-radev2.k6aq.net/"},
-}
-WAVE_KEY = {1: "v1", 2: "v2"}
-VIEWS = ("follow", "v1", "v2", "all")   # what the list shows: the radio's RADE mode, V1 only, V2 only, both
+DEFAULT_SERVER = {"host": "qso.freedv.org", "port": 443, "secure": True}     # one reporter for every mode, as in freedv-gui 3.0.0
+WAVE_MODE = {1: "RADEV1", 2: "RADEV2"}  # piHPSDR's RADE mode -> its name on the reporter
+MODE_WAVE = {m: w for w, m in WAVE_MODE.items()}
 RX_COLOUR_WITH_CALL_S = 20.0           # freedv-gui: a station shows as receiving for 20 s after an rx_report with a call ...
 RX_COLOUR_NO_CALL_S = 5.0              # ... and for 5 s after one without
 
 
-def resolve_view(view, pihpsdr):
-    """"follow" shows the reporter of the RADE mode piHPSDR has selected (both while RADE is off or piHPSDR is not running)."""
-    if view != "follow":
-        return view
-    if pihpsdr and pihpsdr.get("linked"):
-        return {1: "v1", 2: "v2"}.get(int(pihpsdr.get("waveform", 0) or 0), "all")
-    return "all"
-
-
-def show_keys(show, pihpsdr):
-    """The reporters the list shows, as ["v1"], ["v2"] or both: what is ticked among Follow (the radio's RADE mode: both while RADE is
-    off or piHPSDR is not running), V1 and V2. A string (the old single choice) is accepted too. Nothing ticked counts as Follow."""
-    if isinstance(show, str):
-        show = {"follow": {"follow": True}, "v1": {"v1": True}, "v2": {"v2": True}, "all": {"v1": True, "v2": True}}.get(show, {"follow": True})
-    keys = set()
-    if show.get("follow") or not (show.get("v1") or show.get("v2")):
-        r = resolve_view("follow", pihpsdr)
-        keys |= {"v1", "v2"} if r == "all" else {r}
-    keys |= {k for k in ("v1", "v2") if show.get(k)}
-    return [k for k in ("v1", "v2") if k in keys]
+def server_url(s):
+    """'https://host[:port]/' (the port only if it is not the usual one), or "" with no host."""
+    if not s.get("host"):
+        return ""
+    usual = 443 if s["secure"] else 80
+    return "%s://%s%s/" % ("https" if s["secure"] else "http", s["host"], "" if s["port"] == usual else ":%d" % s["port"])
 
 
 def parse_server(text):
@@ -280,7 +258,7 @@ class Link:
         self.software = software
         self.factory = client_factory
         self.client = None
-        self.key = None            # (server key, role, callsign, grid)
+        self.key = None            # (host, port, secure, role, callsign, grid, rx_only)
         self.fully = False         # connection_successful seen
         self.sent = {}             # what the server has been told
         self.want = {}
@@ -289,7 +267,7 @@ class Link:
 
     # ---- public
     def set_target(self, server, role, callsign="", grid="", freq=0, mode="", tx=False, message="", live=False, rx_only=False):
-        """server: a DEFAULT_SERVERS-style dict with host/port/secure, or None to be disconnected.
+        """server: a dict with host/port/secure, as DEFAULT_SERVER, or None to be disconnected.
         live: a signal is in sync with an SNR - new information that settles the frequency at once."""
         old, reopen = None, False
         with self.lock:
@@ -315,6 +293,13 @@ class Link:
             with self.lock:
                 self._open(server, role, callsign, grid, key[-1])
                 self.key = key
+
+    def station_wave(self, callsign):
+        """1 or 2: the RADE mode the station with this callsign is on, or None if it is not listed, is on another mode, or is
+        listed more than once with different modes."""
+        call = (callsign or "").strip().upper()
+        modes = {s.mode for s in self.roster.snapshot() if (s.callsign or "").strip().upper() == call}
+        return MODE_WAVE.get(modes.pop()) if len(modes) == 1 else None
 
     def emit(self, event, data):
         with self.lock:
@@ -650,23 +635,13 @@ def load_config(path=None):
             c = json.load(f)
     except (OSError, ValueError):
         c = {}
-    servers = json.loads(json.dumps(DEFAULT_SERVERS))
-    for k, v in (c.get("servers") or {}).items():
-        if k in servers and isinstance(v, dict):
-            for f in ("host", "port", "secure"):
-                if f in v:
-                    servers[k][f] = v[f]
-    c["servers"] = servers
-    v = c.get("view")
-    c["view"] = "v2" if v == "v3" else (v if v in VIEWS else "follow")  # "v3" was V2's name before it had an address
-    if c.get("view_v") != 2:        # Follow became the default: take it up once, then whatever is chosen is remembered
-        c["view"], c["view_v"] = "follow", 2
-    sh = c.get("show")
-    if not isinstance(sh, dict):    # the single choice became three checkboxes
-        sh = {"follow": {"follow": True}, "v1": {"v1": True}, "v2": {"v2": True}, "all": {"v1": True, "v2": True}}[c["view"]]
-    c["show"] = {k: bool(sh.get(k)) for k in ("follow", "v1", "v2")}
-    if not any(c["show"].values()):
-        c["show"]["follow"] = True
+    # One reporter for every mode. Until December 2026 there was one per RADE mode ("servers"): V1's, which is the one that is left,
+    # is kept with whatever was set for it; V2's goes, with the choice of which to show.
+    old = c.get("servers") if isinstance(c.get("servers"), dict) else {}
+    s = c.get("server") if isinstance(c.get("server"), dict) else old.get("v1")
+    c["server"] = dict(DEFAULT_SERVER, **{f: s[f] for f in DEFAULT_SERVER if f in s} if isinstance(s, dict) else {})
+    for k in ("servers", "view", "view_v", "show"):
+        c.pop(k, None)
     c["rx_only"] = bool(c.get("rx_only", False))
     # reporting is never remembered: every start is "off"
     c.pop("reporting", None)
@@ -686,7 +661,6 @@ def save_config(c, path=None):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     out = {k: v for k, v in c.items() if k != "reporting"}
     out["freqs"] = {k: clean_freqs(c.get("freqs", {}).get(k)) for k in ("v1", "v2")}
-    out["servers"] = {k: {f: v[f] for f in ("host", "port", "secure")} for k, v in c["servers"].items()}
     tmp = path + ".tmp"
     with open(tmp, "w") as f:
         json.dump(out, f, indent=1)
@@ -717,28 +691,7 @@ def report_gate(pihpsdr):
     return True, ""
 
 
-def plan(cfg, pihpsdr, reporting, callsign, grid, view, rx_only=False, allow_inverted=False):
-    """Which servers to be connected to, and in what role.
-
-    view is the Show choice (the dict of ticks; see show_keys): what the list shows, so those servers are watched. If we are present
-    (decide() says so) the server of the RADE mode piHPSDR has selected is joined as a reporter - added
-    if it is not being watched - and it is the only one that is ever sent anything.
-
-    Returns (targets, why, report_key, view_keys); targets is {key: (server, role, mode, freq_hz, tx)}.
-    """
-    vkeys = [k for k in show_keys(view, pihpsdr) if k in cfg["servers"]] or ["v1"]
-    srv, role, mode, freq, tx, why = decide(cfg, pihpsdr, reporting, callsign, grid, "v1", allow_inverted)
-    rkey = next((k for k, v in cfg["servers"].items() if v is srv), None) if role == "report" else None
-    targets = {}
-    for k in vkeys:
-        if cfg["servers"][k].get("host"):
-            targets[k] = (cfg["servers"][k], "view", "", 0, False)
-    if rkey:
-        targets[rkey] = (srv, "report", mode, freq, tx and not rx_only)     # receive only: never listed as transmitting
-    return targets, why, rkey, vkeys
-
-
-def decide(cfg, pihpsdr, reporting, callsign, grid, view_key, allow_inverted=False):
+def decide(cfg, pihpsdr, reporting, callsign, grid, rx_only=False, allow_inverted=False):
     """What the link should be doing, given everything.
 
     While the operator's Invert is on in piHPSDR (state.json "invert"; V1 or V2 on the other sideband from usual)
@@ -746,34 +699,26 @@ def decide(cfg, pihpsdr, reporting, callsign, grid, view_key, allow_inverted=Fal
 
     Returns (server dict or None, role, mode, freq_hz, tx, why). Presence is only
     ever reported for the RADE mode piHPSDR has selected, while piHPSDR is
-    running; otherwise the reporter just watches (view_key's server).
+    running; otherwise the reporter just watches. rx_only: never listed as transmitting.
     """
-    linked = bool(pihpsdr and pihpsdr.get("linked"))
-    wave = int(pihpsdr.get("waveform", 0)) if linked else 0
-    key = WAVE_KEY.get(wave)
+    srv = cfg["server"] if cfg["server"].get("host") else None
     ok_gate, why_gate = report_gate(pihpsdr)
-    if reporting:
-        if not ok_gate:
-            why = "not reporting: " + why_gate
-        elif not linked:
-            why = "not reporting: piHPSDR is not running"
-        elif key is None:
-            why = "not reporting: RADE is off in piHPSDR"
-        elif not cfg["servers"][key]["host"]:
-            why = "not reporting: no server set for %s (Settings)" % cfg["servers"][key]["label"]
-        elif not callsign:
-            why = "not reporting: no callsign"
-        elif not grid_valid(grid):
-            why = "not reporting: grid square missing or not valid"
-        elif pihpsdr.get("invert") and not allow_inverted:
-            why = "not reporting: Invert is on in piHPSDR (tick Report inverted to report anyway)"
-        else:
-            srv = cfg["servers"][key]
-            return (srv, "report", srv["mode"], report_hz(pihpsdr.get("dial_hz", 0)),
-                    bool(pihpsdr.get("tx")), "reporting %s" % srv["mode"])
-    else:
+    mode = WAVE_MODE.get(int(pihpsdr.get("waveform", 0) or 0)) if ok_gate else None
+    if not reporting:
         why = "reporting is off"
-    # watching: follow the active mode if there is one, else the chosen server
-    vk = key or view_key
-    srv = cfg["servers"].get(vk)
-    return (srv if srv and srv.get("host") else None, "view", "", 0, False, why)
+    elif not ok_gate:
+        why = "not reporting: " + why_gate
+    elif mode is None:
+        why = "not reporting: RADE is off in piHPSDR"
+    elif srv is None:
+        why = "not reporting: no server set (Settings)"
+    elif not callsign:
+        why = "not reporting: no callsign"
+    elif not grid_valid(grid):
+        why = "not reporting: grid square missing or not valid"
+    elif pihpsdr.get("invert") and not allow_inverted:
+        why = "not reporting: Invert is on in piHPSDR (tick Report inverted to report anyway)"
+    else:
+        return (srv, "report", mode, report_hz(pihpsdr["dial_hz"]), bool(pihpsdr.get("tx")) and not rx_only,
+                "reporting %s" % mode)
+    return srv, "view", "", 0, False, why

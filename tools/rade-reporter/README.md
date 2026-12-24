@@ -15,25 +15,22 @@ window; it is a separate program and keeps running when piHPSDR is closed.
   only in the active mode, never your own call, and not calls heard before you went on.
   The window also shows the live receive state (SNR and offset, from piHPSDR every
   couple of seconds) and the last call heard. **Regular SNR**, as freedv-gui does it: while a signal is in sync it offers the live SNR every second (no tick box: whenever you are
-  Reporting and there is an SNR) and `Link._push` decides what goes: a changed SNR up to once a second, an unchanged one every 20 s (see "Traffic to the servers" below). No callsign is needed: until one has
+  Reporting and there is an SNR) and `Link._push` decides what goes: a changed SNR up to once a second, an unchanged one every 20 s (see "Traffic to the server" below). No callsign is needed: until one has
   been decoded the report carries a blank one; after that it carries the last call decoded, until sync has been
   lost for 10 s. The window shows when it is doing this, and why when it is not. A V1 call arrives only at the end of an
   over, so there is no callsign to report with while the over is still going.
-- **Only in the active mode**: V1 goes to qso.freedv.org as `RADEV1`; V2 goes to
-  reporter-radev2.k6aq.net (the host freedv-gui's ms-rade-v2 branch uses) as
-  `RADEV2`. Both can be changed in *Settings*. RADE off in piHPSDR, or piHPSDR
-  gone, takes you off the list at once. Nothing is ever sent to the other reporter.
-- **Show**: three checkboxes, *follow* (the RADE mode piHPSDR has selected), *v1* and *v2*; what is ticked is shown (at least one stays ticked). That is only what the list shows (each
-  shown reporter is watched; the same station on both appears twice). If you are
-  present, the reporter for your mode is joined as a reporter even if it is not
-  the one shown. The choice is remembered.
+- **One reporter for V1 and V2**: qso.freedv.org (*Settings* can change it). RADE V2 had a reporter of its own until freedv-gui 3.0.0
+  (2026-12-22); now both are on this one. The list shows every station, V1, V2 or any other mode, with its mode in the *Mode* column,
+  and you are reported in the mode piHPSDR has selected, `RADEV1` or `RADEV2`; changing it is told on the same connection. RADE off in
+  piHPSDR, or piHPSDR gone, takes you off the list at once.
+  An older `reporter.json` is converted at the first start: V1's server is kept as the one server, V2's and the Show choice are dropped.
 - piHPSDR tells it what it is doing through
-  `~/.local/state/pihpsdr-rade/state.json`; settings (grid, servers)
+  `~/.local/state/pihpsdr-rade/state.json`; settings (grid, server)
   are in `~/.config/pihpsdr-rade/reporter.json`.
 - Needs a callsign and a Maidenhead grid square (4, 6 or 8 characters). Changes to
   either are announced only after 1.5 s without typing.
 - Kept between runs: the message (sent on every connection until Clear), Track, band and idle
-  filters, grid, servers. Not kept: reporting itself, or the sort: every launch starts with the nearest
+  filters, grid, server. Not kept: reporting itself, or the sort: every launch starts with the nearest
   station first (stations with no locator last), and a click on a heading changes it for that run.
 - The Msg column starts 32 characters wide, longer text cut with an ellipsis (the
   right-click copy still has all of it); drag the heading edge to widen it.
@@ -61,18 +58,17 @@ reported with the SNR averaged over the reception's in-sync frames (the average 
 not reported. The RADE window and the received-calls log show "-" rather than 0 in the same cases.
 
 - **Callsign**: not entered here; it is always the one set in piHPSDR's RADE window (shown as "Call ..."). **Reporting** is the former "Report my presence".
-- **Show**: three checkboxes, *follow* (the default; the reporter of the RADE mode piHPSDR has selected, both while RADE is off), *v1* and *v2*; the stations of everything ticked are listed, and at least one stays ticked. Remembered (an old single choice becomes the matching ticks).
 - **RX only** (next to Reporting): reports you as Receive Only, as freedv-gui's "Force RX Only reporting": `rx_only` is sent at connect (so changing it while reporting reconnects) and you are never listed as transmitting. Remembered.
 - **Report inverted** (next to RX only): while piHPSDR's Invert is on (state.json `invert`; RADE V1 or V2 on the other sideband from usual) nothing is reported, and the line under the list says why; tick this to report anyway. Never remembered: off every time the Reporter starts. A piHPSDR that does not send `invert` is taken as not inverted.
 - **Colours**, as freedv-gui: orange while a station transmits; blue only while its status is Receiving and an rx_report with an SNR arrived in the last 20 s (5 s if the report had no call). Your own row is no longer marked.
-- **Traffic to the servers is kept to what is new** (`Link._push`): while the dial is being tuned nothing is sent at all (no frequency, transmit state, message or reception report); the frequency (our dial to the nearest 100 Hz, never to the Hz: `report_hz`) goes out once the dial has stood still for 5 s, or at once when a signal is in sync with an SNR. After that, at most one event of each kind (frequency, transmit, message) per 5 s; reception reports are limited by their own rule: a changed SNR up to once a second, an unchanged one repeated every 20 s only while genuinely in sync with an SNR (a keep-alive, so the station stays shown as receiving), otherwise not at all; what is waiting is merged so the newest goes out when its turn comes (a decoded call goes before a live SNR), and anything identical to what the server already has is not sent.  A transmit on/off still goes out, delayed to the next 5 s slot if it follows another within 5 s. Tests: `pacing()` in `test/rade_reporter/test_reporter.py`.
+- **Traffic to the server is kept to what is new** (`Link._push`): while the dial is being tuned nothing is sent at all (no frequency, transmit state, message or reception report); the frequency (our dial to the nearest 100 Hz, never to the Hz: `report_hz`) goes out once the dial has stood still for 5 s, or at once when a signal is in sync with an SNR. After that, at most one event of each kind (frequency, transmit, message) per 5 s; reception reports are limited by their own rule: a changed SNR up to once a second, an unchanged one repeated every 20 s only while genuinely in sync with an SNR (a keep-alive, so the station stays shown as receiving), otherwise not at all; what is waiting is merged so the newest goes out when its turn comes (a decoded call goes before a live SNR), and anything identical to what the server already has is not sent.  A transmit on/off still goes out, delayed to the next 5 s slot if it follows another within 5 s. Tests: `pacing()` in `test/rade_reporter/test_reporter.py`.
 
 ## Tuning piHPSDR from the Reporter
 
 - **Double-click a station's MHz** (a single click only selects the row): piHPSDR selects that station's RADE mode (V1 or V2) and tunes its dial to the
   station's frequency. A station on any other mode, or with no frequency, is not acted on, and the line under the buttons says why.
 - **Tune box**: a frequency in kHz to 0.1 (up to 999999.9), then Enter: the dial only, the mode is left alone.
-- **Frequency list** (drop-down next to it): the usual frequencies for the RADE mode piHPSDR is in (with RADE off, the mode *Show* is set to; V1 when both).
+- **Frequency list** (drop-down next to it): the usual frequencies for the RADE mode piHPSDR is in (with RADE off, V1's).
   Picking one tunes the dial. The lists start as freedv-gui's default Reporting frequencies (identical in the V1 and V2 trees today), are kept
   per mode in `reporter.json` (`freqs.v1`, `freqs.v2`, Hz) and are always shown lowest first.
 - **Settings > Frequencies**: a basic editor for the two lists (Add, Delete, double click a frequency to change it); applied on OK.
@@ -85,11 +81,11 @@ not reported. The RADE window and the received-calls log show "-" rather than 0 
 
 Same protocol as freedv-gui's `FreeDVReporter::requestQSY` / `onFreeDVReporterQsyRequest_` (identical in both its trees):
 - **Sent** as `qsy_request {dest_sid, message, frequency}`: the selected station's sid, an empty message (freedv-gui's is also empty, "custom message TBD"), and our dial in Hz as an unsigned integer.
-  The button is enabled only as in freedv-gui's `refreshQSYButtonState`: a station is selected, we are Reporting on its reporter (call and grid set), it is not our own callsign, we have a frequency, RADE is on, and it is not already on our frequency.
+  The button is enabled only as in freedv-gui's `refreshQSYButtonState`: a station is selected, we are Reporting (call and grid set), it is not our own callsign, we have a frequency, RADE is on, and it is not already on our frequency.
   Sent, the line under the buttons says "QSY request sent to CALL" (freedv-gui pops up a box).
-- **Received** as `qsy_request {callsign, frequency, message}`; anything where callsign or message is not a string, or frequency is not an unsigned integer, is dropped (as freedv-gui does). It opens a box: "CALL has requested that you QSY to X MHz." (freedv-gui's default of MHz to 4 places; it shows kHz to 1 place if its "frequency as kHz" option is on), with the message and the reporter it came on.
-- **Change Frequency**, as freedv-gui offers when it can change frequency: the box has *Cancel* and *Change Frequency*; the latter selects the RADE mode of the reporter the request came on (V1 or V2) and tunes to the frequency asked. Not offered (the box only tells) while piHPSDR is transmitting or is not running. Not checked: what the live servers do with it (tests use the mock only): `test/rade_reporter/test_gui_qsy.py`.
+- **Received** as `qsy_request {callsign, frequency, message}`; anything where callsign or message is not a string, or frequency is not an unsigned integer, is dropped (as freedv-gui does). It opens a box: "CALL has requested that you QSY to X MHz." (freedv-gui's default of MHz to 4 places; it shows kHz to 1 place if its "frequency as kHz" option is on), with the message and the caller's RADE mode, if known.
+- **Change Frequency**, as freedv-gui offers when it can change frequency: the box has *Cancel* and *Change Frequency*; the latter tunes to the frequency asked and selects the RADE mode the caller is listed with (the request does not name one; V1 or V2, left as it is if the caller is not listed, is on another mode, or is listed more than once with different modes). Not offered (the box only tells) while piHPSDR is transmitting or is not running. Not checked: what the live servers do with it (tests use the mock only): `test/rade_reporter/test_gui_qsy.py`.
 
 ## Buttons
 
-Left to right: **Request QSY**, **Website** (the reporter's site for the mode shown; both sites when both are shown, or RADE is off and Show is Follow), **Filters** (the columns / distance / frequency menu), **Settings**.
+Left to right: **Request QSY**, **Website** (the reporter's site), **Filters** (the columns / distance / frequency menu), **Settings**.
