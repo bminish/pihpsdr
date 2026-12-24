@@ -56,67 +56,58 @@ def decisions():
     print("what gets reported")
     cfg = core.load_config(os.path.join(tempfile.mkdtemp(), "none.json"))
     live = {"linked": True, "waveform": 1, "dial_hz": 7053000, "tx": False, "call": "EI6IZ"}
-    d = core.decide(cfg, live, False, "EI6IZ", "IO53hu", "v1")
+    d = core.decide(cfg, live, False, "EI6IZ", "IO53hu")
     check(d[1] == "view" and d[2] == "", "reporting off: only watching")
-    d = core.decide(cfg, live, True, "EI6IZ", "IO53hu", "v1")
+    d = core.decide(cfg, live, True, "EI6IZ", "IO53hu")
     check(d[1] == "report" and d[2] == "RADEV1" and d[3] == 7053000 and d[0]["host"] == "qso.freedv.org",
           "V1 on: reported as RADEV1 on qso.freedv.org at the dial frequency")
     check(core.report_hz(7053049) == 7053000 and core.report_hz(7053050) == 7053100 and core.report_hz(14236000) == 14236000,
           "report_hz: to the nearest 100 Hz")
-    d = core.decide(cfg, dict(live, dial_hz=7053049), True, "EI6IZ", "IO53hu", "v1")
+    d = core.decide(cfg, dict(live, dial_hz=7053049), True, "EI6IZ", "IO53hu")
     check(d[3] == 7053000, "our frequency is reported to 100 Hz, not to the Hz (%d)" % d[3])
-    d = core.decide(cfg, dict(live, dial_hz=3643251, waveform=2), True, "EI6IZ", "IO53hu", "v1")
+    d = core.decide(cfg, dict(live, dial_hz=3643251, waveform=2), True, "EI6IZ", "IO53hu")
     check(d[3] == 3643300, "and rounded up past the half-way point (%d)" % d[3])
-    d = core.decide(cfg, dict(live, tx=True), True, "EI6IZ", "IO53hu", "v1")
+    d = core.decide(cfg, dict(live, tx=True), True, "EI6IZ", "IO53hu")
     check(d[4] is True, "transmitting is passed on")
     cfg0 = json.loads(json.dumps(cfg))
-    cfg0["servers"]["v2"]["host"] = ""
-    d = core.decide(cfg0, dict(live, waveform=2), True, "EI6IZ", "IO53hu", "v1")
-    check(d[1] == "view" and "no server set" in d[5], "V2 with its server blanked in Settings: not reported, says why")
-    d = core.decide(cfg, dict(live, waveform=2), True, "EI6IZ", "IO53hu", "v1")
-    check(d[1] == "report" and d[2] == "RADEV2" and d[0]["host"] == "reporter-radev2.k6aq.net",
-          "V2 on: reported as RADEV2 on reporter-radev2.k6aq.net (the freedv-gui V2 host)")
+    cfg0["server"]["host"] = ""
+    d = core.decide(cfg0, dict(live, waveform=2), True, "EI6IZ", "IO53hu")
+    check(d[1] == "view" and "no server set" in d[5], "the server blanked in Settings: not reported, says why")
+    d = core.decide(cfg, dict(live, waveform=2), True, "EI6IZ", "IO53hu")
+    check(d[1] == "report" and d[2] == "RADEV2" and d[0]["host"] == "qso.freedv.org",
+          "V2 on: reported as RADEV2 on the same qso.freedv.org")
     for w in (1, 2):
-        d = core.decide(cfg, dict(live, waveform=w, invert=1), True, "EI6IZ", "IO53hu", "v1")
+        d = core.decide(cfg, dict(live, waveform=w, invert=1), True, "EI6IZ", "IO53hu")
         check(d[1] == "view" and "Invert" in d[5], "V%d inverted: not reported, says why (%s)" % (w, d[5]))
-        d = core.decide(cfg, dict(live, waveform=w, invert=1), True, "EI6IZ", "IO53hu", "v1", True)
+        d = core.decide(cfg, dict(live, waveform=w, invert=1), True, "EI6IZ", "IO53hu", allow_inverted=True)
         check(d[1] == "report", "V%d inverted with Report inverted ticked: reported" % w)
-        t, why, rk, vk = core.plan(cfg, dict(live, waveform=w, invert=1), True, "EI6IZ", "IO53hu", "all")
-        check(rk is None and all(x[1] == "view" for x in t.values()), "V%d inverted: plan() joins nothing as a reporter" % w)
-        t, why, rk, vk = core.plan(cfg, dict(live, waveform=w, invert=1), True, "EI6IZ", "IO53hu", "all", allow_inverted=True)
-        check(rk == "v%d" % w, "V%d inverted, allowed: plan() reports on v%d" % (w, w))
-    d = core.decide(cfg, dict(live, invert=0), True, "EI6IZ", "IO53hu", "v1")
+    d = core.decide(cfg, dict(live, invert=0), True, "EI6IZ", "IO53hu")
     check(d[1] == "report", "invert 0 (or a piHPSDR that does not send it): reported as before")
-    # plan(): what is shown is separate from where reports go
-    t, why, rk, vk = core.plan(cfg, dict(live, waveform=2), False, "EI6IZ", "IO53hu", "v1")
-    check(list(t) == ["v1"] and t["v1"][1] == "view" and rk is None, "show V1 only, not reporting: V1 watched, V2 not connected")
-    t, why, rk, vk = core.plan(cfg, dict(live, waveform=2), False, "EI6IZ", "IO53hu", "v2")
-    check(list(t) == ["v2"], "show V2 only: V2 watched only")
-    t, why, rk, vk = core.plan(cfg, dict(live, waveform=2), False, "EI6IZ", "IO53hu", "all")
-    check(sorted(t) == ["v1", "v2"] and all(x[1] == "view" for x in t.values()) and vk == ["v1", "v2"], "show all: both watched")
-    t, why, rk, vk = core.plan(cfg, dict(live, waveform=2), True, "EI6IZ", "IO53hu", "all")
-    check(rk == "v2" and t["v2"][1] == "report" and t["v2"][2] == "RADEV2" and t["v1"][1] == "view",
-          "all, radio on V2, present: report to V2 only, V1 stays a viewer")
-    t, why, rk, vk = core.plan(cfg, dict(live, waveform=1), True, "EI6IZ", "IO53hu", "all")
-    check(rk == "v1" and t["v1"][1] == "report" and t["v1"][2] == "RADEV1" and t["v2"][1] == "view",
-          "all, radio on V1, present: report to V1 only, V2 stays a viewer")
-    t, why, rk, vk = core.plan(cfg, dict(live, waveform=2), True, "EI6IZ", "IO53hu", "v1")
-    check(rk == "v2" and t["v2"][1] == "report" and t["v1"][1] == "view" and vk == ["v1"],
-          "show V1 only, radio on V2, present: still reports to V2 (joined though not shown), V1 shown")
-    t, why, rk, vk = core.plan(cfg, dict(live, waveform=0), True, "EI6IZ", "IO53hu", "all")
-    check(rk is None and all(x[1] == "view" for x in t.values()), "RADE off: reports to neither")
-    t, why, rk, vk = core.plan(cfg, dict(live, waveform=2), True, "EI6IZ", "IO53hu", {"follow": False, "v1": True, "v2": True}, True)
-    check(vk == ["v1", "v2"] and t["v2"][4] is False, "ticks v1+v2 show both; RX only: never listed as transmitting")
-    check(core.show_keys({"follow": True, "v1": True, "v2": False}, dict(live, waveform=2)) == ["v1", "v2"]
-          and core.show_keys({"follow": False, "v1": False, "v2": False}, dict(live, waveform=1)) == ["v1"],
-          "Follow adds the radio's mode to what is ticked; nothing ticked counts as Follow")
-    c2 = core.load_config(os.path.join(tempfile.mkdtemp(), "none.json"))
-    st = dict(live, waveform=2)
-    check(core.resolve_view("follow", st) == "v2" and core.resolve_view("follow", dict(live, waveform=1)) == "v1"
-          and core.resolve_view("follow", dict(live, waveform=0)) == "all" and core.resolve_view("follow", None) == "all"
-          and core.resolve_view("v1", st) == "v1", "Follow shows the radio's mode (all while RADE is off or piHPSDR is gone)")
-    t, why, rk, vk = core.plan(cfg, st, False, "EI6IZ", "IO53hu", "follow")
-    check(vk == ["v2"], "plan watches only V2 when following a V2 radio")
+    d = core.decide(cfg, dict(live, tx=True), True, "EI6IZ", "IO53hu", True)
+    check(d[1] == "report" and d[4] is False, "RX only: never listed as transmitting")
+    # the config from before the reporters were unified
+    def migrated(**kw):
+        p = os.path.join(tempfile.mkdtemp(), "reporter.json")
+        json.dump(kw, open(p, "w"))
+        c = core.load_config(p)
+        core.save_config(c, p)
+        return c, json.load(open(p))
+    old = {"v1": {"host": "qso.freedv.org", "port": 443, "secure": True}, "v2": {"host": "reporter-radev2.k6aq.net", "port": 443, "secure": True}}
+    c2, out = migrated(servers=old, view="all", view_v=2, show={"follow": True, "v1": False, "v2": False}, grid="IO53HU",
+                       freqs={"v1": [7177000], "v2": [14236000]})
+    check(c2["server"] == core.DEFAULT_SERVER == out["server"], "an old config with two servers: qso.freedv.org is the one left")
+    check(not {"servers", "view", "view_v", "show"} & set(out) and out["grid"] == "IO53HU" and out["freqs"] == {"v1": [7177000], "v2": [14236000]},
+          "V2's server and the Show choice are gone from the file, the rest is kept")
+    c2, out = migrated(servers={"v1": {"host": "h", "port": 8080, "secure": False}, "v2": old["v2"]})
+    check(out["server"] == {"host": "h", "port": 8080, "secure": False}, "V1's server, if changed in Settings, is kept")
+    c2, out = migrated(server={"host": "x", "port": 1, "secure": False}, servers=old)
+    check(out["server"]["host"] == "x", "a new setting wins over what an older Reporter left")
+    for bad in ({"servers": None}, {"servers": {"v1": None}}, {"server": "x"}, {}):
+        check(migrated(**bad)[0]["server"] == core.DEFAULT_SERVER, "%s: the default" % bad)
+    for u in ("https://qso.freedv.org/", "http://h:8080/"):
+        h, po, se = core.parse_server(u)
+        check(core.server_url({"host": h, "port": po, "secure": se}) == u, "server_url: %s there and back" % u)
+    check(core.server_url({"host": "", "port": 443, "secure": True}) == "", "no host: no address")
     S = core.Station("a"); S.rx_snr = 5.0; S.rx_call = "DL1ABC"; S.rx_time = 1000.0
     check(S.receiving_now(1015.0) and not S.receiving_now(1021.0), "receiving (blue): 20 s after a report with a call")
     S.rx_call = ""
@@ -127,16 +118,15 @@ def decisions():
     check(not S.receiving_now(1001.0), "receive-only status: not blue")
     S.rx_only = False; S.transmitting = True
     check(not S.receiving_now(1001.0), "transmitting: not blue")
-    check(c2["view"] == "follow" and c2["servers"]["v2"]["host"] == "reporter-radev2.k6aq.net", "defaults: follow the radio mode; V2 host set")
-    d = core.decide(cfg, dict(live, waveform=0), True, "EI6IZ", "IO53hu", "v1")
+    d = core.decide(cfg, dict(live, waveform=0), True, "EI6IZ", "IO53hu")
     check(d[1] == "view" and "RADE is off" in d[5], "RADE off: not present")
-    d = core.decide(cfg, dict(live, linked=False), True, "EI6IZ", "IO53hu", "v1")
+    d = core.decide(cfg, dict(live, linked=False), True, "EI6IZ", "IO53hu")
     check(d[1] == "view" and "not running" in d[5], "piHPSDR gone: not present")
-    d = core.decide(cfg, live, True, "", "IO53hu", "v1")
+    d = core.decide(cfg, live, True, "", "IO53hu")
     check(d[1] == "view", "no callsign: not present")
-    d = core.decide(cfg, live, True, "EI6IZ", "nonsense", "v1")
+    d = core.decide(cfg, live, True, "EI6IZ", "nonsense")
     check(d[1] == "view", "bad grid: not present")
-    d = core.decide(cfg0, None, False, "", "", "v2")
+    d = core.decide(cfg0, None, False, "", "")
     check(d[1] == "view" and d[0] is None, "watching a server with no address: nothing")
     p = os.path.join(tempfile.mkdtemp(), "state.json")
     json.dump({"running": 1, "updated": 1000.0, "waveform": 1}, open(p, "w"))
@@ -254,7 +244,7 @@ def periodic():
         check(not ok and "frequency" in why, "dial %r: no reporting (%s)" % (bad, why))
     check(not core.report_gate(None)[0] and not core.report_gate({"linked": False, "dial_hz": 14236000})[0], "piHPSDR not connected (no state, or stale): no reporting")
     cfgg = core.load_config(os.path.join(tempfile.mkdtemp(), "none.json"))
-    d = core.decide(cfgg, {"linked": True, "waveform": 1, "dial_hz": 0, "tx": False}, True, "EI6IZ", "IO53hu", "v1")
+    d = core.decide(cfgg, {"linked": True, "waveform": 1, "dial_hz": 0, "tx": False}, True, "EI6IZ", "IO53hu")
     check(d[1] == "view" and "frequency" in d[5], "decide() reports nothing for a dial of 0: %s" % d[5])
     check(core.PeriodicSnr(1.0).interval == 1.0, "interval is settable (freedv-gui itself sends about once a second)")
 
@@ -344,17 +334,16 @@ def pacing():
 
 def link_flow():
     print("link to a (mock) reporter")
-    s1, s2 = MockServer().start(), MockServer().start()
+    s1 = MockServer().start()
     cfg = core.load_config(os.path.join(tempfile.mkdtemp(), "none.json"))
-    cfg["servers"]["v1"].update(host="127.0.0.1", port=s1.port, secure=False)
-    cfg["servers"]["v2"].update(host="127.0.0.1", port=s2.port, secure=False)
+    cfg["server"] = {"host": "127.0.0.1", "port": s1.port, "secure": False}
     roster = core.Roster()
     states = []
     link = core.Link(roster, lambda n, d: None, lambda st, m: states.append(st), core.software_name("test"))
     live = {"linked": True, "waveform": 1, "dial_hz": 7053000, "tx": False}
 
-    def go(p, reporting=True, view="v1"):
-        srv, role, mode, freq, tx, why = core.decide(cfg, p, reporting, "EI6IZ", "IO53hu", view)
+    def go(p, reporting=True):
+        srv, role, mode, freq, tx, why = core.decide(cfg, p, reporting, "EI6IZ", "IO53hu")
         link.set_target(srv, role, "EI6IZ", "IO53hu", freq, mode, tx, "QRV for a CQ")
         return why
 
@@ -397,24 +386,21 @@ def link_flow():
     check(wait(lambda: ["rx_report", {"callsign": "VK5DGR", "mode": "RADEV1", "snr": 7}] in ev),
           "as rx_report with callsign, mode and whole-dB SNR")
     go(dict(live, waveform=2, dial_hz=14236000))
-    check(wait(lambda: s1.clients[1]["closed"] or s1.clients[1]["left"]), "V2 selected: left the V1 reporter")
-    check(wait(lambda: s2.clients and s2.clients[0]["auth"] is not None), "joined the v3 reporter")
-    check(s2.clients[0]["auth"].get("role") == "report", "as a reporter")
-    check(wait(lambda: ["tx_report", {"mode": "RADEV2", "transmitting": False}] in s2.clients[0]["events"]),
-          "reported as RADEV2")
-    check(["message_update", {"message": "QRV for a CQ"}] in s2.clients[0]["events"], "the message goes to the second reporter too")
+    check(wait(lambda: ["tx_report", {"mode": "RADEV2", "transmitting": False}] in ev and ["freq_change", {"freq": 14236000}] in ev),
+          "V2 selected: reported as RADEV2, on its frequency")
+    check(len(s1.clients) == 2 and not s1.clients[1]["closed"] and not s1.clients[1]["left"], "on the same connection")
     check(link.pulse_tx("RADEV2") and wait(
-        lambda: s2.clients[0]["events"].count(["tx_report", {"mode": "RADEV2", "transmitting": True}]) == 1
-        and s2.clients[0]["events"][-1] == ["tx_report", {"mode": "RADEV2", "transmitting": False}]),
+        lambda: ev.count(["tx_report", {"mode": "RADEV2", "transmitting": True}]) == 1
+        and ev[-1] == ["tx_report", {"mode": "RADEV2", "transmitting": False}]),
         "a transmission that came and went between two looks is told as on, then off")
     check(link.report_rx("VK5DGR", "RADEV2", -3.6) and wait(
-        lambda: ["rx_report", {"callsign": "VK5DGR", "mode": "RADEV2", "snr": -3}] in s2.clients[0]["events"]),
-        "V2: reported on the v3 reporter; SNR as freedv-gui rounds it, int(snr + 0.5)")
+        lambda: ["rx_report", {"callsign": "VK5DGR", "mode": "RADEV2", "snr": -3}] in ev),
+        "V2: reported with that mode; SNR as freedv-gui rounds it, int(snr + 0.5)")
     check(link.report_rx("", "RADEV2", 4.2) and wait(
-        lambda: ["rx_report", {"callsign": "", "mode": "RADEV2", "snr": 4}] in s2.clients[0]["events"]),
+        lambda: ["rx_report", {"callsign": "", "mode": "RADEV2", "snr": 4}] in ev),
         "a report with no callsign goes out as it is")
     go(dict(live, waveform=0))
-    check(wait(lambda: s2.clients[0]["closed"] or s2.clients[0]["left"]), "RADE off: no longer present on v3")
+    check(wait(lambda: s1.clients[1]["closed"] or s1.clients[1]["left"]), "RADE off: no longer present")
     check(link.report_rx("VK5DGR", "RADEV1", 5.0) is False, "watching only: a heard call is not reported")
     check(wait(lambda: len(s1.clients) == 3 and s1.clients[2]["auth"] is not None
                and s1.clients[2]["auth"].get("role") == "view"), "watching again, no identity")
@@ -425,7 +411,7 @@ def link_flow():
     go(None)
     check(wait(lambda: s1.clients[3]["closed"] or s1.clients[3]["left"]), "piHPSDR gone: no longer present")
     link.close()
-    s1.stop(); s2.stop()
+    s1.stop()
 
 
 def live():
@@ -433,7 +419,7 @@ def live():
     roster = core.Roster()
     st = []
     link = core.Link(roster, lambda n, d: None, lambda s, m: st.append(s), core.software_name("test"))
-    link.set_target(core.DEFAULT_SERVERS["v1"], "view")
+    link.set_target(core.DEFAULT_SERVER, "view")
     ok = wait(lambda: len(roster.snapshot()) > 0, 15)
     check(ok, "qso.freedv.org lists stations (%d)" % len(roster.snapshot()))
     if ok:
