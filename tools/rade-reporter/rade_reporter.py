@@ -15,14 +15,10 @@ It can also tune piHPSDR: click a station's MHz, type kHz, or pick from the per-
     RADE off, or piHPSDR gone, ends the report at once.
   * It tells piHPSDR what to do through ~/.local/state/pihpsdr-rade/command.json
     (RADE mode and/or dial frequency); piHPSDR answers in state.json.
-  * RADEV1 is reported to qso.freedv.org, RADEV2 to reporter-radev2.k6aq.net
-    (Settings can change either). Only the reporter for the mode piHPSDR has
-    selected is ever sent anything.
-  * What the list shows is separate: "Show" V1, V2 or both. The reporters shown
-    are watched (view role); if you are present, the one for your mode is joined
-    as a reporter whether or not it is shown.
+  * There is one reporter, qso.freedv.org (Settings can change it), for RADE V1
+    and V2 alike: the list shows every station, with its mode, and you are
+    reported in the mode piHPSDR has selected.
 """
-import functools
 import fcntl
 import os
 import re
@@ -96,16 +92,12 @@ class App(Gtk.Window):
         self._show = show                 # tests build the window without putting it on the screen
         self.cfg = core.load_config()
         self.dirty = True
-        # one connection to each reporter (V1, V2), each with its own roster; which are used is decided in _tick
-        self.rosters = {k: core.Roster() for k in self.cfg["servers"]}
-        self.states = {k: "idle" for k in self.cfg["servers"]}
-        self.links = {k: core.Link(self.rosters[k], functools.partial(self._on_event, k),
-                                   functools.partial(self._on_state, k), "pihpsdr-rade")
-                      for k in self.cfg["servers"]}
-        self.report_key = None
-        self.view_keys = []
+        self.roster = core.Roster()
+        self.state = "idle"
+        self.link = core.Link(self.roster, self._on_event, self._on_state, "pihpsdr-rade")
+        self.present = False              # we are (being) listed on the reporter
         self.reporting = False            # never remembered
-        # these are remembered: the message goes to every connection, the view stays as it was left
+        # these are remembered: the message goes out on every connection
         self.message = self.cfg.get("message", "")
         self.periodic = core.PeriodicSnr(1.0)      # always on: offered every second while reporting and in sync with an SNR; Link decides what goes
         self._loading = True
@@ -188,17 +180,6 @@ class App(Gtk.Window):
         self.idle.connect("changed", self._on_view_filter)
         open_below(self.idle)
         r2.pack_start(self.idle, False, False, 0)
-        r2.pack_start(Gtk.Label(label="Show"), False, False, 12)
-        self.show_chk = {}
-        tips = {"follow": "The reporter of the RADE mode piHPSDR has selected (both while RADE is off)",
-                "v1": "Always show RADE V1 stations (qso.freedv.org)", "v2": "Always show RADE V2 stations (reporter-radev2.k6aq.net)"}
-        for k, label in (("follow", "follow"), ("v1", "v1"), ("v2", "v2")):
-            cb = Gtk.CheckButton(label=label)
-            cb.set_tooltip_text(tips[k] + ".\nReports are sent only to the reporter for the RADE mode piHPSDR has selected, whatever is shown.")
-            cb.set_active(self.cfg["show"][k])
-            cb.connect("toggled", self._on_view_changed, k)
-            self.show_chk[k] = cb
-            r2.pack_start(cb, False, False, 0)
         st = Gtk.Button(label="Settings")
         st.connect("clicked", self._on_settings)
         r2.pack_end(st, False, False, 0)
@@ -207,7 +188,7 @@ class App(Gtk.Window):
         vw.connect("clicked", lambda b: self._header_menu(None).popup_at_widget(b, Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, None))
         r2.pack_end(vw, False, False, 0)
         web = Gtk.Button(label="Website")
-        web.set_tooltip_text("Opens the reporter's website: the one for the mode shown, or both when both are shown")
+        web.set_tooltip_text("Opens the reporter's website")
         web.connect("clicked", self._on_web)
         r2.pack_end(web, False, False, 0)
         self.qsy_b = Gtk.Button(label="Request QSY")
@@ -317,33 +298,32 @@ class App(Gtk.Window):
         self._loading = False
 
     # ------------------------------------------------------------- callbacks
-    def _on_state(self, key, st, msg):
-        GLib.idle_add(self._set_state, key, st, msg)
+    def _on_state(self, st, msg):
+        GLib.idle_add(self._set_state, st, msg)
 
-    def _set_state(self, key, st, msg):
-        self.states[key] = st + (": " + msg if msg else "")
+    def _set_state(self, st, msg):
+        self.state = st + (": " + msg if msg else "")
         self.dirty = True
 
-    def _on_event(self, key, name, data):
+    def _on_event(self, name, data):
         if name == "qsy_request" and valid_qsy(data):
-            GLib.idle_add(self._qsy_request, data, key)
+            GLib.idle_add(self._qsy_request, data)
         self.dirty = True
 
-    def _qsy_request(self, d, key=None):
+    def _qsy_request(self, d):
         """A request to QSY. As freedv-gui does when it can change frequency: the dialog offers Change Frequency or Cancel. Here the
-        radio is piHPSDR: the mode is the one of the reporter the request came on (V1 or V2), the frequency the one asked; not while
-        transmitting. If piHPSDR is not there to be asked, the dialog only tells."""
-        srv = self.cfg["servers"].get(key) or {}
-        wave = {"v1": 1, "v2": 2}.get(key)
+        radio is piHPSDR: the frequency is the one asked, and the mode the one the caller is listed with (V1 or V2; the request does not
+        say), left as it is if that is not known; not while transmitting. If piHPSDR is not there to be asked, the dialog only tells."""
+        wave = self.link.station_wave(d["callsign"])
         p = self.pihpsdr
-        can = bool(p and p.get("linked") and wave and core.valid_freq(d["frequency"]) and not p.get("tx"))
+        can = bool(p and p.get("linked") and core.valid_freq(d["frequency"]) and not p.get("tx"))
         hz = d["frequency"]
         dlg = Gtk.MessageDialog(transient_for=self, modal=False,
                                 message_type=Gtk.MessageType.QUESTION if can else Gtk.MessageType.INFO,
                                 buttons=Gtk.ButtonsType.NONE,
                                 text="%s has requested that you QSY to %.4f MHz." % (d["callsign"], hz / 1e6))
         dlg.format_secondary_text("%s%s%s" % (d["message"] + "\n" if d["message"] else "",
-                                              "(on the %s reporter)" % srv["label"] if srv.get("label") else "",
+                                              "(%s is on RADE V%d)" % (d["callsign"], wave) if wave else "",
                                               "\n\nWould you like to change to that frequency now?" if can else ""))
         if can:
             dlg.add_button("Cancel", Gtk.ResponseType.CANCEL)
@@ -354,7 +334,7 @@ class App(Gtk.Window):
         def answered(w, r):
             w.destroy()
             if r == Gtk.ResponseType.YES:
-                self._tune(wave, hz, "RADE V%d, %s kHz (QSY from %s)" % (wave, core.fmt_khz(hz), d["callsign"]))
+                self._tune(wave, hz, "%s%s kHz (QSY from %s)" % ("RADE V%d, " % wave if wave else "", core.fmt_khz(hz), d["callsign"]))
         dlg.connect("response", answered)
         dlg.show()
 
@@ -381,14 +361,6 @@ class App(Gtk.Window):
         col, order = model.get_sort_column_id()
         if col is not None and col >= 0:
             self._remember(sort=[col, 1 if order == Gtk.SortType.DESCENDING else 0])
-
-    def _on_view_changed(self, w, key):
-        self.cfg["show"][key] = w.get_active()
-        if not any(self.cfg["show"].values()):          # something must be shown: Follow comes back
-            self.show_chk["follow"].set_active(True)    # (its handler saves)
-            return
-        core.save_config(self.cfg)
-        self._tick()
 
     def _on_rx_only_toggled(self, w):
         self.cfg["rx_only"] = w.get_active()
@@ -421,13 +393,10 @@ class App(Gtk.Window):
         self._refilter()
 
     def _on_web(self, *_):
-        """The reporter's website for the mode shown; both sites when both are shown (or RADE is off and Show follows it)."""
-        keys = [k for k in core.show_keys(self.cfg["show"], self.pihpsdr) if k in self.cfg["servers"]] or [self.report_key or "v1"]
-        for k in keys:
-            srv = self.cfg["servers"][k]
-            url = srv.get("web") or ("https://%s/" % srv["host"] if srv["host"] else "")
-            if url:
-                subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        """The reporter's website."""
+        url = core.server_url(self.cfg["server"])
+        if url:
+            subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def _selected(self):
         model, it = self.tree.get_selection().get_selected()
@@ -435,7 +404,7 @@ class App(Gtk.Window):
 
     def _qsy_check(self):
         """May a QSY request be sent to the selected station? -> (row, sid, "") or (None, None, why). The conditions are freedv-gui's
-        (FreeDVReporterDialog::refreshQSYButtonState): a station is selected, we are reporting (call and grid set, on the reporter we are on),
+        (FreeDVReporterDialog::refreshQSYButtonState): a station is selected, we are reporting (call and grid set),
         it is not our own callsign, we have a frequency, RADE is running, and the station is not already on our frequency."""
         row = self._selected()
         p = self.pihpsdr
@@ -445,15 +414,14 @@ class App(Gtk.Window):
             return None, None, "piHPSDR is not running, or has no frequency"
         if not int(p.get("waveform", 0) or 0):
             return None, None, "RADE is off"
-        key, _, sid = row[C_SID].partition(":")
-        if not self.report_key or key != self.report_key:       # a request is made as a reporter, on the reporter we are on
-            return None, None, "reporting is off (or this station is on the other reporter)"
+        if not self.present:                                    # a request is made as a reporter
+            return None, None, "reporting is off"
         mycall = (p.get("call") or "").strip().upper()
         if row[C_CALL].strip().upper() == mycall:
             return None, None, "that is you"
         if int(round(row[C_MHZV] * 1e6)) == int(p["dial_hz"]):
             return None, None, "already on your frequency"
-        return row, sid, ""
+        return row, row[C_SID], ""
 
     def _refresh_qsy(self, *_):
         row, sid, why = self._qsy_check()
@@ -465,8 +433,7 @@ class App(Gtk.Window):
         if row is None:
             self.tune_l.set_text("No QSY request: %s" % why)
             return
-        if self.links[self.report_key].emit("qsy_request", {"dest_sid": sid, "message": "",
-                                                            "frequency": int(self.pihpsdr["dial_hz"])}):
+        if self.link.emit("qsy_request", {"dest_sid": sid, "message": "", "frequency": int(self.pihpsdr["dial_hz"])}):
             self.tune_l.set_text("QSY request sent to %s" % row[C_CALL])
         else:
             self.tune_l.set_text("No QSY request: not connected to the reporter yet")
@@ -527,18 +494,16 @@ class App(Gtk.Window):
         self.flist.handler_unblock_by_func(self._on_flist_changed)
 
     def _flist_mode(self, p):
-        """V1 or V2 as 1 or 2: the mode piHPSDR is in; with RADE off the one the list is Showing (V1 when both)."""
+        """V1 or V2 as 1 or 2: the mode piHPSDR is in; with RADE off, V1."""
         w = int((p or {}).get("waveform", 0) or 0) if p and p.get("linked") else 0
-        if w in (1, 2):
-            return w
-        return 2 if self.cfg["show"]["v2"] and not self.cfg["show"]["v1"] and not self.cfg["show"]["follow"] else 1
+        return w if w in (1, 2) else 1
 
     def _on_tree_click(self, tree, ev):
         double = ev.button == 1 and ev.type == Gdk.EventType._2BUTTON_PRESS       # a double click tunes; a single one only selects
         hit = tree.get_path_at_pos(int(ev.x), int(ev.y)) if double else None
         if hit and hit[1] is self.cols["MHz"]:
             row = self.sort[hit[0]]
-            wave = {"RADEV1": 1, "RADEV2": 2}.get(row[C_MODE])
+            wave = core.MODE_WAVE.get(row[C_MODE])
             hz = int(round(row[C_MHZV] * 1e6))
             if not hz:
                 self.tune_l.set_text("%s has sent no frequency" % row[C_CALL])
@@ -580,19 +545,12 @@ class App(Gtk.Window):
         dlg.get_content_area().add(nb)
 
         g = Gtk.Grid(column_spacing=8, row_spacing=8, margin=12)
-        nb.append_page(g, Gtk.Label(label="Servers"))
-        entries = {}
-        for r, k in enumerate(("v1", "v2")):
-            s = self.cfg["servers"][k]
-            g.attach(Gtk.Label(label=s["label"] + "  (" + s["mode"] + ")", xalign=1), 0, r, 1, 1)
-            e = Gtk.Entry(width_chars=34)
-            e.set_text(("https://" if s["secure"] else "http://") + s["host"] + (":%d" % s["port"] if s["host"] else "")
-                       if s["host"] else "")
-            e.set_placeholder_text("host, host:port or https://host/  (empty: nothing is sent)")
-            g.attach(e, 1, r, 1, 1)
-            entries[k] = e
-        g.attach(Gtk.Label(label="RADEV1 is reported to qso.freedv.org, RADEV2 to reporter-radev2.k6aq.net "
-                                 "(what freedv-gui uses).", xalign=0), 0, 2, 2, 1)
+        nb.append_page(g, Gtk.Label(label="Server"))
+        g.attach(Gtk.Label(label="FreeDV Reporter", xalign=1), 0, 0, 1, 1)
+        srv_e = Gtk.Entry(width_chars=34, text=core.server_url(self.cfg["server"]))
+        srv_e.set_placeholder_text("host, host:port or https://host/  (empty: no connection)")
+        g.attach(srv_e, 1, 0, 1, 1)
+        g.attach(Gtk.Label(label="RADE V1 and V2 are on the same reporter, qso.freedv.org.", xalign=0), 0, 1, 2, 1)
 
         fb = Gtk.Box(spacing=16, margin=12)
         nb.append_page(fb, Gtk.Label(label="Frequencies"))
@@ -602,14 +560,12 @@ class App(Gtk.Window):
 
         dlg.show_all()
         if dlg.run() == Gtk.ResponseType.OK:
-            for k, e in entries.items():
-                host, port, secure = core.parse_server(e.get_text())
-                self.cfg["servers"][k].update(host=host, port=port, secure=secure)
+            host, port, secure = core.parse_server(srv_e.get_text())
+            self.cfg["server"] = {"host": host, "port": port, "secure": secure}
             self.cfg["freqs"] = {k: core.clean_freqs(work[k]) for k in work}
             core.save_config(self.cfg)
             self._fill_flist(self._flist_wave or 1)
-            for lk in self.links.values():
-                lk.close()                  # reconnect to what is now wanted
+            self.link.close()               # reconnect to what is now wanted
         dlg.destroy()
         self._tick()
 
@@ -676,13 +632,11 @@ class App(Gtk.Window):
         self.hide()                       # gone from the screen at once; the rest is tidying up
         self.cfg["size"] = list(self.get_size())
         core.save_config(self.cfg)
-        for lk in self.links.values():
-            lk.close()
+        self.link.close()
         Gtk.main_quit()
         return False
 
     # --------------------------------------------------------------- the loop
-    current_key = None
     pihpsdr = None
     _last_fill = 0.0
 
@@ -711,28 +665,20 @@ class App(Gtk.Window):
         self.rep_chk.set_sensitive(ok_gate)
         self.rep_chk.set_tooltip_text("Lists you on the FreeDV Reporter, in the RADE mode piHPSDR has selected.\nAlways off when this program starts."
                                       + ("" if ok_gate else "\nDisabled: " + why_gate + "."))
-        targets, why, rkey, vkeys = core.plan(self.cfg, p, self.reporting, call, grid, self.cfg["show"], self.cfg.get("rx_only", False),
-                                                      allow_inverted=self.inv_chk.get_active())
-        self.report_key, self.view_keys = rkey, vkeys
-        software = core.software_name((p or {}).get("version"))
-        for k, lk in self.links.items():
-            lk.software = software
-            if k in targets:
-                srv, role, mode, freq, tx = targets[k]
-                lk.set_target(srv, role, call, grid, freq, mode, tx, self.message,
-                              live=bool(p and p.get("rx_sync") and isinstance(p.get("rx_snr"), (int, float))),
-                              rx_only=self.cfg.get("rx_only", False))
-            else:
-                lk.set_target(None, "view")
-        role = "report" if rkey else "view"
-        mode = targets[rkey][2] if rkey else ""
-        srv = self.cfg["servers"][rkey] if rkey else None
+        rx_only = self.cfg.get("rx_only", False)
+        srv, role, mode, freq, tx, why = core.decide(self.cfg, p, self.reporting, call, grid, rx_only,
+                                                     allow_inverted=self.inv_chk.get_active())
+        self.present = role == "report"
+        self.link.software = core.software_name((p or {}).get("version"))
+        self.link.set_target(srv, role, call, grid, freq, mode, tx, self.message,
+                             live=bool(p and p.get("rx_sync") and isinstance(p.get("rx_snr"), (int, float))),
+                             rx_only=rx_only)
         self.why.set_text(why)
         fw = self._flist_mode(p)
         if fw != self._flist_wave:
             self._fill_flist(fw)
         self._tune_result(p)
-        self._rx_note(p, rkey, role, mode, call)
+        self._rx_note(p, role, mode, call)
         self._refresh_qsy()
         if self.dirty or now_t - self._last_fill >= 1.0:     # once a second: the blue "receiving" marks time out
             self.dirty = False
@@ -742,13 +688,9 @@ class App(Gtk.Window):
             {0: "off", 1: "V1", 2: "V2"}.get(int(p.get("waveform", 0)), "?"),
             "", p.get("dial_hz", 0) / 1e6, ", transmitting" if p.get("tx") else "")
             if p and p.get("linked") else "piHPSDR: not running")
-        parts = []
-        for k in self.links:
-            if k in targets:
-                parts.append("%s %s%s" % (self.cfg["servers"][k]["label"], self.states[k],
-                                          " (reporting)" if k == rkey else ""))
         self.status.set_text("%s    |    %s    |    %d stations" % (
-            link, "; ".join(parts) or "no server", len(self.store)))
+            link, "%s %s%s" % (srv["host"], self.state, " (reporting)" if self.present else "") if srv else "no server",
+            len(self.store)))
         return True
 
     # ------------------------------------------------------------- receiving
@@ -756,7 +698,7 @@ class App(Gtk.Window):
     _tx_seen = None
     _heard_note = ""
 
-    def _rx_note(self, p, rkey, role, mode, mycall):
+    def _rx_note(self, p, role, mode, mycall):
         """The live SNR, and the calls piHPSDR hears: shown, and reported while we are present."""
         if not p or not p.get("linked"):
             self.rxinfo.set_text("Receiving: piHPSDR is not running")
@@ -786,7 +728,7 @@ class App(Gtk.Window):
         for call, snr, seq in due:                      # every call decoded, in order
             self._heard_seq = max(self._heard_seq, seq)
             self.periodic.heard(call, time.time())
-            ok = self.links[rkey].report_rx(call, mode, snr) if rkey else False
+            ok = self.link.report_rx(call, mode, snr)
             self._heard_note = "last heard %s %s, SNR %.1f dB: %s" % (
                 time.strftime("%H:%M:%S"), call, snr, "reported as %s" % mode if ok else "not reported (not connected)")
         if not due and p.get("heard_call") and not self._heard_note:
@@ -797,7 +739,7 @@ class App(Gtk.Window):
             self._tx_seen = txc
         elif txc > self._tx_seen:
             if not p.get("tx"):
-                self.links[rkey].pulse_tx(mode)         # began and ended between two looks
+                self.link.pulse_tx(mode)         # began and ended between two looks
             self._tx_seen = txc                         # (if it is still on, tx_report transmitting goes as usual)
         self.rxinfo.set_text("Receiving: %s    |    %s" % (live, self._heard_note or "no call heard yet"))
         # the regular SNR report
@@ -806,7 +748,7 @@ class App(Gtk.Window):
             status = "waiting: not reporting (%s)" % self.why.get_text()
         else:
             send, pc, psnr, status = self.periodic.step(p, time.time())
-            if send and not self.links[rkey].report_rx(pc, mode, psnr):
+            if send and not self.link.report_rx(pc, mode, psnr):
                 status = "not connected yet"
         lastp = self.periodic.last
         lasttxt = "" if not lastp else "   last: %s%+d dB %ds ago" % (
@@ -826,9 +768,8 @@ class App(Gtk.Window):
         seen = set()
         structural = False
         filter_cols = False
-        stations = [(k, s) for k in self.view_keys for s in self.rosters[k].snapshot()]
-        for key, s in stations:
-            sid = "%s:%s" % (key, s.sid)               # the same id can come from both reporters
+        for s in self.roster.snapshot():
+            sid = s.sid
             dbg = core.distance_bearing(mygrid, s.grid)
             ts = iso_to_epoch(s.last_update)
             # as freedv-gui: orange while transmitting; blue while receiving, i.e. an rx_report with an SNR arrived lately
