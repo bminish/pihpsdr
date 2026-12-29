@@ -4088,9 +4088,7 @@ void diversity_auto_gap(void) {
 void diversity_auto_start(void) {
   if (div_auto_running) { return; }
 
-  if (div_auto_mode == DIV_MANUAL
-   || div_auto_mode == DIV_WDSP_FLOOR
-   || div_auto_mode == DIV_WDSP_NNR) { return; }
+  if (!div_mode_is_engine(div_auto_mode)) { return; }
 
   if (!diversity_enabled || receivers < 1 || receiver[0] == NULL) { return; }
 
@@ -4263,9 +4261,7 @@ void diversity_auto_restart(void) {
 
   if (!diversity_enabled) { return; }
 
-  if (div_auto_mode == DIV_MANUAL || div_auto_mode == DIV_WDSP_FLOOR || div_auto_mode == DIV_WDSP_NNR) {
-    return;
-  }
+  if (!div_mode_is_engine(div_auto_mode)) { return; }
 
   diversity_auto_start();
 }
@@ -4433,12 +4429,13 @@ void diversity_auto_apply_settings(const DIV_SETTINGS *s, int action) {
   }
 
   //
-  // The thread has to come up or go down when the objective crosses Off;
+  // The thread has to come up or go down when the objective moves between
+  // ours (Sum, Null, Best) and the rest (Manual, WDSP's Floor and NNR);
   // the transform has to be rebuilt when its length changes; and the
   // pilot correlator's front end has to be built or torn down when a RADE
   // reference is selected or left.
   //
-  if ((old_mode == DIV_MANUAL) != (s->mode == DIV_MANUAL) ||
+  if (div_mode_is_engine(old_mode) != div_mode_is_engine(s->mode) ||
       old_res != div_target_hz() ||
       (old_ref != s->ref && (old_ref == DIV_REF_RADE_V1 || s->ref == DIV_REF_RADE_V1))) {
     diversity_auto_restart();
@@ -4730,19 +4727,20 @@ void diversity_auto_mode_changed(int mode) {
   }
 
   div_group_current = g;
-  const int    was_off = (div_auto_mode == DIV_MANUAL);
+  const int    was_off = !div_mode_is_engine(div_auto_mode);
   const int    old_ref = div_auto_ref;
   const double old_res = div_target_hz();
   div_settings_load(&div_group_set[g]);
 
   //
   // The same three conditions diversity_auto_apply_settings() draws: the
-  // thread comes up or goes down when the objective crosses Off, the
+  // thread comes up or goes down when the objective moves between ours
+  // and the rest, the
   // transform is rebuilt when its length changes, and the pilot
   // correlator's front end is built or torn down when a RADE reference is
   // taken up or left.
   //
-  if (was_off != (div_auto_mode == DIV_MANUAL) ||
+  if (was_off != !div_mode_is_engine(div_auto_mode) ||
       old_res != div_target_hz() ||
       (old_ref != div_auto_ref &&
        (old_ref == DIV_REF_RADE_V1 || div_auto_ref == DIV_REF_RADE_V1))) {
