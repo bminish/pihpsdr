@@ -20,20 +20,54 @@ Two rules differ from `TEST` (see `docs/changes/rules.md` and
 
 | Commit | What |
 |---|---|
-| `0695cdc3` | The ear split, ported from binaural `2a6bafb6..b0e57819` onto TEST's shapes (manual/auto weights, LC-022 arm swap, LC-030 Level output, parallel RX slew-down, one menu row) |
-| `4c5c027f` | The second ear follows RX1's CTUN, RIT and CW BFO shift (binaural carried this inside its CW commit `6027208a`; the port missed it) |
-| `aa5e8b17` | The split's teardown waits for the second ear to stop (TEST's `rx_off()` honours its wait argument; binaural's did not). The wait never completed until `7cbc66ca` (LC-080): the feed had already stopped |
+| `60337bed` | The ear split, ported from binaural `2a6bafb6..b0e57819` onto TEST's shapes (manual/auto weights, LC-022 arm swap, LC-030 Level output, parallel RX slew-down, one menu row) |
+| `ec094ae6` | The second ear follows RX1's CTUN, RIT and CW BFO shift (binaural carried this inside its CW commit `6027208a`; the port missed it) |
+| `142b4094` | The split's teardown waits for the second ear to stop (TEST's `rx_off()` honours its wait argument; binaural's did not). The wait never completed until `aaa8e246` (LC-080): the feed had already stopped |
 | ~~`0fd92651`~~ | PipeWire output declared as FL/FR, not MONO/MONO+1. **Dropped 2026-11-21:** upstream fixed it the same way in `02dcb49c` |
-| `914e0a4e` | The ears' input blocks are realigned on the receive thread, not the GTK thread |
-| `1687964c`, `d7799a63` | Tooling: the ear recorder and `ears.py` (below) |
-| `feb6c782`, `04fba9c7` | One AGC gain for both ears under the split, and a menu toggle for it (the paired AGC, LC-041) |
-| `8faf3e78` | The paired AGC moves into its own file `wdsp/wcpAGCpair.c` (additive: `wcpAGC.c` keeps two one-line hooks); the **stronger** arm sets the gain, not the average; link and unlink ordered so the feeding mode and the WDSP link never disagree (leaving binaural had hung); the AGC slider sends only the gain and applies at most every 50 ms |
-| `79b9d317`, `153c7881` | "Balance ATT" button: one press, once, from the noise floor (LC-043); the floor on every reference |
-| `71b53baf`, `7afde8e6` (LC-077; from `devtest/everything` `e81d13c2`, `85337413`) | **CW filter edge drift fixed** (every filter cut / IF shift / IF width step in CWU or CWL moved the passband by one sidetone offset, always the same way; `filter.c`), and the second ear **follows RX0's incremental filter edits and squelch** (`rx_split_follow_edges()`), which it used to miss, so the edits acted on arm 0's ear only. See [bug-cw-filter-edge-drift.md](bug-cw-filter-edge-drift.md). Checked on the radio on `devtest/everything` 2026-11-11; not yet on this branch |
-| `9c7858a8`, `25207f1f`, `f5c6ae94` (LC-078; from `devtest/everything` `1c2bf4e3`, `ee3aa707`) | **The general MUTE silences every receiver**, including one that comes up later: it is a global flag (`mute_all`) honoured in `rx_process_buffer()`, and TCI's mute does the same (`radio_set_mute_all()` in `radio.c`; since the 2026-12-07 rebase onto dl1ycf's reworked `tci.c` it answers the asking client only, see [TCI_PROTOCOL.md §10](../TCI_PROTOCOL.md)). Before, MUTE toggled only the active receiver, and under the split the second ear ignores its own mute, so MUTE silenced arm 0's ear only. MUTE_RX1 / MUTE_RX2 unchanged. Not yet checked on the radio on this branch |
-| `db9aca0a` (LC-079), `7cbc66ca` (LC-080) | **Balance ATT works in Manual**: the analysis thread that measures the floor is started for the measurement (it read a stale floor, or none). **Split teardown keeps feeding the second ear until its channel is off** (`div_split_down()`): it used to stop the feed first, so the switch-off and an `RXASetNC()` each waited out WDSP's 100 ms timeout (~215 ms GTK stall per teardown, measured with the debug counters) and the channel was never flushed. Diversity going off takes the split down before arm 1 stops arriving. Not yet checked on the radio |
-| `13684671`; `1e6675ca` to `f122c346` (LC-065, LC-064) | Brought in from the CW branches, unchanged: **`fix/keyer-lost-first-tap`** (`6b30ca42`, LC-065: a short paddle tap is no longer lost while the keyer waits for TX) and **`feature/synth-sidetone`** (`ef178099..286cb808`, LC-064: the CW side tone synthesised in the PipeWire output callback, off by default, CW menu "Synth sidetone"; its start-of-TX fix; `test/sidetone`, `tools/cwlat`). **Not** its optional PipeWire playback quantum 128 commit (`6ee27fb2`): this branch keeps upstream's 256. Their write-ups are [../synth-sidetone/README.md](../synth-sidetone/README.md) and the commits; that README still calls the tap fix a separate branch, which here it is not. `docs/changes.md` stays this branch's (the sidetone branch's own version of it was left out) |
-| `4a0e17a4` (LC-081) | **Unlinking no longer stalls for the rendezvous timeout**: a linked ear waiting for its partner holds its csDSP, and the unlink held the partner's, so 4 of ~30 unlinks in the first debug-counter run froze the GTK thread and both ears for 87-100 ms; the unlink now lets any waiter go (it runs that block alone) before taking either lock (0.0-0.9 ms over 35 unlinks on the radio, debug build). **Both ears are submitted to WDSP before either spectrum is drawn**, so a panadapter redraw no longer sits between them. `test/binaural` checks an unlink with one ear waiting and 500 toggles under load (old code: 80 and 100 ms, fails). Measured with a local counters build (`debug/binaural-agc-counters`, not pushed), now retired. Not pursued (decided 2026-11-21): the ears' WDSP channels run some whole number of input blocks apart (k x 5.33 ms at 192 kHz), which sets the remaining rendezvous wait; aligning them was judged not worth its risk (it does not change what is heard: each channel's output delay is fixed from its own flush) |
+| `db412d4a` | The ears' input blocks are realigned on the receive thread, not the GTK thread |
+| `38bfd7f7`, `7b516962` | Tooling: the ear recorder and `ears.py` (below) |
+| `f891b9e4`, `911a30ac` | One AGC gain for both ears under the split, and a menu toggle for it (the paired AGC, LC-041) |
+| `e5e996a5` | The paired AGC moves into its own file `wdsp/wcpAGCpair.c` (additive: `wcpAGC.c` keeps two one-line hooks); the **stronger** arm sets the gain, not the average; link and unlink ordered so the feeding mode and the WDSP link never disagree (leaving binaural had hung); the AGC slider sends only the gain and applies at most every 50 ms |
+| `5100be66`, `4769e547` | "Balance ATT" button: one press, once, from the noise floor (LC-043); the floor on every reference |
+| `bc29d640`, `7d48cc53` (LC-077; from `devtest/everything` `e81d13c2`, `85337413`) | **CW filter edge drift fixed** (every filter cut / IF shift / IF width step in CWU or CWL moved the passband by one sidetone offset, always the same way; `filter.c`), and the second ear **follows RX0's incremental filter edits and squelch** (`rx_split_follow_edges()`), which it used to miss, so the edits acted on arm 0's ear only. See [bug-cw-filter-edge-drift.md](bug-cw-filter-edge-drift.md). Checked on the radio on `devtest/everything` 2026-11-11; not yet on this branch |
+| `8512fb5b`, `b2f9a0f1`, `dda52c87` (LC-078; from `devtest/everything` `1c2bf4e3`, `ee3aa707`) | **The general MUTE silences every receiver**, including one that comes up later: it is a global flag (`mute_all`) honoured in `rx_process_buffer()`, and TCI's mute does the same (`radio_set_mute_all()` in `radio.c`; since the 2026-12-07 rebase onto dl1ycf's reworked `tci.c` it answers the asking client only, see [TCI_PROTOCOL.md §10](../TCI_PROTOCOL.md)). Before, MUTE toggled only the active receiver, and under the split the second ear ignores its own mute, so MUTE silenced arm 0's ear only. MUTE_RX1 / MUTE_RX2 unchanged. Not yet checked on the radio on this branch |
+| `a31c5cbf` (LC-079), `aaa8e246` (LC-080) | **Balance ATT works in Manual**: the analysis thread that measures the floor is started for the measurement (it read a stale floor, or none). **Split teardown keeps feeding the second ear until its channel is off** (`div_split_down()`): it used to stop the feed first, so the switch-off and an `RXASetNC()` each waited out WDSP's 100 ms timeout (~215 ms GTK stall per teardown, measured with the debug counters) and the channel was never flushed. Diversity going off takes the split down before arm 1 stops arriving. Not yet checked on the radio |
+| `12cc7199`; `465e43be` to `fcaaafd8` (LC-065, LC-064) | Brought in from the CW branches, unchanged: **`fix/keyer-lost-first-tap`** (`6b30ca42`, LC-065: a short paddle tap is no longer lost while the keyer waits for TX) and **`feature/synth-sidetone`** (`ef178099..286cb808`, LC-064: the CW side tone synthesised in the PipeWire output callback, off by default, CW menu "Synth sidetone"; its start-of-TX fix; `test/sidetone`, `tools/cwlat`). **Not** its optional PipeWire playback quantum 128 commit (`6ee27fb2`): this branch keeps upstream's 256. Their write-ups are [../synth-sidetone/README.md](../synth-sidetone/README.md) and the commits; that README still calls the tap fix a separate branch, which here it is not. `docs/changes.md` stays this branch's (the sidetone branch's own version of it was left out) |
+| `0f85d95a` (LC-081) | **Unlinking no longer stalls for the rendezvous timeout**: a linked ear waiting for its partner holds its csDSP, and the unlink held the partner's, so 4 of ~30 unlinks in the first debug-counter run froze the GTK thread and both ears for 87-100 ms; the unlink now lets any waiter go (it runs that block alone) before taking either lock (0.0-0.9 ms over 35 unlinks on the radio, debug build). **Both ears are submitted to WDSP before either spectrum is drawn**, so a panadapter redraw no longer sits between them. `test/binaural` checks an unlink with one ear waiting and 500 toggles under load (old code: 80 and 100 ms, fails). Measured with a local counters build (`debug/binaural-agc-counters`, not pushed), now retired. Not pursued (decided 2026-11-21): the ears' WDSP channels run some whole number of input blocks apart (k x 5.33 ms at 192 kHz), which sets the remaining rendezvous wait; aligning them was judged not worth its risk (it does not change what is heard: each channel's output delay is fixed from its own flush) |
+
+### Reconcile with TEST, 2026-12-29 (upstream `1cd218bd`)
+
+Rebased onto `TEST` `91848681` (dl1ycf's work up to `1cd218bd`, and LC-087);
+old tip kept as tag `backup/diversity-binaural-pre-rebase-20261229`. What
+changed upstream: `docs/changes/upstream-reconcile.md`, 2026-12-29.
+
+- **The split now sits beside WDSP's mixer.** Upstream collects the raw pair
+  into buffers and mixes once per buffer (`xdivEXT()`), with one weight
+  shared by our engine and the sliders. With the split off that path runs
+  unchanged. With it on, the ears are fed sample by sample as before, the
+  pair is collected alongside, and `rx_div_analyse()` does the once-a-buffer
+  work: our engine's analysis, or WDSP's estimator in Floor and NNR. Sum L /
+  Difference R uses the weight last handed to the mixer; WDSP's own slewing
+  of that weight is not applied to the ears.
+- **Floor and NNR work under the split**, and have their own WAV names
+  (`div-wdsp-floor`, `div-wdsp-nnr`). NNR does the same as Floor for now, as
+  on `TEST`.
+- **Our engine applies nothing outside Sum, Null and Best** (the guard of
+  LC-086, from `devtest/everything`). It also runs in Manual, Floor and NNR
+  for Balance ATT and captures, and with one shared weight it would
+  overwrite the sliders' or WDSP's. The start, restart and mode-change tests
+  use the same `div_mode_is_engine()`.
+- **Not every commit of the series builds on its own** this time; the tip
+  does.
+- **What was checked.** `make` and `make DIVCAP=1`. `test/binaural`: the new
+  `test_split_path` compiles the sample path out of `receiver.c` and checks
+  it in all six modes across changes of the split (every pair offered to the
+  engine once and in order, each ear's content, the silence after a
+  transmission); the paired AGC as before (linked difference 0, unlinked
+  ratio 0.94, worst unlink 0.6 ms). `test_modes_live` checks that nothing is
+  applied in Manual, Floor and NNR. The rest of `test/diversity`,
+  `test_capture` and `test/sidetone` pass, except `test_rade`'s changeover
+  check, which fails at 75 % as on `TEST`. **Not run on a radio.**
 
 ### Reconcile with TEST, 2026-12-17 (upstream `c50a2115`, WDSP 2.20)
 
@@ -42,7 +76,7 @@ Rebased onto `TEST` `429229ca` (48 commits; old tip kept as tag
 `backup/diversity-binaural-gitea-20261217`).
 
 - **The paired AGC re-derived for WDSP 2.20, as one commit before the
-  series** (`c3b24101`). WDSP 2.20 made the AGC's struct private to
+  series** (`864789db`). WDSP 2.20 made the AGC's struct private to
   `wcpAGC.c`, added a true-peak detector, made hang need a hang time and
   ran fixed-gain mode through the delay line, and rewrote `fexchange0()`
   (bounds check, a second exchange check under `csEXCH`, `r1_pending` /
