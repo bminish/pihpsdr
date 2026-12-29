@@ -1,5 +1,8 @@
 # CW keying latency, jitter and clipping - findings of 2026-11-06
 
+> **Read with care (2026-12-29).** The PTT-mode results below are invalid and the "tone missing at the sink" cases were the detector's: both were faults of
+> the test tool, found on 2026-11-09. The corrected runs, and those on a Hermes Lite 2, are in `docs/cw_sidetone-findings.md` on `devtest/everything`.
+
 ## Summary
 * **Where the delay was.** On the test machine the PipeWire graph ran at 1024 frames although pihpsdr asked for 256 (the USB sink was the
   driver); the sidetone then waited 21 ms for a cycle plus the sink's own 512-sample headroom, plus the 6.7-8 ms side tone FIFO in `pipewire.c`.
