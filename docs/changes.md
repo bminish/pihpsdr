@@ -23,8 +23,9 @@ Everything else in this file is done; this is what is left. Detail and the close
 | ID | Kind | Summary | Files | Depends on | Status |
 |---|---|---|---|---|---|
 | [LC-087](changes/lc-engine.md#lc-087) | Fix | Following the RX filter, the Carrier reference's search window (AM, SAM, CW) and the CW tone pick are centred on the dial (the pitch in CW), not the middle of the filter | diversity_auto.c, diversity_auto.h, rx_panadapter.c | — | Local. Not run on the radio |
+| [LC-089](changes/lc-engine.md#lc-089) | Fix | WDSP: an equaliser point at 0 Hz no longer turns all RX or TX audio into NaN; piHPSDR's default profiles have one, and the Contest and DX profiles switch the TX equaliser on | wdsp/eq.c | — | On `TEST`. Not run on the radio |
 
-LC-059 to LC-063 arrived in `30b327e2` (2026-10-27) and moved to [accepted.md](changes/accepted.md); how that was checked: [upstream-reconcile.md](changes/upstream-reconcile.md#2026-10-30-the-third-reconcile). The next change takes **LC-088** (numbering is shared with the experimental branches, see above).
+LC-059 to LC-063 arrived in `30b327e2` (2026-10-27) and moved to [accepted.md](changes/accepted.md); how that was checked: [upstream-reconcile.md](changes/upstream-reconcile.md#2026-10-30-the-third-reconcile). The next change takes **LC-090**, the next tooling entry **LT-046** (numbering is shared with the experimental branches, see above).
 
 ### On this branch (`feature/diversity-binaural`), not on `TEST`
 

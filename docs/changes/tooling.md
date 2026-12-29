@@ -47,6 +47,7 @@ Findings from captures taken on `TEST` itself are in
 | LT-036 | `test_props` `test_slots`: the per-reference slot accessor of LC-063 gives each reference with a slot three distinct fields inside the block, and RADE V1 and the unused slots none. | `test/diversity/test_props.c` | Local |
 | LT-037 | `test_modal` checks the fresh-install references of LC-061 (SSB on its reference; AM on Carrier, digital on FSK/Digital, each with its own width and threshold). It was part of LC-061's commit; with LC-061 upstream the test stays here, because tests are ours | `test/diversity/test_modal.c` | Local |
 | LT-026 | The Pi 5 bundle reworked for a rerun: `bench_cpu` takes the transform size from Auto's policy (checked against the engine), adds the 24 Hz tier, Best, Null, notches and start / stop / restart timings, drops the RADE V1 AM-passband row; `pi_bench` adds the receive-thread combine; the bundle carries the functional suite, the 2026-10-02 baseline and `compare_pi5.py` (a regression must show in both pacings; the micro-benchmarks need ×1.6; `libopus-dev` in the dependency check, after the first Pi run on 2026-10-08 failed the suite build on it) | `test/diversity/` |
+| LT-045 | `test/wdsp/test_eq_zero` (`make -C test/wdsp run`): an equaliser point at 0 Hz against the built `libwdsp.a`, RX, TX and the Contest / DX values (LC-089). Place for checks of our own changes to WDSP |
 
 **LT-020.** One tarball (`make -C test/diversity pi5-bench.tar.gz`) holds
 the engine's own sources (found by the compiler's dependency list),

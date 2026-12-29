@@ -465,3 +465,23 @@ panadapter overlay and the window seeding use the same function.
 
 **Checked.** `test_cw` 5 (two equal keyed stations under an asymmetric filter;
 fails with the old centring) and 6 (window shapes). Not run on the radio.
+
+<a id="lc-089"></a>
+
+## LC-089 — WDSP: an equaliser point at 0 Hz gives NaN
+
+**Kind:** Fix. **Files:** `wdsp/eq.c` (one expression, in two places, and a comment).
+**Depends on:** nothing. Suggested in TAPR/OpenHPSDR-wdsp issue 11, open on 2026-12-29: drop this
+when a WDSP release has a fix.
+
+`eq_impulse()` interpolates between neighbouring points, the first being 0 Hz itself. With a point of the
+profile also at 0 Hz that segment is zero wide, and 0/0 makes the filter and every output sample NaN. It now takes
+the segment's upper point. Every other segment is computed as before.
+
+piHPSDR gets there by itself: `profiles.c` sets no default for the equaliser's second point, for RX or TX, so it is
+0 Hz in the default profiles and in props saved from them (the menu shows 10). The Contest and DX profiles
+switch the TX equaliser on. The CFC frequencies have the same gap in `profiles.c`, but
+`cfcomp.c` already has a guard like this one. It is in WDSP and not in `profiles.c` because it also covers a 0 already saved.
+
+**Checked.** `test/wdsp` (LT-045): RX, TX, and TX with the Contest / DX values, each finite and at the level
+it has with the point at 1 Hz; all three fail on the unpatched library. Not run on the radio.
