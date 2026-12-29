@@ -62,7 +62,7 @@ run_ref: run_ref.c $(SRC) rade_tuning.h divcap_replay.h
 # the radio's libwdsp.a, not our engine. See the head of anull_ref.c.
 #
 WDSP_A   = $(TOP)/wdsp/libwdsp.a
-WDSP_LNK = $(WDSP_A) $(TOP)/libspecbleach/libspecbleach.a \
+WDSP_LNK = $(WDSP_A) \
            `pkg-config --libs fftw3` `pkg-config --libs fftw3f` -lpthread -lm
 
 anull_ref: anull_ref.c $(WDSP_A)

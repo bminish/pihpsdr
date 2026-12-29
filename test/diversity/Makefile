@@ -57,7 +57,7 @@ test_rates: test_rates.c $(SRC)
 # the radio's libwdsp.a, so it is built first. See the head of test_anull.c.
 #
 WDSP_A   = $(TOP)/wdsp/libwdsp.a
-WDSP_LNK = $(WDSP_A) $(TOP)/libspecbleach/libspecbleach.a \
+WDSP_LNK = $(WDSP_A) \
            `pkg-config --libs fftw3` `pkg-config --libs fftw3f` -lpthread -lm
 
 $(WDSP_A): FORCE
