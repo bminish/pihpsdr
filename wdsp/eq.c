@@ -164,6 +164,7 @@ void eq_impulse (EQIMP a, int N, int nfreqs, double* F, double* G,
 	if (!(N & 1) && high > mid - 1) high = mid - 1;
 	if (deg == 0)
 	{
+		// a point at 0 Hz makes the first segment zero wide: take its upper point, not 0/0 (TAPR issue 11)
 		j = 0;
 		if (N & 1)
 		{
@@ -171,7 +172,7 @@ void eq_impulse (EQIMP a, int N, int nfreqs, double* F, double* G,
 			{
 				f = (double)i / (double)mid;
 				while (f > fp[j + 1]) j++;
-				frac = (f - fp[j]) / (fp[j + 1] - fp[j]);
+				frac = (fp[j + 1] > fp[j]) ? (f - fp[j]) / (fp[j + 1] - fp[j]) : 1.0;
 				A[i] = exp2 (M_LN2_10 * 0.05 * (frac * gp[j + 1] + (1.0 - frac) * gp[j] + gpreamp)) * scale;
 			}
 		}
@@ -181,7 +182,7 @@ void eq_impulse (EQIMP a, int N, int nfreqs, double* F, double* G,
 			{
 				f = (double)i / (double)mid;
 				while (f > fp[j + 1]) j++;
-				frac = (f - fp[j]) / (fp[j + 1] - fp[j]);
+				frac = (fp[j + 1] > fp[j]) ? (f - fp[j]) / (fp[j + 1] - fp[j]) : 1.0;
 				A[i] = exp2 (M_LN2_10 * 0.05 * (frac * gp[j + 1] + (1.0 - frac) * gp[j] + gpreamp)) * scale;
 			}
 		}
