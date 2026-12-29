@@ -21,7 +21,7 @@ at the P2 rates (see 1). **Nothing was changed in piHPSDR; no on-air A/B of the 
 | Phase | linear, hard-coded (`TXASetMP(.., 0)`) | `rx->low_latency` = 0 (`RXASetMP`), a saved option |
 | Also in the path | CFIR (P2 only, run when the output rate is 192 kHz), a 96 -> 192 kHz resampler | the AGC and others (not the filters) |
 
-Constraints found: WDSP crashes (segfault in `fexchange0`) if the filter has fewer taps than the DSP buffer, 2048 in piHPSDR:
+Constraints found (WDSP 2.1.1; 2.2.0 uses the larger of the two lengths instead, so 512 and 1024 would simply act as 2048): WDSP crashes (segfault in `fexchange0`) if the filter has fewer taps than the DSP buffer, 2048 in piHPSDR:
 **512 and 1024 taps cannot be used** without changing `dsp_size`. 4096, 8192 and 16384 work (delay grows with them). The band-pass edges are the
 **-6 dB points**; the carrier span of V2 is 1062.5..1937.5 Hz, so the edge carriers sit 62.5 Hz inside the cut-off.
 

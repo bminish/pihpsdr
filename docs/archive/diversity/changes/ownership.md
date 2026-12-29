@@ -1,6 +1,6 @@
 # Who owns what: menu and engine (dl1ycf, 2026-10-01)
 
-Part of the local-change register: [changes.md](../changes.md).
+Part of the local-change register: [changes.md](../../../changes.md).
 
 dl1ycf proposed a division of work, and we follow it. He mostly takes
 `diversity_menu.c`; we take `diversity_auto.c`. The rules that make that
@@ -27,7 +27,7 @@ workable are coding rules for every change from now on:
    long-term goal.
 5. **Local first, client/server later.** Once that works, a client
    sends only the parameters that changed, and the server does not reply.
-   This matches [open-items.md](open-items.md#clientserver-tracked-not-fixed).
+   This matches [open-items.md](../../../changes/open-items.md#clientserver-tracked-not-fixed).
 
 In practice:
 - A change of ours that needs the menu to do something is written up for
@@ -36,7 +36,7 @@ In practice:
   window, say), it returns the value and the menu stores it.
 - Engine-to-menu calls (`g_idle_add` of menu functions) are not added.
 - What each engine change needs from the menu is written up for dl1ycf
-  in [menu-notes-dl1ycf.md](../menu-notes-dl1ycf.md). We still make the
+  in [menu-notes-dl1ycf.md](../../../menu-notes-dl1ycf.md). We still make the
   menu half in our own LC, so `TEST` works, but we keep it minimal so
   his rewrite can redo it.
 
@@ -94,7 +94,7 @@ Against these rules, 2026-10-01, `TEST` at `4f79c0be`. Status updated as items a
   the same three-condition rule it already applies, but triggered by
   the profile load instead of by `rx_mode_changed()`.
 - It also fixes "a mode change with the menu open doesn't refresh it"
-  (see [open-items.md](open-items.md#flagged-for-a-later-patch)), if the profile load refreshes open
+  (see [open-items.md](../../../changes/open-items.md#flagged-for-a-later-patch)), if the profile load refreshes open
   menus as it does for other per-mode settings.
 
 **Menu-side LCs.** These touch `diversity_menu.c`, so they now overlap

@@ -1,6 +1,7 @@
-# RADE native: how we use WDSP, checked against the WDSP Guide 2.1.1
+# RADE native: how we use WDSP, checked against its guide
 
-2026-10-17, branch `feature/rade-native` after merging TEST (vendored WDSP 2.1.1). Reference: [../WDSP_Guide_Rev_2_1_1.md](../WDSP_Guide_Rev_2_1_1.md).
+2026-10-17, branch `feature/rade-native`, vendored WDSP 2.1.1. **Read again on 2026-12-29 against WDSP 2.2.0**, which this branch now has: what changed is in
+[section 7](#7-what-wdsp-220-changes-here), and nothing here was measured again. Reference: [../WDSP_Guide_Rev_2_2_0.md](../WDSP_Guide_Rev_2_2_0.md); section numbers are the same in both versions unless noted.
 Method: every WDSP call the RADE path makes (`receiver.c`, `transmitter.c`, `rade_native.c`) read against the guide and the
 vendored source, plus small offline experiments with the vendored `libwdsp.a` (tools in `test/rade_native/`, named below).
 Each finding says whether it was **measured**, **read from code**, or **not measured**. No piHPSDR code was changed. Decisions (2026-10-17): `dsp_size` stays 2048; `signal-paths.md`, `filter-lab.md` and `findings.md` corrected for the single RX filter; an RX guard is not built now (section 3, future).
@@ -21,7 +22,7 @@ Also resolved: the "not explained" 1 dB in `signal-paths.md` section 7a (live TX
 
 ## 1. `dsp_size` 2048 costs latency for nothing
 
-`receiver.c:769` and `transmitter.c:920` set `dsp_size = fft_size = 2048`. The guide (5.1, 6.1) gives 64 to 1024 and says the
+`receiver.c` and `transmitter.c` set `dsp_size = fft_size = 2048`. The guide (5.1, 6.1) gives 64 to 1024 and says the
 size sets the latency (64 = 1.33 ms at 48 kHz). WDSP collects a whole `dsp_size` block before it processes one, and again on the
 way out, so the buffering is `2 * dsp_size / rate`: RX `2 * 2048 / 48000` = 85.3 ms, TX `2 * 2048 / 96000` = 42.7 ms.
 That is the 85 ms (RX) and 45 ms (TX) that `signal-paths.md` section 7 lists as "WDSP's other stages, not identified".
@@ -45,8 +46,8 @@ would leave the other modes as they are.
 
 ## 2. The live RX has one filter, not two
 
-`RXAbp1Set()` (`wdsp/RXA.c:988`) runs `bp1` only when AM/SAM, SNB, NR2, NR4, NNR, ANF or NR is on, and `SetRXAMode()` calls it on
-every mode change. `receiver.c:959` does `SetRXABandpassRun(rx->id, 1)` at open, but the later change to DIGU (7) or DIGL (9)
+`RXAbp1Set()` (`wdsp/RXA.c`) runs `bp1` only when AM/SAM, SNB, NR2, NNR, ANF or NR is on, and `SetRXAMode()` calls it on
+every mode change. `receiver.c` does `SetRXABandpassRun(rx->id, 1)` at open, but the later change to DIGU (7) or DIGL (9)
 turns it off again. `wdsp_bp1_state.c` runs piHPSDR's call order: `bp1.run` is 1 after open, **0 after `SetRXAMode(DIGU)`**.
 `wdsp_probe` (and so `filter_lab.py`) forces `bp1` on, which is where the "two in series" came from. The probe's delay
 (128.0 ms) is reproduced with `bp1` on in `wdsp_latency` and is 106.6 ms with it off.
@@ -85,7 +86,7 @@ fading (1 Hz and 5 Hz Doppler spread, same fades for every AGC setting) plus noi
 Medium against off, paired over all 60 runs: -0.017 +- 0.018 (se); better in 16, worse in 6. Long +0.030, slow +0.012, fast -0.017
 (all +- 0.02). So **no sign that switching the AGC off helps, a weak one that medium or fast helps at 6 dB and up, and none that it
 matters at 3 dB**. The engine's slow EMA alone follows a fade worse than the AGC's 2 ms attack. Medium and fast gave identical numbers
-in all 60 conditions although their decays differ (250 and 50 ms, hang 0 in both); I did not find out why. Limits: synthetic fading, V1 only, flat
+in all 60 conditions although their decays differ (250 and 50 ms, hang 0 in both). WDSP 2.2.0's release notes give the likely reason: in 2.1.1 a hang time of 0 recovered with a fixed 100 ms unless the hang threshold was 100, and `wdsp_probe` sets it to 0. Limits: synthetic fading, V1 only, flat
 fading (an earlier 4-fade run with a two-path profile showed no AGC effect at all), and a real receiver also has the wideband NB and AGC-hang settings the operator chose.
 A decisive test needs the **pre-WDSP I/Q** of real overs; the captures hold only the tap after the AGC. Adding a pre-WDSP tap
 (`rx->iq_input_buffer`) would let any WDSP setting be replayed through `wdsp_probe` and `librade`.
@@ -98,7 +99,7 @@ A decisive test needs the **pre-WDSP I/Q** of real overs; the captures hold only
 | 6.3.15: ALC must never be disabled | on, 1 / 10 ms, max gain 0 dB | correct; idle at our level |
 | 6.3.21: CFIR for the openHPSDR new protocol | on for P2 | correct |
 | 6.3.12 / 6.3.22: `SetTXABandpassFreqs`, `TXASetMP` | bp0 edges from `rade_native_wdsp_edges()`, linear phase | correct |
-| 6.3.3: panel select 1 or 2 | 3 (I and Q) | works (`wdsp/patchpanel.c` takes 3; the guide lists 1 and 2 for TXA only) |
+| 6.3.3: panel select 1 or 2 | 3 (I and Q) | works (3 is in the 2.2.0 guide, 0 to 3) |
 | 11.2.4: minimum phase for digital modes | linear | right for RADE: the guide's argument is that demodulators tolerate dispersion; a modem with a 4 ms cyclic prefix does not (`filter-lab.md`: +1 dB with minimum phase) |
 
 **The 1 dB in `signal-paths.md` section 7a is explained.** `alc_p2_chain.py` runs the V1 modem at 0.357 through TXA with the ALC on:
@@ -109,11 +110,23 @@ the ALC takes back every dB) is unchanged.
 
 ## 6. Not used, and why that is fine, or an option
 
-- **Impulse cache** (guide 8.10, `save_impulse_cache`): not used anywhere in piHPSDR. A change of waveform or Invert re-designs the 2048-tap filters; not timed.
+- **Impulse cache**: not used anywhere in piHPSDR, and removed in WDSP 2.2.0. A change of waveform or Invert re-designs the 2048-tap filters; not timed.
 - **WDSP's mic chain** (EQ, leveler, CFC, noise gate, DEXP) is bypassed by design: the vocoder wants a steady natural level, which the engine's leveller gives. A mic EQ or gate before LPCNet would be a new feature, unmeasured.
 - **WDSP's RX audio stages** (EQ, NNR, panel) never see the decoded speech: it enters after WDSP. An NNR pass on FARGAN output is possible in principle; not tried.
 - **Engine FIRs** (6:1 and 1:6, 36 to 48 taps) are not a quality concern: `nbp0` / `bp0` already put 98 dB or more between the modem band and anything those FIRs would have to reject (reasoned from the lab tables, not separately measured).
-- **2.1.1 itself**: the new NNR CW models, the `SetChannelState` change and the portability fixes do not touch this path. The guide's rule that sample flow must continue during a down-slew is met by the end-of-over hold.
+- The guide's rule that sample flow must continue during a down-slew is met by the end-of-over hold.
+
+## 7. What WDSP 2.2.0 changes here
+
+Read from the guide, its release notes and our source on 2026-12-29. **Not measured.**
+
+- **Medium and fast AGC now differ.** A hang time of 0 means no hang, and the gain recovers with the decay time set: 250 ms on medium, 50 ms on fast. So the table in section 4 no longer describes the
+  "medium" and "fast" columns; "off" is not affected. To be repeated before the AGC is discussed again.
+- **`dsp_size` up to 16384 is allowed, above the filters' length too.** The rule "taps at least `dsp_size`" that crashed 2.1.1 (`filter-lab.md`) is gone: the filter uses the larger of the two.
+- **TX output is limited to 1.0** after the output resampler. Our peaks are below that (section 5), so it should not act.
+- **The single RX filter stands:** `RXAbp1Set()` still turns `bp1` off in DIGU and DIGL.
+- **ANF and ANR switched on from the start with a Low Latency filter diverge** (TAPR issue 12). RADE uses linear phase and should have both off anyway.
+- The equaliser point at 0 Hz that made all audio NaN is guarded here by LC-089.
 
 ## Order I would do things in
 

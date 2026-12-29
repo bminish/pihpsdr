@@ -2,9 +2,9 @@
 
 Each antenna's noise floor measured across frequency (LC-025) and what is built on it: the Sum noise ratio, Best's per-arm SNR and its switching rule, and a cheaper way to compute it. Measurements in [test-noisefloor.md](../test-noisefloor.md); the plan in [noise-floor-refactor.md](../noise-floor-refactor.md).
 
-Part of the local-change register: [changes.md](../changes.md).
+Part of the local-change register: [changes.md](../../../changes.md).
 
-> **2026-10-15:** every change in this file is in `upstream/TEST`, except any listed as deferred or dropped in the [register](../changes.md#register): LC-001 to LC-047 since `f05546e3` (2026-10-08) and LC-048 to LC-058 since `07ae1f56` (2026-10-15). The text below is the record of what each is and why; "goes upstream", "for a PR" and "Local" in it describe the state before that. See [upstream-reconcile.md](upstream-reconcile.md).
+> **2026-10-15:** every change in this file is in `upstream/TEST`, except any listed as deferred or dropped in the [register](../../../changes.md#register): LC-001 to LC-047 since `f05546e3` (2026-10-08) and LC-048 to LC-058 since `07ae1f56` (2026-10-15). The text below is the record of what each is and why; "goes upstream", "for a PR" and "Local" in it describe the state before that. See [upstream-reconcile.md](upstream-reconcile.md).
 
 ---
 
@@ -95,7 +95,7 @@ result is the same bit for bit. `div_nf_cmp` goes.
   LT-016: nine data shapes from plain noise to presorted, n = 128 to
   1024). On all 127 captures, replayed in Sum and in Best, the
   `run_ref` output is identical (254 replays). RADE V1 never runs the
-  floor and needs `--pace 20000` to replay repeatably under load (see [tooling.md](tooling.md#lt-005)).
+  floor and needs `--pace 20000` to replay repeatably under load (see [tooling.md](../../../changes/tooling.md#lt-005)).
 - **Cost in place** (a `run_ref` with the call timed on its thread, 61
   captures that run the floor, i7-12700K):
   - At replay pacing on the `powersave` governor (a worker that wakes,

@@ -1,15 +1,21 @@
-# WDSP Guide — Revision 2.1.1 (2026)
-**Author:** Warren C. Pratt, NR0V  
-**Copyright:** © 2016 – 2026 Warren C. Pratt, NR0V  
-**Format:** Machine-Parseable & Human-Verifiable Markdown Reference Manual
+# WDSP Guide — Revision 2.2.0 (December 2026)
+
+A condensed Markdown version of the *WDSP Reference Manual*, Revision 2.2.0, by Warren C. Pratt, NR0V
+(© 2016–2026). The PDF is the authority: `WDSP_Guide__Rev_2_2_0.pdf`, in the `wdsp 2.2.0` folder of
+[TAPR/OpenHPSDR-wdsp](https://github.com/TAPR/OpenHPSDR-wdsp).
 
 ---
 
-## 1. Document Overview & Agentic Quick Reference
+## 1. About this version
 
-This document is the authoritative technical reference manual for the **WDSP** (Warren Pratt Digital Signal Processing) library, Revision 2.1.1 (October 2026). It is engineered for two primary audiences:
-1. **AI / Autonomous Coding Agents:** Every function prototype, argument type, valid range, return code, enumeration value, buffer format, thread-safety rule, and pipeline dependency is explicitly specified for unambiguous code generation and parameter validation.
-2. **Human Systems Engineers & Operators:** Full prose explanations, architectural trade-offs, operational best practices, ASCII signal-flow block diagrams, and mathematical derivations are retained to verify accuracy and completeness against the original PDF manual.
+- Updated from our 2.1.1 version on 2026-12-29. It keeps the prototypes, value ranges, defaults and the reasons that
+  matter when writing code against WDSP. The manual's figures, long derivations and most of its measurements are left out.
+- **Section numbers are the manual's** (§), so a reference works in both. Only this section differs.
+- The prototypes were checked by script against 2.2.0's headers and sources. Calls the manual marks *deprecated* are mostly
+  left out; use the collectives (§ 5.3.27, § 6.3.22).
+- "Refused" means the value is not applied and the old setting stays (§ 3.6).
+- Notes marked **piHPSDR** are ours, not the manual's.
+- What changed since 2.1.1 is in § 16.
 
 ### Library Architecture Summary
 WDSP organizes signal processing into a four-tier hierarchy:
@@ -24,10 +30,10 @@ WDSP organizes signal processing into a four-tier hierarchy:
          +-------------------------+-------------------------+
          |                                                   |
 +-----------------------------------+   +-----------------------------------+
-| Channel [channel 0..31]           |   | Channel [channel 1..31]           |
+| Channel [channel 0..31]           |   | Channel [channel 0..31]           |
 |  - Independent processing thread  |   |  - Independent processing thread  |
 |  - Asynchronous ring buffers      |   |  - Asynchronous ring buffers      |
-|  - Power-of-2 sample rate changes |   |  - Power-of-2 sample rate changes |
+|  - Whole-ratio rate changes       |   |  - Whole-ratio rate changes       |
 |  - Slew-up / slew-down ramps      |   |  - Slew-up / slew-down ramps      |
 +-----------------------------------+   +-----------------------------------+
                  |                                       |
@@ -66,6 +72,8 @@ A **Block** is an individual signal processing algorithm:
 - May have multiple instances inside a unit (e.g., Bandpass Filter 0, 1, 2).
 - Can be shared or reused across units.
 
+Displays (§ 7) and the blocks of § 8 work outside any channel, on streams the console gives them.
+
 ---
 
 ## 3. Operation of the Channel
@@ -74,7 +82,7 @@ A **Block** is an individual signal processing algorithm:
 A channel is instantiated via `OpenChannel(...)`:
 
 ```c
-void OpenChannel (
+int OpenChannel (
     int channel, 
     int in_size, 
     int dsp_size, 
@@ -94,19 +102,27 @@ void OpenChannel (
 #### Parameter Reference
 | Parameter | Type | Valid Range / Format | Description |
 | :--- | :--- | :--- | :--- |
-| `channel` | `int` | `0` to `31` (expandable) | Unique channel identifier. |
-| `in_size` | `int` | Power-of-two (e.g., `64`..`2048`) | Count of complex samples provided to input per exchange call. |
-| `dsp_size` | `int` | Power-of-two (e.g., `64`..`1024`) | Internal DSP buffer size passed through unit blocks. Determines latency & FFT size. |
+| `channel` | `int` | `0` to `31` | Unique channel identifier. Refused if already open. |
+| `in_size` | `int` | Power of two recommended (§ 3.5) | Complex samples given per exchange call. |
+| `dsp_size` | `int` | Power of two, at most `16384`; typically `64`..`1024` | Buffer size passed through the blocks. Sets latency and the filters' FFT size (twice `dsp_size`). |
 | `input_samplerate` | `int` | Samples / sec (e.g., `48000`, `192000`, `384000`, up to `6144000`) | Input sample rate from hardware ADC/DDC. |
-| `dsp_rate` | `int` | Power-of-two ratio relative to in/out | Rate used internally for DSP filtering/processing (`48000` for RX non-FM, `192000` for FM/WBFM, `96000` for TXA). |
-| `output_samplerate` | `int` | Power-of-two ratio relative to in | Rate of samples output to DAC/audio soundcard. |
+| `dsp_rate` | `int` | Whole ratio to the in and out rates, power of two recommended | Rate used internally: `48000` for RX including narrow FM, `192000` or `384000` for WBFM, `96000` for TXA. |
+| `output_samplerate` | `int` | Whole ratio to the in rate | Rate of the output samples. |
 | `type` | `int` | `0` = RXA, `1` = TXA | Unit housed in this channel. |
 | `state` | `int` | `0` = OFF, `1` = ON | Initial operational state. If `1`, starts and slews up when data arrives. |
-| `tdelayup` | `double` | Seconds (e.g., `0.010`) | Delay before starting up-slew ramp. |
-| `tslewup` | `double` | Seconds (e.g., `0.025`) | Raised-cosine up-slew duration. |
-| `tdelaydown` | `double` | Seconds (e.g., `0.000`) | Delay before starting down-slew ramp. |
-| `tslewdown` | `double` | Seconds (e.g., `0.010`) | Raised-cosine down-slew duration. |
+| `tdelayup` | `double` | `0`..`10` s (e.g., `0.010`) | Delay before starting up-slew ramp. |
+| `tslewup` | `double` | `0`..`10` s (e.g., `0.025`) | Raised-cosine up-slew duration. |
+| `tdelaydown` | `double` | `0`..`10` s (e.g., `0.000`) | Delay before starting down-slew ramp. |
+| `tslewdown` | `double` | `0`..`10` s (e.g., `0.010`) | Raised-cosine down-slew duration. |
 | `bfo` | `int` | `0` or `1` | Block For Output: if non-zero, exchange calls block until output is ready. |
+
+Returns `WDSP_OK` (0), or a negative error and the channel is not opened (§ 3.6).
+
+```c
+int CloseChannel (int channel);
+```
+Turn the channel OFF with `SetChannelState(channel, 0, 1)` and stop exchanging first. A close while data flows does not
+hang, but the output then stops without a down-slew.
 
 ---
 
@@ -116,7 +132,7 @@ Controls channel activation, shutdown, and smooth T/R switching:
 ```c
 int SetChannelState (int channel, int state, int dmode);
 ```
-- **Returns:** Prior channel state (`0` or `1`).
+- **Returns:** the prior state (`0` or `1`), or a negative error with nothing changed (§ 3.6).
 - `channel`: Channel ID.
 - `state`: `0` = OFF, `1` = ON.
 - `dmode`:
@@ -147,35 +163,48 @@ int SetChannelState (int channel, int state, int dmode);
    ```
 
 > [!IMPORTANT]
-> **Data Flow Requirement During State Changes:**  
-> Hardware data flow MUST NOT be stopped before a down-slew completes. Without continuous sample delivery to `fexchange`, the channel cannot compute the down-slew or flush buffers.
-> 
-> **Timeout Behavior:**  
-> If dataflow halts while `dmode == 1`, a built-in safety timeout expires after ~100–200 ms (100 iterations of 1 ms), abandoning the flush. To prevent unneeded delays, always maintain sample delivery across state transitions.
+> **Keep data flowing until a down-slew completes.** Without samples the channel can finish neither the slew nor the flush.
+>
+> **Time-Out:** a synchronous turn-off (`dmode == 1`) gives up after 100 ms, measured in time on every system. The exchange
+> is then stopped and the channel flushed anyway, so nothing old comes out at the next turn-on. A down-slew longer than
+> 100 ms is cut short by it even when data flows. If the source can pause, feed zeros at the normal rate instead.
+
+- A turn-off with data flowing and a 5 ms down-slew takes about 9 ms.
+- A turn-on asked for during a turn-off waits for it to finish. Asking for the state the channel already has does nothing.
+- The up-slew begins at the first non-zero sample.
+- **Flushing** clears the blocks' buffers and histories, and returns the AGC's, leveler's and ALC's gains and the SSQL
+  detector to those of a new channel. Kept on purpose: EMNR's noise estimate and the SAM carrier loop.
 
 ---
 
-### 3.3 Dynamic Channel Configuration API
-Primary parameters can be reconfigured dynamically on the control thread:
-
+### 3.3 Setting Other Channel Parameters
 ```c
-void SetDSPBuffsize (int channel, int dsp_size);
-void SetDSPSamplerate (int channel, int dsp_rate);
-void SetInputSamplerate (int channel, int in_rate);
-void SetInputBuffsize (int channel, int in_size);
-void SetOutputSamplerate (int channel, int out_rate);
-void SetAllRates (int channel, int in_rate, int dsp_rate, int out_rate);
-void SetChannelTDelayUp (int channel, double time);
-void SetChannelTSlewUp (int channel, double time);
-void SetChannelTDelayDown (int channel, double time);
-void SetChannelTSlewDown (int channel, double time);
-void SetType (int channel, int type);
+int SetDSPBuffsize (int channel, int dsp_size);
+int SetDSPSamplerate (int channel, int dsp_rate);
+int SetInputSamplerate (int channel, int in_rate);
+int SetInputBuffsize (int channel, int in_size);
+int SetOutputSamplerate (int channel, int out_rate);
+int SetAllRates (int channel, int in_rate, int dsp_rate, int out_rate);
+int SetChannelSizesAndRates (int channel, int in_size, int dsp_size, int in_rate, int dsp_rate, int out_rate);
+int SetChannelTDelayUp (int channel, double time);     // 0..10 s, may be called while data flows
+int SetChannelTSlewUp (int channel, double time);
+int SetChannelTDelayDown (int channel, double time);
+int SetChannelTSlewDown (int channel, double time);
+int SetType (int channel, int type);                   // destroys the unit and builds a new one with default settings
 ```
+Each returns `WDSP_OK` (0) or a negative error with nothing changed (§ 3.6).
 
-> [!NOTE]
-> - `SetDSPBuffsize` and `SetDSPSamplerate` can be called while data is flowing; they internally mute, flush, reconfigure, and slew up smoothly.
-> - `SetInputSamplerate`, `SetInputBuffsize`, `SetOutputSamplerate`, and `SetAllRates` require setting `state = 0` (with `dmode = 1`) before invocation.
-> - `SetType` destroys the existing unit and instantiates a new unit with default settings.
+- Every size, rate and type setter turns the channel OFF, waits, makes the change and restores the prior state. Keep data
+  flowing meanwhile.
+- When the input rate changes with the radio, turn the channel OFF (`dmode == 1`) yourself first: samples at the old rate
+  must not reach the channel at the new one.
+- `SetChannelSizesAndRates` checks only the final configuration and rebuilds once. Needed when a step in between would break
+  the rules of § 3.5; with powers of two the single setters can be called in any order.
+
+> [!IMPORTANT]
+> **Threads.** Make a channel's control calls (open, close, state, these setters, the unit's setters and getters) from one
+> thread at a time: they take no lock against each other, and a rebuild frees memory another call may be using. The
+> exchange functions belong to the data thread and may run meanwhile.
 
 ---
 
@@ -188,14 +217,67 @@ void fexchange0 (int channel, double* in, double* out, int* error);
 ```
 - `in`: Buffer of interleaved `{double I, double Q}` pairs (size = `2 * in_size` doubles).
 - `out`: Buffer of interleaved `{double I, double Q}` pairs (size = `2 * out_size` doubles).
-- `error`: Non-zero if CPU starves or underflow occurs (zeros returned in `out`).
+- `error`: `0`, or one of the exchange errors of § 3.6. Zeros are returned when no output was ready.
 - *Note:* In-place processing is fully supported (`in == out`).
+- While a channel is OFF, an exchange returns at once, without error and **without writing `out`**: in place, the buffer still
+  holds the input.
 
 #### Split Real Float Protocol (`fexchange2`)
 ```c
 void fexchange2 (int channel, INREAL* Iin, INREAL* Qin, OUTREAL* Iout, OUTREAL* Qout, int* error);
 ```
 - Uses separate arrays for I and Q components (typically defined as `float` in `comm.h`). Requires internal conversion overhead.
+
+---
+
+### 3.5 Sizes and Sample Rates
+Checked together by `OpenChannel` and every size or rate setter. Powers of two with power-of-two rate ratios always pass,
+as long as no derived size is smaller than 2. Otherwise all of these must hold:
+
+1. Sizes and rates are greater than zero.
+2. `dsp_size` is a power of two.
+3. Between each pair of the three rates, the larger is a whole multiple of the smaller.
+4. These are whole: input samples per DSP buffer (`dsp_size × in_rate / dsp_rate`, even), output samples per DSP buffer
+   (`dsp_size × out_rate / dsp_rate`, even), and output samples per exchange (`in_size × out_rate / in_rate`).
+5. Twice the larger of `in_size` and the input samples per DSP buffer is a whole multiple of each. At the output, if the
+   samples per exchange are the larger they are a whole multiple of those per DSP buffer; otherwise twice those per DSP
+   buffer is a whole multiple of those per exchange.
+6. No size exceeds 2^24 samples.
+7. `dsp_size` is at most 16384. It may exceed the filters' length (`nc`): each filter then uses `dsp_size`, and returns to its
+   own length when `dsp_size` is lowered.
+
+### 3.6 Return Values and Errors
+Names are in `wdsp.h` (`enum wdspChannelError`, `enum wdspExchangeError`).
+
+| Channel error | Value | Meaning |
+| :--- | :--- | :--- |
+| `WDSP_OK` | 0 | Success |
+| `WDSP_ERR_CHANNEL` | −1 | Channel number not 0..31 |
+| `WDSP_ERR_NOT_OPEN` | −2 | Channel not open |
+| `WDSP_ERR_OPEN` | −3 | `OpenChannel` only: already open |
+| `WDSP_ERR_TYPE` | −4 | Type not 0 or 1, or a filter-length call for the other unit type |
+| `WDSP_ERR_SIZE` | −5 | A size breaks § 3.5 |
+| `WDSP_ERR_RATE` | −6 | A rate breaks § 3.5 |
+| `WDSP_ERR_PARAM` | −7 | Bad state, time (negative, above 10 s, NaN) or filter length (not a power of two, 1..16384) |
+| `WDSP_ERR_THREAD` | −8 | A thread could not be started. After a setter, the change **was** made but the channel is left OFF; call again |
+
+| Exchange error | Value | Meaning |
+| :--- | :--- | :--- |
+| `WDSP_EXCH_OK` | 0 | |
+| `WDSP_EXCH_OVERRUN` | −1 | This input overwrote input not yet taken (`bfo == 0` only) |
+| `WDSP_EXCH_NO_OUTPUT` | −2 | No output ready, zeros returned (`bfo == 0` only) |
+| `WDSP_EXCH_BOTH` | −3 | Both |
+| `WDSP_EXCH_CHANNEL` | −4 | Channel number out of range, nothing exchanged |
+
+- After a refused size or rate the old configuration stays, so a console that goes on with the new buffer size passes the wrong
+  number of samples: check the return values.
+- The unit's own calls (`SetRXA...`, `SetTXA...`, `GetRXA...`) do nothing on a channel that is closed, out of range or of the other
+  type. They return no error; meters return −400.0 and the notch calls −1.
+- A NaN or infinity passed as a `double` is refused. Finite values are limited where they could break something. RXA limits:
+  passband edges ±`dsp_rate`/2; shift ±`in_rate`/2; AGC top and fixed gain −20..+120 dB, slope 0..200; ANF/ANR gain and leakage
+  0..1, taps and delay 1..1024; CTCSS 50..300 Hz; FM limiter −30..+60 dB; FM audio 0 < low < high ≤ `dsp_rate`/2; pan 0..1; EMNR post2
+  values and psi 0..100; NNR mask floor −60..0 dB; SNB asize 1..64, npasses 1..10, pmultmin 0..65; generator magnitudes ±10.
+- An unknown mode, panel select or copy, EMNR method, or ANF/ANR/EMNR position is refused.
 
 ---
 
@@ -207,21 +289,24 @@ Many blocks employ the **FFTW** (Fastest Fourier Transform in the West) library.
 int WDSPwisdom (char* directory);
 char* wisdom_get_status (void);
 ```
-- `WDSPwisdom`:
-  - Returns `0`: Pre-existing wisdom file successfully loaded.
-  - Returns `1`: Wisdom file was newly computed and saved.
-  - Returns `-1`: Error (NULL path or path length > 1023 characters).
-- Call once during host application initialization before opening channels.
-- `wisdom_get_status()` returns a human-readable progress string during initial generation.
+- `WDSPwisdom` returns:
+  - `0`: the file was loaded and holds all 52 transforms WDSP uses.
+  - `1`: transforms were measured (all, or those the file lacked) and the file written, or writing was tried. A failed write is
+    reported only in the messages, and the next start measures again.
+  - `-1`: `directory` is NULL or the path is longer than 1023 characters.
+- The directory is joined straight to the file name `wdspWisdom01`, so it must end with `/`.
+- Call it once at every start, before opening channels, on a thread of its own: making the whole file takes about 12 minutes on one
+  2.1 GHz Xeon core, longer on a small ARM. `wisdom_get_status()` returns the progress as text.
+- See § 15.7 for when a file is not reused.
 
 ---
 
 ## 5. The RXA Receiver Unit
 
-### 5.1 Operating Parameters & Signal Levels
+### 5.1 Channel Parameters & 5.2 Signal Levels
 - **Recommended DSP Rates:**
-  - Non-FM Modes (SSB, CW, AM, Digital): `dsp_rate = 48000`
-  - FM & WBFM Broadcast Modes: `dsp_rate = 192000`
+  - Every mode except FM broadcast, narrow FM included: `dsp_rate = 48000`
+  - WBFM: `dsp_rate = 192000` or `384000`
 - **Buffer Size Trade-Offs:**
   - `dsp_size = 64`: Minimum latency (~1.33 ms at 48 kHz).
   - `dsp_size = 1024`: Minimum CPU overhead.
@@ -233,10 +318,11 @@ char* wisdom_get_status (void);
     ```c
     void SetRXAAGCMaxInputLevel (int channel, double level); // default = 1.0
     ```
+- ANF, ANR, EMNR, NNR and the SNB keep the audio's level in every mode, and leave the audio in both I and Q in AM, SAM, DSB and FM.
 
 ---
 
-### 5.2 RXA Processing Architecture & Signal Paths
+### 5.3 Signal Path, Blocks & APIs
 
 ```
 Raw IQ In [in_rate]
@@ -277,7 +363,7 @@ Raw IQ In [in_rate]
 +------------------------------------+               |
 | 5.3.10 / 5.3.11 FM / WBFM Demod    |               |
 |  - Narrowband FM (De-emphasis, PLL)|               |
-|  - WBFM Stereo (192 kHz)           |               |
+|  - WBFM Stereo (192 / 384 kHz)     |               |
 +------------------------------------+               |
        |                                             |
 +------------------------------------+               |
@@ -333,7 +419,7 @@ Audio Out [out_rate]
 
 ---
 
-### 5.3 Detailed RXA Block Specifications & APIs
+#### RXA blocks
 
 #### 5.3.1 Frequency Shifter
 Complex local oscillator multiplication ($e^{j 2 \pi f_{\text{shift}} t}$) performing frequency translation before decimation. Used for click-tune and fine IF offsets.
@@ -364,13 +450,15 @@ Retrieves calibrated signal and gain levels:
 ```c
 double GetRXAMeter (int channel, int mt);
 ```
-- **Returns:** Level in dBm ($0.0\text{ dBm} \equiv 1.0$ peak magnitude), except `AGC_gain` which returns dB.
+- **Returns:** Level in dBm ($0.0\text{ dBm} \equiv 1.0$ magnitude), except `AGC_gain` in dB. **−400.0 means no reading**: before the first
+  buffer, after a flush, on a closed channel, or for an unknown `mt`. Test for it before adding an offset or negating.
+- Updated once per DSP buffer. Averages use a 100 ms time constant; peaks are held and decay with 100 ms.
 - Meter IDs (`mt`):
-  - `0`: `S_peak` (post-bandpass peak)
+  - `0`: `S_peak` (after the notched bandpass filter; does not change with AGC or volume)
   - `1`: `S_average` (post-bandpass smoothed average)
-  - `2`: `Input_peak` (raw input peak)
+  - `2`: `Input_peak` (whole DSP bandwidth, after the shifter and decimator; not the radio's ADC)
   - `3`: `Input_average` (raw input average)
-  - `4`: `AGC_gain` (current gain reduction in dB)
+  - `4`: `AGC_gain` (the **negative** of the AGC's gain, without the slope; show −`AGC_gain`)
   - `5`: `AGC_peak` (post-AGC peak)
   - `6`: `AGC_average` (post-AGC average)
 
@@ -397,6 +485,7 @@ int RXANBPEditNotch (int channel, int notch, double fcenter, double fwidth, int 
 - Return values: `0` on success, `-1` on error.
 - Notches are indexed consecutively starting from `0`. Deleting a notch slides down higher indices.
 - `fcenter` is specified in absolute RF Hz. WDSP compares `fcenter` against `tunefreq` + `shift` to place notches in the passband.
+- While NNR runs a CW model in a sideband, CW or DIG mode, the notches do not affect what is heard (§ 5.3.20).
 
 #### 5.3.6 Post-Filter Display Sender
 Streams complex samples immediately after the main bandpass filter into an independent Display Unit:
@@ -406,7 +495,7 @@ void SetRXASpectrum (int channel, int flag, int disp, int ss, int LO);
 - `flag`: `0` = OFF, `1` = ON.
 - `disp`: Destination Display Unit ID.
 - `ss`: Sub-span index (usually `0`).
-- `LO`: LO position index (usually `0`).
+- `LO`: must be `0`.
 
 #### 5.3.7 AM Squelch
 Volume-based squelch with raised-cosine transitions and SNR-dependent tail length:
@@ -422,6 +511,9 @@ Envelope detector or PLL-locked synchronous AM carrier detector:
 void SetRXAAMDSBMode (int channel, int sbmode);    // 0 = Both sidebands, 1 = LSB only, 2 = USB only [default = 0]
 void SetRXAAMDFadeLevel (int channel, int levelfade); // 0 = OFF, 1 = ON (replaces carrier during selective fades) [default = 1]
 ```
+- The SAM loop locks in about 15 ms to a carrier within 2 kHz of the passband's centre, then follows it slowly, holds through deep
+  fades, and speeds up while the carrier drifts.
+- With one sideband selected the other is about 28 dB down at 100 Hz, 50 dB at 300 Hz and 60 dB from 1 kHz up. SAM only.
 
 #### 5.3.9 Advanced Voice Squelch (SSQL)
 Speech-presence detection distinguishing human phonemes from white and atmospheric noise:
@@ -434,13 +526,21 @@ void SetRXASSQLTauUnMute (int channel, double tau_unmute);// Unmuting time-const
 
 #### 5.3.10 FM Broadcast Stereo Demodulator
 Wideband FM stereo decoder for broadcast signals (88–108 MHz):
-- **Mandatory Requirements:** `SetRXAMode(channel, 12)`, `dsp_rate = 192000`, `input_samplerate >= 192000`.
-- Bandpass filters are bypassed internally to preserve full 180 kHz MPX bandwidth.
+- **Requirements:** `SetRXAMode(channel, 12)`; `dsp_rate` of 192000 or 384000; `input_samplerate` at least `dsp_rate`.
+- The passband filters are bypassed. At 384K a fixed ±128 kHz input filter is used; at 192K the decimator limits it to about ±90 kHz.
+- 384K carries the whole signal and is recommended if the processor allows (about twice the work): at full modulation 55 to 65 dB of
+  separation and −61 to −67 dB THD+N, against 36 dB and −39 to −44 dB at 192K. 192K can be cleaner with a strong station 200 kHz away.
+- ANF, ANR, EMNR, NNR and the SNB do not run in this mode, whatever their run calls say.
+- It has its own squelch, judging the signal's quality ahead of the demodulator. Use no other.
+
 ```c
 void SetRXAWBFMdmph (int channel, int dmph_run, int dmph_continent);
 // dmph_run: 1 = De-emphasis ON, 0 = OFF [default = 1]
 // dmph_continent: 0 = North America (75 us), 1 = Europe (50 us) [default = 0]
-int GetRXAWBFMStereoIndicator (int channel); // Returns 1 if 19 kHz pilot / stereo detected, 0 otherwise
+int GetRXAWBFMStereoIndicator (int channel); // Returns 1 if stereo detected, 0 otherwise
+void SetRXAWBFMSQThreshold (int channel, double threshold); // Quality in dB that opens the squelch [-10..+50, default = 8]
+                                                            // closes 3 dB lower; at -10 it never closes
+double GetRXAWBFMSignalQuality (int channel); // -10..+50 dB, averaged over about 30 ms; noise alone reads about -6
 ```
 
 #### 5.3.11 Narrowband FM Demodulator & 5.3.12 FM Squelch
@@ -456,6 +556,9 @@ void SetRXAFMSQRun (int channel, int run);                // FM squelch (0 = OFF
 void SetRXAFMSQThreshold (int channel, double threshold); // Squelch threshold [1.0 to 0.01]:
                                                           // threshold = pow(10.0, -2.0 * slider / 100.0)
 ```
+- Works as well at a `dsp_rate` of 48000 as at 192000, for a quarter of the processing.
+- FM Squelch acts only in FM mode, and starts muted when FM is entered. A passband of Carson's bandwidth can make it close on
+  loud high-pitched test tones; ±(deviation + 2 × highest audio frequency) avoids that, for about 5 dB of sensitivity.
 
 #### 5.3.13 Spectral Noise Blanker (SNB)
 Linear Predictive Coding (LPC) impulse blanker:
@@ -463,44 +566,61 @@ Linear Predictive Coding (LPC) impulse blanker:
 - Compares error $e(m) = y(m) - \hat{y}(m)$ against threshold to detect impulse bursts.
 - Replaces corrupted samples by solving linear equations derived from coefficients $a_k$.
 ```c
-void SetRXASNBARun (int channel, int run); // 0 = OFF, 1 = ON [default = 0]
+void SetRXASNBARun (int channel, int run);  // 0 = OFF, 1 = ON [default = 0]
+void SetRXASNBAk1 (int channel, double k1); // first threshold, x median residual power [default = 8.0]
+void SetRXASNBAk2 (int channel, double k2); // detection threshold, x mean residual power [default = 40.0; was 20 in 2.1.1]
+void SetRXASNBAOutputBandwidth (int channel, double flow, double fhigh); // set by the collectives
 ```
-> [!NOTE]
-> SNB is automatically bypassed when Neural Noise Reduction (NNR) CW models are active.
+- A smaller `k2` finds smaller impulses but starts to replace the pitch pulses of voiced speech.
+- Runs in LSB, USB, CWL, CWU, DIGL, DIGU, AM, SAM and DSB only, and not while NNR runs a CW model in the sideband, CW and DIG modes.
+- Works at 12 kHz inside. It needs a DSP rate of 12 kHz × 2ⁿ (or 8, 16, 32 kHz with larger buffers); at others the signal passes unchanged.
 
 #### 5.3.14 & 5.3.15 RX Equalizer (Continuous-Gain & Higher-Degree Splines)
 Interpolates continuous gain across arbitrary frequency points:
 ```c
 void SetRXAEQRun (int channel, int run);                   // 0 = OFF, 1 = ON [default = 0]
 void SetRXAEQWintype (int channel, int wintype);           // 0 = Blackman-Harris 4, 1 = BH7, 2 = Kaiser [default = 2]
-void SetRXAEQCtfmode (int channel, int mode);              // 0 = 4th-power rolloff, 1 = flat outside band [default = 0]
+void SetRXAEQCtfmode (int channel, int mode);              // 0 = steep cutoff outside the profile, 1 = end gains held [default = 0]
 void SetRXAEQProfile (int channel, int nfreqs, double* F, double* G);
 ```
 - `F`: Array of frequencies in Hz. `F[0]` is UNUSED. Points stored in `F[1]` through `F[nfreqs]`.
 - `G`: Array of gains in dB. `G[0]` is PREAMP gain applied to all frequencies. Points in `G[1]` through `G[nfreqs]`.
+- With mode 0 the lowest and highest frequencies are **cutoffs**, whatever their gain: from 300 to 3000 Hz, about −52 dB at 250 Hz and
+  −20 dB at 3100 Hz.
+- At least two frequencies; NaN and infinity are refused.
+- Not run while NNR runs a CW model in the sideband, CW and DIG modes.
+
+> [!WARNING]
+> **piHPSDR: a point at 0 Hz.** WDSP 2.2.0 accepts it, divides 0 by 0, and every output sample is NaN, on RX and TX (TAPR issue 11). Our
+> `eq.c` has a guard (LC-089). The manual does not mention it.
+
 - Higher-Degree NURBS Curve Control:
   ```c
   void SetRXAEQCurve (int channel, int degree, int r, int umethod);
   // degree: 0 = legacy linear, 1 = linear with draw, 2..16 = B-spline degree
   // r: 0 = unweighted B-spline, 1 = rational NURBS with weights
   // umethod: 0 = chordal based on CP positions, 1 = uniform knots
-  void SetRXAEQWeights (int channel, int ncp, double* weights); // 0.0 < weights[i] < 100.0
-  void GetRXAEQDraw (int channel, double* X, double* Y);        // Returns 1024 polyline (Hz, dB) points
+  void SetRXAEQWeights (int channel, int ncp, double* weights); // weights > 0 (checked), < 100 (practical limit)
+  void GetRXAEQDraw (int channel, double* X, double* Y);        // 1024 points; X is a FRACTION OF NYQUIST (0..1),
+                                                                // multiply by dsp_rate/2 for Hz
   ```
 
 #### 5.3.16 Automatic Gain Control (WCPAGC)
 Full-featured DSP AGC engineered with zero overshoot, dual-decay impulse immunity, and hang:
 - **Zero Overshoot:** Internal lookahead delay prevents DAC clipping and audio thumps.
 - **Dual Decay:** Differentiates speech decays from impulse key-clicks; key-clicks decay quickly without deafening receiver.
-- **Hang Architecture:** Freezes decay gain during conversational pauses.
+- **Hang:** only after a signal above the hang level. The gain holds for the hang time, then recovers with a fixed 100 ms time
+  constant. After a weaker signal it recovers with the decay time constant.
+- **Look-ahead:** the audio is delayed by four times the attack time constant (4 ms), with the AGC off too.
 
 ```c
 void SetRXAAGCMode (int channel, int mode);
 // mode: 0 = OFF (fixed gain), 1 = LONG, 2 = SLOW, 3 = MED, 4 = FAST, 5 = CUSTOM [default = 3]
+// decay: LONG 2000, SLOW 500, MED 250, FAST 50 ms. MED and FAST set the hang time to 0 and leave the hang threshold.
 
-void SetRXAAGCAttack (int channel, int attack);     // Attack time constant in ms [default = 1]
-void SetRXAAGCDecay (int channel, int decay);       // Decay time constant in ms [default = 250]
-void SetRXAAGCHang (int channel, int hang);         // Hang hold time in ms [default = 250]
+void SetRXAAGCAttack (int channel, int attack);     // Attack time constant, 1..10 ms [default = 1]
+void SetRXAAGCDecay (int channel, int decay);       // Decay time constant, 1..100000 ms [default = 250]
+void SetRXAAGCHang (int channel, int hang);         // Hang time, 0..100000 ms, 0 = no hang [default = 0]
 void SetRXAAGCSlope (int channel, int slope);       // 10 * Slope in dB [default = 35 => 3.5 dB]
 void SetRXAAGCFixed (int channel, double fixed_agc);// Fixed gain in dB when mode == 0 [default = 60.0]
 void SetRXAAGCTop (int channel, double max_agc);    // Maximum AGC gain (Threshold) in dB [-20..+120 dB, default = 80]
@@ -513,7 +633,7 @@ void GetRXAAGCThresh (int channel, double* thresh, double size, double rate);
 // Hang Level on Panadapter / Slider
 void SetRXAAGCHangLevel (int channel, double hanglevel);   // Bandscope dBm level
 void GetRXAAGCHangLevel (int channel, double* hanglevel);
-void SetRXAAGCHangThreshold (int channel, int hangthreshold); // Slider value [0..100]
+void SetRXAAGCHangThreshold (int channel, int hangthreshold); // Slider value [0..100, 100 = no hang]
 void GetRXAAGCHangThreshold (int channel, int* hangthreshold);
 ```
 
@@ -524,10 +644,16 @@ void SetRXAANFRun (int channel, int run);                  // 0 = OFF, 1 = ON [d
 void SetRXAANFTaps (int channel, int taps);                // Number of FIR taps [default = 64]
 void SetRXAANFDelay (int channel, int delay);              // Delay samples [default = 16]
 void SetRXAANFGain (int channel, double gain);             // LMS adaptation gain [1e-6..1e-3, default = 1e-4]
-void SetRXAANFLeakage (int channel, double leakage);       // Variable leakage factor [0.001..1.0, default = 0.1]
+void SetRXAANFLeakage (int channel, double leakage);       // Leakage [0.001..1.0, default = 0.1]; small effect
 void SetRXAANFVals (int channel, int taps, int delay, double gain, double leakage);
 void SetRXAANFPosition (int channel, int position);        // 0 = Pre-AGC, 1 = Post-AGC [default = 0]
 ```
+- Taps and delay are 1..1024 samples at the DSP rate; the defaults are for 48000.
+- Changing taps or delay restarts the adaptation; gain and leakage do not. The same holds for NR.
+
+> [!WARNING]
+> **piHPSDR:** with ANF or ANR already on when a channel starts with a Low Latency filter, the adaptation diverges: a burst of about 11
+> times the normal level, and ANF still not working after 26 s in our test (TAPR issue 12, open, not fixed here). Linear Phase is not affected.
 
 #### 5.3.18 LMS Noise Reduction (NR)
 Variable-Leak LMS adaptive FIR filter configured for correlation enhancement (noise rejection):
@@ -536,7 +662,7 @@ void SetRXAANRRun (int channel, int run);                  // 0 = OFF, 1 = ON [d
 void SetRXAANRTaps (int channel, int taps);                // Filter taps [default = 64]
 void SetRXAANRDelay (int channel, int delay);              // Decorrelation delay samples [default = 16]
 void SetRXAANRGain (int channel, double gain);             // Adaptation step size [default = 1e-4]
-void SetRXAANRLeakage (int channel, double leakage);       // Leak rate [default = 0.1]
+void SetRXAANRLeakage (int channel, double leakage);       // Leakage [default = 0.1]; small effect
 void SetRXAANRVals (int channel, int taps, int delay, double gain, double leakage);
 void SetRXAANRPosition (int channel, int position);        // 0 = Pre-AGC, 1 = Post-AGC [default = 0]
 ```
@@ -546,21 +672,28 @@ Frequency-domain Short-Time Spectral Amplitude (STSA) estimator based on Ephraim
 ```c
 void SetRXAEMNRRun (int channel, int run);                 // 0 = OFF, 1 = ON [default = 0]
 void SetRXAEMNRgainMethod (int channel, int method);
-// method: 0 = Gaussian linear, 1 = Gaussian log, 2 = Gamma distribution [default], 3 = Trained neural algorithm
+// method: 0 = Gaussian linear, 1 = Gaussian log, 2 = Gamma distribution [default], 3 = Trained (table-based)
 void SetRXAEMNRnpeMethod (int channel, int method);
 // method: 0 = OSMS (Optimal Smoothing Min Statistics), 1 = MMSE, 2 = NSTAT (Non-stationary) [default = 0]
 void SetRXAEMNRPosition (int channel, int position);       // 0 = Pre-AGC, 1 = Post-AGC [default = 0]
 void SetRXAEMNRtrainZetaThresh (int channel, double thresh);// Trained mode SNR threshold [-5.0..+5.0, default = -0.5]
 void SetRXAEMNRtrainT2 (int channel, double t2);           // Trained mode weak-signal threshold [0.02..0.30, default = 0.20]
+                                                           // works through the AEPF, below its zetathresh only
 
 // Psychoacoustic Post-Processing & Artifact Removal
-void SetRXAEMNRaeRun (int channel, int run);               // Artifact-Elimination Post-Filter (AEPF) [default = 1 (ALWAYS ON)]
+void SetRXAEMNRaeRun (int channel, int run);               // Artifact-Elimination Post-Filter (AEPF) [default = 1 (leave ON)]
+void SetRXAEMNRaeZetaThresh (int channel, double zetathresh); // output/input power below which gains are smoothed [default = 0.60]
+void SetRXAEMNRaePsi (int channel, double psi);            // half-width of the smoothing, bins [0..100, default = 20]
 void SetRXAEMNRpost2Run (int channel, int run);            // Psychoacoustic comfort noise injection [default = 0]
 void SetRXAEMNRpost2Nlevel (int channel, double nlevel);   // Injection level [0.0..100.0, default = 15.0]
 void SetRXAEMNRpost2Factor (int channel, double factor);   // Noise mix: 0.0 = original background, 100.0 = shaped white noise [default = 15.0]
-void SetRXAEMNRpost2Rate (int channel, double tc);         // White noise syllable fade time-constant [seconds, default = 5.0]
+void SetRXAEMNRpost2Rate (int channel, double tc);         // White noise syllable fade time-constant [seconds, 0.2 or more, default = 5.0]
 void SetRXAEMNRpost2Taper (int channel, int taper);        // High-frequency rolloff taper [0..100, default = 12 for SSB]
 ```
+- **Position** (measured with OSMS, AGC on MED): after the AGC copes better with noise that rises suddenly; before it, with strong
+  signals that come and go (after the AGC, up to 20 dB more background for about 2 s when one ends).
+- A `calculus` or `zetaHat.bin` file in the working directory is used in preference to the built-in tables, if complete and valid.
+  Remove a `calculus` file older than 2.2.0: its tables were less accurate.
 
 #### 5.3.20 Deep Neural Network Noise Reduction (NNR)
 State-of-the-art Deep Filtering neural network trained specifically on real-world off-air HF signals and amateur SSB/CW transmissions:
@@ -574,10 +707,13 @@ State-of-the-art Deep Filtering neural network trained specifically on real-worl
 ```c
 void SetRXANNRRun (int channel, int setit);              // 0 = OFF, 1 = ON [default = 0]
 void SetRXANNRMaskFloor (int channel, double floor_db);   // Floor limit [-10.0 to -50.0 dB, default = -25.0 dB]
-int SetRXANNRModel (int channel, int slot);               // Select slot 0..3. Returns active slot.
+int SetRXANNRModel (int channel, int slot);               // Slot 0..7. Returns the slot in use.
 int GetRXANNRModel (int channel);                         // Query active model slot
-void SetNNRModelPathSlot (int slot, const char* path);    // Custom model binary path override
+void SetNNRModelPathSlot (int slot, const char* path);    // Slot 0..7; before the channel is created
 ```
+- Slots 4 to 7 are empty until a file fills them. The library looks for `wdsp_nnr_<slot>.bin` in the working directory.
+- For speech and CW, not music. Needs a DSP rate that is a multiple of 16 kHz; at any other it turns itself off and stays off.
+- In AM and SAM its input is DC-blocked, so the audio has no carrier and the AGC peak and average meters read without it.
 
 > [!IMPORTANT]
 > **CW Model Architecture & Second Bandpass Filter:**  
@@ -589,6 +725,7 @@ Secondary FIR bandpass filter used for clean audio shaping in AM/SAM and wheneve
 ```c
 void SetRXABandpassWindow (int channel, int wintype); // 0 = BH4, 1 = BH7 [default = 1]
 ```
+WDSP turns this filter on and off itself.
 
 #### 5.3.22 Scope / Phase Display Sender
 Siphons post-processing time-domain samples for oscilloscopes and phase monitors:
@@ -610,20 +747,33 @@ void SetRXASPCWRun (int channel, int run);                // 0 = OFF, 1 = ON [de
 void SetRXASPCWSelection (int channel, int selection);
 // selection: 0 = Double-Pole (high-Q FIR), 1 = Matched (max SNR), 2 = Gaussian (zero ringing), 3 = Bi-Quad (legacy IIR)
 void SetRXASPCWFreq (int channel, double freq);           // Center pitch in Hz [default = 600.0]
-void SetRXASPCWBandwidth (int channel, double bw);        // -6dB bandwidth in Hz [default = 100.0, typical 20..150]
+void SetRXASPCWBandwidth (int channel, double bw);        // -6 dB bandwidth in Hz [default = 100.0]; Bi-Quad: about -3 dB
 void SetRXASPCWGain (int channel, double gain);           // Linear multiplier gain [default = 2.0]
 ```
+- For a CW signal near the noise, **bandwidth matters far more than the filter**: about the speed in WPM (20 Hz at 20 WPM). 50 Hz then gives up
+  3 to 4.6 dB, 100 Hz 6 to 7.6 dB. Twice the speed smears the elements less, for 2 to 3.7 dB.
+- At 20 Hz, 20 WPM, 600 Hz tone, 48 kHz:
+
+  | Filter | S/N against the best possible | 100 Hz away | Delay |
+  | :--- | :--- | :--- | :--- |
+  | Bi-Quad | −1.1 dB | −44 dB | 24 ms |
+  | Double-Pole | −1.3 dB | −25 dB | 27 ms |
+  | Gaussian | −0.4 dB | −94 dB | 75 ms (30 ms at 50 Hz) |
+  | Matched | −0.3 dB | −26 dB | 30 ms |
+
+- The Double-Pole is about 3.2 dB quieter at the same gain; give it 1.41 times the gain. Narrowest Gaussian: 1.65 Hz at 48000.
 
 #### 5.3.25 Dolly RTTY Peaking Filter
 Multi-peak filter bank tuned for dual-tone FSK/RTTY demodulation:
 ```c
 void SetRXAmpeakRun (int channel, int run);               // 0 = OFF, 1 = ON [default = 0]
-void SetRXAmpeakNpeaks (int channel, int npeaks);         // Number of peaks [default = 2]
-void SetRXAmpeakFilEnable (int channel, int fil, int enable); // Enable peak [fil = 0 or 1]
+void SetRXAmpeakNpeaks (int channel, int npeaks);         // Number of peaks [1..16, default = 2]
+void SetRXAmpeakFilEnable (int channel, int fil, int enable); // Enable peak [fil = 0..npeaks-1]
 void SetRXAmpeakFilFreq (int channel, int fil, double freq);  // Defaults: fil 0 = 2125.0 Hz, fil 1 = 2295.0 Hz
 void SetRXAmpeakFilBw (int channel, int fil, double bw);      // Bandwidth in Hz [default = 75.0]
 void SetRXAmpeakFilGain (int channel, int fil, double gain);  // Linear gain [default = 1.0]
 ```
+The output is the sum of the enabled filters: ON with none enabled is silent.
 
 #### 5.3.26 Audio Output Patch Panel
 Configures routing, channel balance, panning, and mono/binaural mapping:
@@ -649,8 +799,9 @@ void RXASetPassband (int channel, double f_low, double f_high);
 // Sets passband limits across Notched Bandpass Filter, secondary Bandpass Filter 2, and S-meter.
 // Mandatory for CW NNR models!
 
-void RXASetNC (int channel, int nc);
-// Sets impulse response length across all RX filters. Must be power of two >= dsp_size (recommended >= 2048).
+int RXASetNC (int channel, int nc);
+// Impulse response length of the RX filters: power of two, at most 16384 [default = 2048, recommended minimum].
+// A filter uses the larger of nc and dsp_size, so the order of this call and SetDSPBuffsize does not matter.
 
 void RXASetMP (int channel, int mp);
 // mp: 0 = Linear Phase, 1 = Low Latency (Minimum Phase).
@@ -661,7 +812,7 @@ void RXASetMP (int channel, int mp);
 
 ## 6. The TXA Transmitter Unit
 
-### 6.1 Channel Parameters & Signal Characteristics
+### 6.1 Channel Parameters & 6.2 Signal Characteristics
 - **Recommended DSP Rate:** `dsp_rate = 96000` for all transmission modes.
 - **Buffer Sizes:** `dsp_size` typically `64` (minimum latency) to `1024` (low CPU load).
 - **Default Slew Timings:**
@@ -669,11 +820,12 @@ void RXASetMP (int channel, int mp);
   - `tdelaydown = 0.000` s, `tslewdown = 0.010` s
 - **Signal Scaling:**
   - Audio Mic Input: Peak magnitude $\times$ Mic Gain $\approx 1.0 \equiv 0\text{ dBV}$.
-  - RF Output: Interleaved complex $\{I, Q\}$ baseband signal with peak magnitude $\le 1.0$.
+  - RF Output: Interleaved complex $\{I, Q\}$ baseband signal with peak magnitude $\le 1.0$. The last step, after the output resampler, scales
+    any sample above 1.0 back to 1.0, keeping its phase. A console converting to integers should still limit to ±1.0.
 
 ---
 
-### 6.2 TXA Signal Flow Architecture
+### 6.3 Signal Path, Blocks & APIs
 
 ```
 Mic Audio In (I or Q selected in PatchPanel)
@@ -693,7 +845,7 @@ Mic Audio In (I or Q selected in PatchPanel)
        +---> [ Tap: Mic Meter (Peak & Average) ]
        |
 +------------------------------------+
-| 6.3.10 Phase Rotator               | (4 all-pass stages, minimizes speech asymmetry)
+| 6.3.10 Phase Rotator               | (8 all-pass stages, minimizes speech asymmetry)
 +------------------------------------+
        |
 +------------------------------------+
@@ -789,7 +941,7 @@ Transmitter Complex IQ Out [out_rate]
 
 ---
 
-### 6.3 Detailed TXA Block Specifications & APIs
+#### TXA blocks
 
 #### 6.3.1 Resamplers
 Converts `input_samplerate` to `dsp_rate` (96 kHz), and `dsp_rate` to `output_samplerate`. Fully automated based on channel parameters.
@@ -806,10 +958,14 @@ Converts `input_samplerate` to `dsp_rate` (96 kHz), and `dsp_rate` to `output_sa
   void SetTXAPreGenSweepFreq (int channel, double freq1, double freq2);
   void SetTXAPreGenSweepRate (int channel, double rate);
   void SetTXAPreGenPulseMag (int channel, double mag);
-  void SetTXAPreGenPulseFreq (int channel, double freq);       // Pulse recurrence rate in Hz [default = 0.25]
-  void SetTXAPreGenPulseDutyCycle (int channel, double dc);     // 0.0 < dc < 1.0 [default = 0.25]
-  void SetTXAPreGenPulseToneFreq (int channel, double freq);   // Burst tone Hz [default = 1000.0]
-  void SetTXAPreGenPulseTransition (int channel, double transtime); // Raised-cosine edge time [default = 0.002 s]
+  void SetTXAPreGenPulseFreq (int channel, double freq);       // Pulse recurrence rate in Hz [default = 2.0]
+  void SetTXAPreGenPulseDutyCycle (int channel, double dc);     // 0.0..1.0 [default = 0.25]
+  void SetTXAPreGenPulseToneFreq (int channel, double freq);   // Burst tone Hz [default = 600.0]
+  void SetTXAPreGenPulseTransition (int channel, double transtime); // Raised-cosine edge time [default = 0.005 s]
+  void SetTXAPreGenSawtoothMag (int channel, double mag);      // -mag to +mag
+  void SetTXAPreGenSawtoothFreq (int channel, double freq);    // [default = 500.0]
+  void SetTXAPreGenTriangleMag (int channel, double mag);
+  void SetTXAPreGenTriangleFreq (int channel, double freq);    // [default = 500.0]
   ```
 - **PostGen (RF carrier, Tune, and Two-Tone Test):**
   ```c
@@ -840,7 +996,7 @@ Converts `input_samplerate` to `dsp_rate` (96 kHz), and `dsp_rate` to `output_sa
 Routes audio from physical soundcard buffers and establishes microphone gain:
 ```c
 void SetTXAPanelRun (int channel, int run);       // 0 = OFF, 1 = ON [default = 1]
-void SetTXAPanelSelect (int channel, int select); // 1 = Q channel, 2 = I channel [default = 2]
+void SetTXAPanelSelect (int channel, int select); // 0 = neither, 1 = Q, 2 = I, 3 = both [default = 2]
 void SetTXAPanelGain1 (int channel, double gain); // Linear mic gain multiplier [default = 1.0]
 ```
 
@@ -849,7 +1005,12 @@ Monitors signal levels across every stage in the transmitter chain:
 ```c
 double GetTXAMeter (int channel, int mt);
 ```
-- **Returns:** Level in dBV ($0.0\text{ dBV} \equiv 1.0$ peak magnitude), except `Leveler_Gain`, `CFC_Gain`, and `ALC_Gain` which return gain in dB.
+- **Returns:** Level in dBV ($0.0\text{ dBV} \equiv 1.0$ magnitude), except the three gains, in dB. −400.0 means no reading: before the first audio, while
+  the channel is off, for a block that is not running, or for an unknown `mt`.
+- `Leveler_Gain` and `ALC_Gain` are the **negative** of the gain applied. ALC compression is `ALC_Gain` plus the ALC's maximum gain.
+  `CFC_Gain` is the compression at the most compressed frequency; at or below 0 dB nothing is limited.
+- As far as the CFC the audio is real, so a steady tone reads 3 dB less on the average than on the peak.
+- Set the mic gain so that speech peaks near 0 dB on `MIC_Peak`; ALC compression should be near 0 dB most of the time.
 - Meter IDs (`mt`):
   - `0`: `MIC_Peak`, `1`: `MIC_Average`
   - `2`: `EQ_Peak`, `3`: `EQ_Average`
@@ -872,12 +1033,13 @@ Continuous-gain minimum-phase FIR equalizer:
 ```c
 void SetTXAEQRun (int channel, int run);                   // 0 = OFF, 1 = ON [default = 0]
 void SetTXAEQWintype (int channel, int wintype);           // 0=BH4, 1=BH7, 2=Kaiser [default = 2]
-void SetTXAEQCtfmode (int channel, int mode);              // 0=4th-power rolloff, 1=flat outside band [default = 0]
+void SetTXAEQCtfmode (int channel, int mode);              // 0=steep cutoff outside the profile, 1=end gains held [default = 0]
 void SetTXAEQProfile (int channel, int nfreqs, double* F, double* G);
 void SetTXAEQCurve (int channel, int degree, int r, int umethod);
 void SetTXAEQWeights (int channel, int ncp, double* weights);
-void GetTXAEQDraw (int channel, double* X, double* Y);     // 1024 polyline (Hz, dB) points
+void GetTXAEQDraw (int channel, double* X, double* Y);     // 1024 points, X a FRACTION OF NYQUIST (0..1)
 ```
+The rules and the 0 Hz warning of § 5.3.14 apply. The length is fixed at 16384 (or `dsp_size` if larger).
 
 #### 6.3.8 FM Pre-emphasis
 Applies standard +6 dB/octave (+20 dB/decade) pre-emphasis curve between 300 and 3000 Hz:
@@ -885,6 +1047,7 @@ Applies standard +6 dB/octave (+20 dB/decade) pre-emphasis curve between 300 and
 void SetTXAFMEmphPosition (int channel, int position);
 // position: 0 = Before Leveler/CFC/ALC; 1 = After Leveler/CFC/ALC [default = 1]
 ```
+On speech limited by the ALC, at 5000 Hz deviation, position 1 reached 2609 Hz peak deviation and position 0 4871 Hz.
 
 #### 6.3.9 Audio Leveler
 Slow-acting syllable AGC normalizing vocal dynamics prior to compression:
@@ -893,24 +1056,26 @@ Slow-acting syllable AGC normalizing vocal dynamics prior to compression:
 - Maximum Gain: $+5.0\text{ dB}$ (prevents boosting ambient background noise).
 ```c
 void SetTXALevelerSt (int channel, int state);        // 0 = OFF, 1 = ON [default = 0]
-void SetTXALevelerAttack (int channel, int attack);   // ms [default = 1]
-void SetTXALevelerDecay (int channel, int decay);     // ms [default = 500]
-void SetTXALevelerTop (int channel, double maxgain);  // Max gain in dB [default = 5.0]
+void SetTXALevelerAttack (int channel, int attack);   // 1..10 ms [default = 1]
+void SetTXALevelerDecay (int channel, int decay);     // 1..100000 ms [default = 500]
+void SetTXALevelerTop (int channel, double maxgain);  // Max gain in dB [-60..+120, default = 5.0]
 ```
+Turned on while transmitting, it starts with 6 ms of silence. `SetTXALevelerHang` exists but has no effect.
 
 #### 6.3.10 Phase Rotator
-All-pass filter cascade (4 stages) that alters differential phase relationships across frequencies to make speech waveforms symmetrical:
+All-pass filter cascade (8 stages by default) that alters differential phase relationships across frequencies to make speech waveforms symmetrical:
 - Eliminates voice asymmetry without altering frequency spectrum.
-- Increases average transmitted power by 2–15% without increasing peak DAC levels.
+- Typically improves asymmetry by 2 to 16 percentage points.
 ```c
 void SetTXAPHROTRun (int channel, int run);               // 0 = OFF, 1 = ON [default = 0]
 void SetTXAPHROTCorner (int channel, double frequency);   // All-pass 90-degree corner Hz [50..2000 Hz, default = 338.0]
-void SetTXAPHROTNstages (int channel, int nstages);       // Cascaded stages [default = 4]
+void SetTXAPHROTNstages (int channel, int nstages);       // Cascaded stages [1..64, default = 8]
 void SetTXAPHROTReverse (int channel, int reverse);       // 1 = Invert polarity (180 deg) before filter [default = 0]
 
 // Automatic Corner Frequency Optimizer
 void SetTXAPHROTAutoMode (int channel, int autoMode);     // 1 = Enable A/B optimizer search, 0 = Disable [default = 0]
 void SetTXAPHROTAutoReset (int channel);                  // Reset search to 338.0 Hz default
+// Each trial lasts 15 s; convergence from cold takes 3 to 5 minutes. A corner change is click-free.
 
 // Asymmetry Telemetry Display
 void GetTXAPHROTAsymmetry (
@@ -933,34 +1098,42 @@ void SetTXACFCOMPGprofile (int channel, int nfreqs, double* F, double* G); // In
 void SetTXACFCOMPEprofile (int channel, int nfreqs, double* F, double* E); // Independent Post-EQ curve
 void SetTXACFCOMPprofile (int channel, int nfreqs, double* F, double* G, double* E); // Legacy shared-frequencies call
 
-void SetTXACFCOMPPrecomp (int channel, double precomp);   // Broadband offset compression in dB [default = 0.0]
+void SetTXACFCOMPPrecomp (int channel, double precomp);   // Broadband extra compression in dB [-60..+60, default = 0.0]
 void SetTXACFCOMPPeqRun (int channel, int run);           // Post-EQ enable (0 = OFF, 1 = ON) [default = 0]
-void SetTXACFCOMPPrePeq (int channel, double prepeq);     // Post-EQ broadband pre-gain in dB [default = 0.0]
+void SetTXACFCOMPPrePeq (int channel, double prepeq);     // Post-EQ broadband pre-gain in dB [-60..+60, default = 0.0]
 
 // Higher-Degree NURBS Spline Control
 void SetTXACFCOMPCompCurve (int channel, int deg, int r, int umethod);
 void SetTXACFCOMPCompWeights (int channel, int nfreq, double* weights);
-void GetTXACFCOMPCompDraw (int channel, double* X, double* Y); // 1024 polyline points
+void GetTXACFCOMPCompDraw (int channel, double* X, double* Y); // 1024 points, X in Hz here
 
 void SetTXACFCOMPPeqCurve (int channel, int deg, int r, int umethod);
 void SetTXACFCOMPPeqWeights (int channel, int nfreq, double* weights);
 void GetTXACFCOMPPeqDraw (int channel, double* X, double* Y);
 
+// FFT size: 2048, 4096, 8192 or 16384 [default = 4096]. Returns WDSP_OK or an error (3.6)
+int SetTXACFCOMPFFTSize (int channel, int fsize);
+
 // Display Compression Depth
 void GetTXACFCOMPDisplayCompression (int channel, double* comp_values, int* ready);
-// Returns exactly 1025 decibels values from DC to fs/2. ready is 1 if updated data available.
+// Always 1025 dB values from DC to fs/2, each the largest among the bins it covers. ready is 1 if new.
 ```
+- Compression below 0 dB counts as 0 dB. Outside the profile, the end values are held.
+- **Delay** is `fsize − min(dsp_size, fsize/4)` samples. At 96 kHz: 4096 gives 32 to 42 ms and separates components about 60 Hz apart; 16384 gives
+  160 to 170 ms and 14 Hz. 2.1.1 was fixed at 16384.
+- A change of FFT size changes the energy per bin, so the pre-compression needs adjusting too.
 
 #### 6.3.12 Bandpass Filters (Filter 0, 1, 2)
 Three brickwall FIR filters in the transmit chain:
 - **Filter 0:** Always active. Shapes audio passband and synthesizes analytic complex IQ.
 - **Filter 1:** Automatically enabled when Speech Processor is active to remove clipping splatter.
 - **Filter 2:** Automatically enabled when CESSB is active to clean up envelope peaks.
+- While CESSB runs, Filters 1 and 2 are Linear Phase whatever phase was asked for.
 ```c
 void SetTXABandpassFreqs (int channel, double f_low, double f_high);
 // For SSB: specify single-sided passband (e.g., LSB: -3000 to -200 Hz; USB: +200 to +3000 Hz)
 // For AM/FM/DSB: specify symmetric passband (e.g., -5000 to +5000 Hz)
-void SetTXABandpassWindow (int channel, int wintype); // 0 = BH4, 1 = BH7 [default = 0]
+void SetTXABandpassWindow (int channel, int wintype); // 0 = BH4, 1 = BH7 [created as 1]
 ```
 
 #### 6.3.13 Speech Processor (Baseband RF-Equivalent Clipper)
@@ -970,14 +1143,18 @@ Implements Peter Martinez (G3PLX) baseband RF clipping algorithm:
 - Pure sine wave produces a pure sine wave with zero harmonic distortion.
 ```c
 void SetTXACompressorRun (int channel, int run);     // 0 = OFF, 1 = ON [default = 0]
-void SetTXACompressorGain (int channel, double gain);// Compression gain in dB [default = 3.0 dB]
+void SetTXACompressorGain (int channel, double gain);// Compression in dB [-60..+60, default = 9.54 dB, i.e. x3]
 ```
 
 #### 6.3.14 CESSB Overshoot Control
 Controlled Envelope Single Sideband (Dave Hershberger, W9GR):
-- Sliding-window lookahead peak limiter suppressing FIR filter overshoots.
-- Recovers 2–3 dB average transmitted power without splatter.
-- **Mandatory Requirements:** Speech Processor (6.3.13) MUST be active! Filters automatically switch to Linear Phase.
+- Sliding-window lookahead peak limiter suppressing the envelope overshoots of the following filter.
+- Runs only while the Speech Processor (§ 6.3.13) is ON; its setting is kept and it resumes by itself.
+- It makes Bandpass Filters 1 and 2 Linear Phase. With Low Latency asked for, turning it on therefore adds about 11 ms per filter at 2048 taps, 21 ms at 4096
+  (96 kHz).
+- In WDSP its dependable effect is on splatter: power more than 4 kHz outside the passband fell from −97 to −112 dB with 10 dB of processing. Average power on
+  recorded speech changed by only −0.2 to +0.3 dB.
+
 ```c
 void SetTXAosctrlRun (int channel, int run); // 0 = OFF, 1 = ON [default = 0]
 ```
@@ -989,29 +1166,34 @@ Zero-overshoot protective peak limiter preventing DAC integer overflow and broad
 - Must NEVER be disabled during normal radio transmission.
 ```c
 void SetTXAALCSt (int channel, int state);         // 0 = OFF, 1 = ON [default = 1 (ALWAYS ON)]
-void SetTXAALCAttack (int channel, int attack);    // ms [default = 1]
-void SetTXAALCDecay (int channel, int decay);      // ms [default = 10]
-void SetTXAALCMaxGain (int channel, double maxgain);// Max gain in dB [default = 0.0 dB]
+void SetTXAALCAttack (int channel, int attack);    // 1..10 ms [default = 1]
+void SetTXAALCDecay (int channel, int decay);      // 1..100000 ms [default = 10]
+void SetTXAALCMaxGain (int channel, double maxgain);// Max gain in dB [-60..+120, default = 0.0 dB]
+void SetTXAALCTruePeak (int channel, int run);     // 1 = also hold the peaks between samples [default = 0]
 ```
+True peak helps only with a wide passband for the DSP rate (±10 kHz at 48 kHz) or equal DSP and output rates. `SetTXAALCHang` has no effect.
 
 #### 6.3.16 AM & 6.3.17 FM Modulators
 - **AM Modulator:**
   ```c
   void SetTXAAMCarrierLevel (int channel, double c_level);
-  // c_level: 0.0 = DSB (no carrier), 0.5 = 100% modulation, >0.5 = carrier reduced [default = 0.5]
+  // 0.0 = no carrier (DSB), 0.5 = 100% modulation, >0.5 = less than 100% modulation [0..1, default = 0.5]
+  // Also applies to AM_LSB and AM_USB
   ```
 - **FM Modulator:**
   ```c
   void SetTXAFMDeviation (int channel, double deviation); // Peak deviation in Hz [default = 5000.0]
   void SetTXACTCSSRun (int channel, int run);             // 0 = tone OFF, 1 = tone ON [default = 1]
   void SetTXACTCSSFreq (int channel, double freq);        // CTCSS frequency in Hz [default = 100.0]
-  void SetTXAFMAFFilter (int channel, double low, double high); // Pre-mod audio bandpass in Hz [e.g., 300, 3000]
+  void SetTXAFMAFFilter (int channel, double low, double high); // 0 < low < high; also sets the pre-emphasis curve
   ```
+  - Deviation is limited to `dsp_rate`/2 − high.
+  - The FM envelope is a constant 0.707, so at the same drive FM's power is 3 dB below SSB's peak. A console wanting equal power must raise the drive.
 
 #### 6.3.18 Up-Slew Controller
 Raised-cosine soft turn-on ramp applied specifically to internally generated carriers (AM/FM/TUNE):
 ```c
-void SetTXAuSlewTime (int channel, double time); // Up-slew duration in seconds (should be < channel tslewup)
+void SetTXAuSlewTime (int channel, double time); // 0..1 s; for AM and FM less than the channel's tslewup
 ```
 
 #### 6.3.19 Siphon
@@ -1019,9 +1201,10 @@ Taps uncorrupted transmit samples before PureSignal predistortion and CFIR filte
 ```c
 void TXASetSipMode (int channel, int mode);      // 0 = buffered for polling, 1 = stream to display unit
 void TXASetSipDisplay (int channel, int disp);   // Target display unit ID
-void TXAGetaSipF (int channel, float* out, int size);  // Returns raw I-only samples (size <= 4096)
-void TXAGetaSipF1 (int channel, float* out, int size); // Returns raw complex {I, Q} samples (size <= 4096)
-void TXAGetSpecF1 (int channel, float* out);           // Returns 4096 magnitude points in dBV
+void TXAGetaSipF (int channel, float* out, int size);  // Raw I-only samples (size <= 16384)
+void TXAGetaSipF1 (int channel, float* out, int size); // Raw complex {I, Q} samples (size <= 16384)
+void TXAGetSpecF1 (int channel, float* out);           // 16384 magnitude values
+void TXASetSipAllocDisps (int channel, int n_alloc_disps, int* alloc_run, int* alloc_disp); // up to 72 further displays
 void TXASetSipSpecmode (int channel, int mode);  // 0 = FFTW swapped halves, 1 = FFTW mirrored halves [default = 1]
 ```
 
@@ -1035,7 +1218,7 @@ Major architectural rewrite linearizing Power Amplifiers in software:
 ```c
 // Real-time Synchronized Sample Delivery
 void pscc (int channel, int size, double* tx, double* rx);
-void SetPSFeedbackRate (int channel, int rate); // Feedback sample rate (samples/sec)
+void SetPSFeedbackRate (int channel, int rate); // 192000 is required for proper operation
 
 // State-Machine Control
 void SetPSControl (int channel, int reset, int mancal, int automode, int turnon);
@@ -1048,8 +1231,10 @@ void SetPSRunCal (int channel, int run);         // 0 = Pause calibration, 1 = E
 void SetPSLoopDelay (int channel, double delay); // Delay between calibrations in seconds to save CPU [default = 0.0]
 void SetPSMox (int channel, int mox);            // 0 = RX, 1 = TX (set mox=0 BEFORE setting channel state=0!)
 void SetPSMoxDelay (int channel, double delay);  // Warmup delay before calibrating [default = 0.1 s]
-double SetPSTXDelay (int channel, double delay); // Hardware PA delay compensation in seconds. Returns actual delay.
-void SetPSHWPeak (int channel, double peak);     // Expected DUC peak magnitude [default = 0.4072 for openHPSDR]
+double SetPSTXDelay (int channel, double delay); // Seconds, + delays tx, - delays rx. Returns the delay used.
+                                                 // steps of about 20 ns, at most 5.34 ms at 192000
+void SetPSHWPeak (int channel, double peak);     // Expected DUC peak magnitude [default = 0.4072, old protocol]
+                                                 // new protocol 0.2899; Saturn (ANAN-G2) 0.6121 (Thetis' values)
 void GetPSHWPeak (int channel, double* peak);
 void GetPSMaxTX (int channel, double* maxtx);    // Query peak measured transmit level
 
@@ -1062,7 +1247,8 @@ void GetPSInfo (int channel, int* info);
 // info[3]: sin(phase) curve status
 // info[4]: Amplifier feedback level
 // info[5]: Completed calibration count
-// info[6]: Solution check flag: 2 indicates SEVERE PA OVERDRIVE!
+// info[6]: Solution checks, bits: 2 = PA over-driven, lower the drive;
+//          4 = top bucket out of reach: cannot recalibrate until the TX signal level is RAISED (correction kept)
 // info[7]: Attempted calibration count
 // info[14]: 1 if correction is actively applied
 // info[15]: State-machine state ID
@@ -1083,7 +1269,7 @@ void PSRestoreCorr (int channel, char* filename);
 #### 6.3.21 CFIR Filter
 Compensates for passband droop of Cascaded Integrator-Comb (CIC) interpolation filters in FPGA DUC firmware:
 ```c
-void SetTXACFIRRun (int channel, int run); // 0 = OFF, 1 = ON [default = 0 (enabled in openHPSDR New Protocol)]
+void SetTXACFIRRun (int channel, int run); // 0 = OFF, 1 = ON [default = 0]; used with the new protocol
 ```
 
 #### 6.3.22 TXA Collectives & Unified Controls (Recommended API)
@@ -1092,7 +1278,7 @@ void SetTXAMode (int channel, int mode);
 // Mode assignments:
 // 0 = LSB, 1 = USB, 2 = DSB, 5 = FM, 6 = AM, 7 = DIGU, 8 = SPEC, 9 = DIGL, 12 = AM_LSB, 13 = AM_USB
 
-void TXASetNC (int channel, int nc); // Set impulse length across all TX filters (>= 2048 recommended)
+int TXASetNC (int channel, int nc);  // As RXASetNC (5.3.27); the Equalizer is not included
 void TXASetMP (int channel, int mp); // 0 = Linear Phase, 1 = Low Latency (Minimum Phase)
 ```
 
@@ -1100,34 +1286,37 @@ void TXASetMP (int channel, int mp); // 0 = Linear Phase, 1 = Low Latency (Minim
 
 ## 7. Panadapter & Other Frequency-Domain Displays
 
-Independent display engines converting wideband IQ streams into rendered pixel arrays:
+Independent display engines converting wideband IQ streams into pixel arrays. Each Display has a lock and one thread of its own, so it can be set up,
+reset or destroyed while another thread feeds or reads it.
 
-### 7.1 Lifecycle Management
+### 7.1 Creating and Destroying a Display
 ```c
 void XCreateAnalyzer (int disp, int* success, int m_size, int m_LO, int m_stitch, char* app_data_path);
-// disp: Display ID [0..63]
-// success: Returns 0 on successful creation
-// m_size: Maximum FFT size (power of two up to 262144)
-// m_LO: Number of LO positions for spur removal (1 for normal radio, >1 for Spectrum Analyzer)
-// m_stitch: Number of DDC sub-spans to stitch (e.g., 1..8)
+// disp: Display ID [0..71]; an existing one is destroyed first
+// success: 0 when created, -1 when a value is out of range
+// m_size: Maximum FFT size (power of two, 16..262144)
+// m_LO: must be 1 (spur elimination was removed in 2.2.0)
+// m_stitch: Maximum number of sub-spans to stitch [1..4]
 // app_data_path: Unused (pass NULL)
 
 void DestroyAnalyzer (int disp);
 ```
 
-### 7.2 Configuration API (`SetAnalyzer`)
+### 7.2 Setting Display Parameters
 ```c
-void SetAnalyzer (
+int SetAnalyzer (
     int disp, int n_pixout, int n_fft, int typ, int* flp, 
     int sz, int bf_sz, int win_type, double pi, int ovrlp, 
     int clp, double fscLin, double fscHin, int n_pix, int n_stch, 
     int calset, double fmin, double fmax, int max_w
 );
 ```
-- `n_pixout`: Pixel outputs generated per frame (e.g., `1` for panadapter only, `2` for panadapter + waterfall with independent averaging).
+- **Returns** 0, or why the call was refused, with nothing changed: −1 bad display number, −2 no such Display, −7 another value out of range.
+- `n_fft`: must be `1`. `flp[0]`: `1` reverses the spectrum (high-side LO).
+- `n_pixout`: 1 to 4 pixel outputs generated per frame (e.g., `1` for panadapter only, `2` for panadapter + waterfall with independent averaging).
 - `typ`: `0` = Real input (I only), `1` = Complex $\{I, Q\}$ input.
-- `sz`: Active FFT size (power of two).
-- `bf_sz`: Input chunk size per exchange.
+- `sz`: Active FFT size (power of two, 16 to `m_size`).
+- `bf_sz`: Input chunk size per call; must divide 2 × `m_size`.
 - `win_type`:
   - `0`: Rectangular
   - `1`: 4-term Blackman-Harris
@@ -1140,54 +1329,67 @@ void SetAnalyzer (
   $$\text{overlap} = \max\left(0, \left\lceil \text{fft\_size} - \frac{\text{sample\_rate}}{\text{frame\_rate}} \right\rceil\right)$$
 - `clp`: Symmetrical edge bins clipped to hide anti-aliasing filter rolloff (typically $1.7\%$ of `fft_size`).
 - `fscLin`, `fscHin`: Fractional bins clipped on low and high edges to implement Pan and Zoom.
-- `n_pix`: Width of rendered display in horizontal pixels.
+- `n_pix`: Width of rendered display in pixels, 2 to 16384.
 - `n_stch`: Active sub-spans stitched into a single panoramic spectrum.
-- `max_w`: Display buffer depth: $\text{fft\_size} + \min(0.1 \times \text{rate}, 0.1 \times \text{fft\_size} \times \text{frame\_rate})$.
+- `max_w`: Display buffer depth: $\text{fft\_size} + \min(0.1 \times \text{rate}, 0.1 \times \text{fft\_size} \times \text{frame\_rate})$. Limited to `sz` .. 2 × `m_size` − `bf_sz`.
 
 #### Detector & Averaging Options
 ```c
 void SetDisplayDetectorMode (int disp, int pixout, int mode);
-// mode: 0 = Positive Peak, 1 = Rosenfell, 2 = Average, 3 = Sample, 4 = RMS
+// mode: 0 = Positive Peak, 1 = Rosenfell, 2 = Average, 3 = Sample,
+// 4 = RMS: mean power over every FFT since the last retrieval; on noise reads as Average (0.6 to 1.5 dB lower than in 2.1.1)
 
 void SetDisplayAverageMode (int disp, int pixout, int mode);
 // mode: -1 = Peak-Hold, 0 = None, 1 = Weighted Linear, 2 = Time-Window Linear, 3 = Weighted Log (aesthetic)
 
-void SetDisplayNumAverage (int disp, int pixout, int num);       // Frame count for time-window averaging
+void SetDisplayNumAverage (int disp, int pixout, int num);       // 1..60, for time-window averaging
 void SetDisplayAvBackmult (int disp, int pixout, double mult);    // Weight factor: new = mult*old + (1-mult)*sample
 void SetDisplaySampleRate (int disp, int rate);
 void SetDisplayNormOneHz (int disp, int pixout, int norm);       // 1 = Normalize to 1 Hz equivalent noise bandwidth
 void ResetPixelBuffers (int disp);                               // Flushes display pipeline
+double GetDisplayENB (int disp); // Equivalent noise bandwidth of the window, in bins; 0.0 if not set up
 ```
 
-### 7.3 Data Ingestion & Pixel Retrieval
-- **Separate IQ Buffers:**
-  ```c
-  void Spectrum (int disp, int ss, int LO, dINREAL* pI, dINREAL* pQ);
-  ```
-- **Interleaved IQ Buffers:**
-  ```c
-  void Spectrum2 (int run, int disp, int ss, int LO, dINREAL* pbuff); // dINREAL = float or double
-  void Spectrum0 (int run, int disp, int ss, int LO, double* pbuff);  // Explicit double
-  ```
-- **Pixel Retrieval:**
-  ```c
-  void GetPixels (int disp, int pixout, dOUTREAL* pix, int* flag);
-  // pix: Buffer receiving n_pix values in dBm.
-  // flag: Set to 1 if a fresh frame was rendered, 0 if unchanged.
-  ```
+### 7.3 Supplying Input Data
+```c
+void Spectrum (int disp, int ss, int LO, dINREAL* pI, dINREAL* pQ);  // separate I and Q
+void Spectrum2 (int run, int disp, int ss, int LO, dINREAL* pbuff);  // interleaved; dINREAL = float
+void Spectrum0 (int run, int disp, int ss, int LO, double* pbuff);   // interleaved double
+void OpenBuffer (int disp, int ss, int LO, void** Ipointer, void** Qpointer); // write bf_sz samples straight into the Display...
+void CloseBuffer (int disp, int ss, int LO);                                  // ...then hand them over
+```
+`LO` must be 0. A block arriving while an FFT still reads the samples it would replace is dropped.
 
-### 7.4 Peak Detection Within Passband
+### 7.4 Retrieving Pixel Values
+```c
+void GetPixels (int disp, int pixout, dOUTREAL* pix, int* flag); // n_pix values in dBm; flag = 1 if new
+void SetDisplayFrameDemand (int disp, int demand);               // 0 = compute every frame [default], 1 = only when asked for
+```
+With frames on demand the FFT rate follows the console's reads, each frame uses the newest samples, and a Display that is fed but not read costs no FFTs.
+
+### 7.5 Clearing the Display Pipeline
+`ResetPixelBuffers(disp)` stops the Display, waits for any FFT in progress, and clears it. The next input starts it again.
+
+### 7.6 Maximum Bin Within a Frequency Range
 ```c
 void SetupDetectMaxBin (int run, int disp, int ss, int LO, double rate, double fLow, double fHigh, double tau, int frame_rate);
-double GetDetectMaxBin (int disp); // Returns maximum FFT bin power in dB within [fLow, fHigh]
+double GetDetectMaxBin (int disp); // dB; -400.0 before the first measurement
 ```
+
+### 7.7 Taking a Snapshot of the Spectrum
+```c
+void SnapSpectrum (int disp, int ss, int LO, double* snap_buff);  // waits without limit
+void SnapSpectrumTimeout (int disp, int ss, int LO, double* snap_buff, DWORD timeout, int* flag); // ms; flag = 1 if taken
+```
+Copies the next FFT, before detection and averaging, into a buffer of 2 × `sz` doubles. A complex tone of amplitude A at a bin's centre has magnitude
+A × `sz`. Complex input gives `sz` bins from −rate/2; real input `sz`/2 + 1 bins from 0 Hz.
 
 ---
 
 ## 8. Blocks Used Outside Channels
 
 ### 8.1 Preemptive Wideband Noise Blanker (NB / ANB)
-Power-ratio threshold blanker zeroing impulse samples with raised-cosine tapers:
+Replaces impulse samples by zero with raised-cosine tapers. A sample is an impulse when its **magnitude** exceeds `threshold` times the average magnitude:
 ```c
 // Identifier-Based API (id = 0..31)
 void create_anbEXT (int id, int run, int buffsize, double samplerate, double tau, double hangtime, double advtime, double backtau, double threshold);
@@ -1202,8 +1404,15 @@ void SetEXTANBTau (int id, double tau);         // Slew edge time [e.g., 0.0001 
 void SetEXTANBHangtime (int id, double time);   // Hang time [e.g., 0.0001 s]
 void SetEXTANBAdvtime (int id, double time);    // Lookahead advance time [e.g., 0.0001 s]
 void SetEXTANBBacktau (int id, double tau);     // Wideband baseline averaging constant [e.g., 0.05 s]
-void SetEXTANBThreshold (int id, double thresh);// Trigger ratio over baseline [range 15.0..500.0]
+void SetEXTANBThreshold (int id, double thresh);// About 2.5..80, 4.95 is a good start
 ```
+- The older manuals' range of 15 to 500 was a console control's; Thetis passes 0.165 times it. Below about 3 the blanker cuts into the noise itself.
+- Short times cost the signal least: at 192 kHz, times of 0.01 ms gave 27 dB SINAD where 0.1 ms gave 16 dB.
+- The signal is delayed by the transition plus the advance time, each at most 3072 samples.
+- A setter given the value already in use changes nothing. The average starts from the input, so impulses are caught from the first buffer.
+- `xanbEXTF` and `xnobEXTF` were removed in 2.2.0. A blanker made with `create_anb` has `pSetRCVRANB...` twins of these setters.
+
+> **piHPSDR:** the NB default in `receiver.c` is 4.95.
 
 ### 8.2 Interpolating Wideband Noise Blanker (NB2 / NOB)
 Advanced blanker that interpolates through corrupted samples:
@@ -1229,8 +1438,11 @@ void SetEXTNOBAdvtime (int id, double time);
 void SetEXTNOBBacktau (int id, double tau);
 void SetEXTNOBThreshold (int id, double thresh);
 ```
+- Delays everything after it by about 25.4 ms with the usual values, because it looks ahead up to 25 ms.
+- Modes 1 to 4 beat mode 0 only for a signal near the centre of the I/Q band; from about 10 kHz out all five do equally well.
 
-### 8.3 Standalone Rational Resamplers
+### 8.3 Resampler
+Passband flat to 0.1 dB up to 85 % of the lower rate's Nyquist frequency; delay about 70 samples at the lower rate. A rate of 0 or less gives no output.
 - **Complex Double-Precision Resampler:**
   ```c
   void* create_resampleV (int in_rate, int out_rate);
@@ -1246,7 +1458,7 @@ void SetEXTNOBThreshold (int id, double thresh);
 
 ### 8.4 Variable Ratio Resampler (`varsamp`)
 High-precision non-integer fractional resampler accommodating drifting clock domains:
-- Resampling ratio = $\text{var} \times (\text{out\_rate} / \text{in\_rate})$, where `var` is typically $\approx 1.0$.
+- Resampling ratio = $\text{var} \times (\text{out\_rate} / \text{in\_rate})$, where `var` is typically $\approx 1.0$. A `var` that is not above 0 is ignored.
 ```c
 void* create_varsampV (int in_rate, int out_rate, int R); // R = polyphase density factor (1024 recommended)
 void destroy_varsampV (void* ptr);
@@ -1267,32 +1479,168 @@ void getRMatchDiags (void* b, int* underflows, int* overflows, double* var, int*
 void resetRMatchDiags (void* b);
 void forceRMatchVar (void* b, int force, double fvar);
 ```
+```c
+void setRMatchInsize (void* ptr, int insize);
+void setRMatchOutsize (void* ptr, int outsize);
+void setRMatchNomInrate (void* ptr, int nom_inrate);
+void setRMatchNomOutrate (void* ptr, int nom_outrate);
+void setRMatchRingsize (void* ptr, int ringsize);
+void setRMatchFeedbackGain (void* b, double feedback_gain);
+void setRMatchSlewTime (void* b, double slew_time);
+void getControlFlag (void* ptr, int* control_flag);
+```
+`var` is held to 0.96 to 1.04. The setters may be called while data flows, and the feedback gain is limited so that the loop is stable.
 
-### 8.6 Diversity Reception Mixer
-Phase and gain alignment combining inputs from multiple synchronized ADCs/antennas to steer directional nulls:
+### 8.6 Diversity Mixer
+Multiplies each of up to 8 synchronous streams by a complex number and adds them:
 $$\begin{aligned}
 I_{\text{mod}} &= I \cdot I_{\text{rotate}} - Q \cdot Q_{\text{rotate}} \\
 Q_{\text{mod}} &= Q \cdot I_{\text{rotate}} + I \cdot Q_{\text{rotate}}
 \end{aligned}$$
 ```c
-void create_divEXT (int id, int run, int nr, int size); // id = 0 or 1; nr <= 8 streams
+void create_divEXT (int id, int run, int nr, int size); // id = 0 or 1; nr = 1..8 streams; size has no effect
 void destroy_divEXT (int id);
-void flush_divEXT (int id);
+void flush_divEXT (int id);                             // the next mix starts straight at the multipliers
 void xdivEXT (int id, int size, double** in, double* out);
+void xdivEXTF (int id, int size, float** input, float* Iout, float* Qout); // legacy floats; does not feed an estimator
 
-void SetEXTDIVRun (int id, int run);
-void SetEXTDIVBuffsize (int id, int size);
+void SetEXTDIVRun (int id, int run);       // 0 copies in[0] to out
+void SetEXTDIVBuffsize (int id, int size); // no effect
 void SetEXTDIVNr (int id, int nr);
-void SetEXTDIVOutput (int id, int output); // if output == nr: mixes all; otherwise routes stream[output]
+void SetEXTDIVOutput (int id, int output); // output == nr: mix; otherwise copy in[output]
 void SetEXTDIVRotate (int id, int nr, double* Irotate, double* Qrotate);
+void SetEXTDIVAutoNull (int id, int anull_id); // take the multipliers from estimator anull_id (8.7); -1 unlinks
+```
+- New multipliers are reached in a straight line across the next buffer, so a change does not click. The setters may be called while data flows.
+- Linked, each `xdivEXT` feeds the estimator and uses its multipliers. If the estimator is missing, stopped or has another number of streams, those of
+  `SetEXTDIVRotate` apply; they are kept meanwhile. The estimator is fed even when the mixer is not mixing.
+
+### 8.7 Adaptive Null Estimator
+New in 2.2.0. Finds, and keeps current, the multiplier that makes local noise heard on two or more clock-locked receivers cancel. It only estimates: a linked mixer
+(§ 8.6) or the console's own combiner applies the result. With N receivers it can null N − 1 sources.
+
+> **piHPSDR:** what we use of it, and how it compares with our own diversity engine, is in the `wdsp220-*.md` documents on `devel/wdsp220` and
+> `devtest/everything`.
+
+#### 8.7.1 Floor mode (0, the default)
+- Learns only from the spectrum on both sides of the passband, never from the passband, so the wanted signal cannot bias it. Needs nothing from the operator.
+- Works on frames of about 21 ms with 47 Hz resolution. It looks first at the quietest frequencies, and corrects for the delay between the two paths.
+- Below the coherence threshold it applies nothing. After a change of band or antenna it has a deep null again in about 0.1 s.
+- In simulation: 46 to 56 dB less noise in the passband. At 48 kHz the band it learns from is only about 37 kHz wide, against 120 kHz at 192 kHz, and a source covering
+  part of it may be nulled less well.
+
+#### 8.7.2 Passband modes (1 and 2)
+For interference found only in the passband, such as an inverter's warble.
+- **Passband (1):** nothing happens until `SetEXTANULLAcquire`, called **between overs**. It takes the strongest coherent source in the passband, follows it, and holds the
+  multiplier while the wanted station covers it. Pressed during an over it takes the station as its target (10 of 12 test runs).
+- **Passband with NNR (2):** a noise-reduction network judges where the wanted signal is, so no Acquire is needed. Voice and CW only, not data. Evaluated by the author
+  on SSB voice only. Costs about a quarter of a 2.1 GHz core with a Standard model, half with a Premium one.
+- Both need at least 8 coherent frequencies (about 400 Hz). In CW give them 200 to 3000 Hz on the receiver's sideband, not the operator's filter.
+- On the author's recording of a warble: floor mode 6.6 dB, a multiplier from the passband 14.6 dB.
+
+#### 8.7.3 What to expect
+- It removes noise both antennas hear, from one direction per auxiliary receiver. Band noise from everywhere is untouched.
+- A station arriving in the same proportions as the noise is nulled with it.
+- The auxiliary antenna's own noise is added, more of it the larger the multiplier.
+
+#### 8.7.4 Frequencies
+Measured from the streams' centre, in the sense of the RXA filters. With a shift from `SetRXAShiftFreq`, the passband is `f_low + fshift` to `f_high + fshift`, and mode 2 also
+needs `SetEXTANULLShift(id, fshift)`.
+
+#### 8.7.5 With the Diversity Mixer
+```c
+create_anullEXT (0, 0, 2, 0, rate);        // stopped, two streams, stream 0 is the reference
+SetEXTDIVAutoNull (0, 0);
+SetEXTANULLRun (0, 1);                     // operator's ON; 0 returns smoothly to the manual multipliers
+SetEXTANULLPassband (0, f_low + fshift, f_high + fshift);  // whenever passband or shift change
+SetEXTANULLShift (0, fshift);
+flush_anullEXT (0);                        // on a change of band or antenna
+SetEXTANULLSamplerate (0, rate);           // on a change of rate
+SetEXTANULLNNRModel (0, slot);             // model first (0 voice, 2 CW), then the mode
+SetEXTANULLMode (0, mode);
+SetEXTANULLAcquire (0);                    // operator's Acquire
 ```
 
-### 8.7 Envelope Elimination and Restoration (EER / Envelope Tracking)
+#### 8.7.6 With another combiner
+Feed it with `xanullEXT` and read `GetEXTANULLWeights`, or `info[10]` and `info[11]`. If the combiner can change one stream only, make the other the reference. While combining
+(§ 8.7.9) the reference has a multiplier too: apply both, or the ratio.
+
+#### 8.7.7 Checking synchronisation
+With both DDCs on one ADC and one frequency it must read coherence 1.000, multiplier −1, delay 0. A whole-sample delay or any sync events mean the streams slip.
+
+#### 8.7.8 The operator interface
+Needed: ON/OFF, mode, Acquire (passband modes), and the state in words. Useful: the change in passband power (`info[4]`) and Hold. Watch but do not show: skipped frames
+(`info[8]`, the processor cannot keep up) and sync events (`info[9]`).
+
+#### 8.7.9 Combining (experimental)
+`SetEXTANULLCombine(id, 1)` looks for the multipliers with the best signal-to-noise ratio instead: they null what they can and add the wanted signal in phase.
+- Tested by its author in simulation only. Works in modes 0 and 1, not 2.
+- Gain over the null, two antennas fading independently at 1 Hz:
+
+  | Local noise | Deep fades (1 % point) | Average |
+  | :--- | :--- | :--- |
+  | none | +12.2 dB | +3.0 dB |
+  | as strong as the receivers' own | +6.1 dB | +1.0 dB |
+  | 10 dB stronger | +2.2 dB | +0.2 dB |
+  | 30 dB stronger | 0.0 dB | 0.0 dB |
+
+- Less with antennas that fade together (8.3 dB at 0.8 correlation), an auxiliary 20 dB weaker (0.7 dB), or fading at 3 Hz (4.8 dB).
+- In floor mode, interference found only in the passband is taken for the wanted signal.
+
+#### 8.7.10 Calls
+```c
+void create_anullEXT (int id, int run, int nr, int ref, int rate); // id 0..3; nr 2..8; ref 0..nr-1
+void destroy_anullEXT (int id);                                    // not while data flows
+void flush_anullEXT (int id);
+void xanullEXT (int id, int nsamples, double** in);                // copies; the work is on its own thread
+void SetEXTANULLRun (int id, int run);
+void SetEXTANULLNr (int id, int nr, int ref);
+void SetEXTANULLSamplerate (int id, int rate);
+void SetEXTANULLPassband (int id, double f_low, double f_high);
+void SetEXTANULLEstBand (int id, double guard, double half_width); // Hz [defaults 1500, 60000]
+void SetEXTANULLTau (int id, double tau);                          // seconds [default 0.2, at least 0.064]
+void SetEXTANULLThreshold (int id, double min_coh);                // 0..1 [default 0.25]
+void SetEXTANULLHold (int id, int hold);                           // 1 = freeze the multipliers
+void SetEXTANULLMode (int id, int mode);                           // 0 floor, 1 passband, 2 passband with NNR
+void SetEXTANULLAcquire (int id);
+void SetEXTANULLNNRModel (int id, int slot);                       // slots as SetRXANNRModel
+void SetEXTANULLShift (int id, double fshift);
+void SetEXTANULLCombine (int id, int combine);
+void GetEXTANULLWeights (int id, double* Iw, double* Qw);          // nr of each
+void GetEXTANULLInfo (int id, double* info);                       // 16 values
+void GetEXTANULLCombineInfo (int id, double* info);                // 8 values
+void GetEXTANULLSearchInfo (int id, double* info);                 // 8 values, passband modes
+```
+`GetEXTANULLInfo` (names `ANULL_INFO_...` in `anull.h`):
+
+| Index | Value |
+| :--- | :--- |
+| 0 | State: 0 off, 1 acquiring, 2 nulling, 3 coherence too low (floor), 4 held, 5 unacquired (or no NNR), 6 obscured. In 0, 1, 3 and 5 nothing is applied |
+| 1, 2 | Coherence 0..1; depth of the null in dB |
+| 3, 4 | Reduction across the estimation band; change of the passband's power, dB |
+| 5, 6 | Fraction of the band used; delay of the auxiliary path, s |
+| 7, 8, 9 | Frames processed; frames skipped; sync events |
+| 10, 11 | Magnitude and phase (radians) of the auxiliary multiplier |
+| 12 to 15 | Restarts; FFT size; bin width in Hz; last sync jump in samples |
+
+- `GetEXTANULLCombineInfo`: 0 state (0 off, 1 waiting, 2 no signal, 3 combining); 1, 2 SNR at the reference and the auxiliary; 3 SNR without combining; 4 with it; 5 gain, dB;
+  6 bins used.
+- `GetEXTANULLSearchInfo`: 0 looks so far; 1 frequencies found together; 2 number needed (8); 3 their coherence; 4 best single frequency's; 5 coherent frequencies;
+  6 frequencies free of the wanted signal; 7 passband frequencies.
+- Cost for two streams at 192 kHz: about 2.5 % of a 2.1 GHz core in floor mode. Overload skips frames, never delays data.
+
+#### 8.7.11 Antennas
+- The null can be no deeper than the smaller of the two antennas' ratios of interference to own noise: coherence 0.9 allows 10 dB, 0.75 allows 6 dB.
+- Put the auxiliary antenna near the source. One that hears distant stations poorly is better: the null then changes them less.
+- Its noise must come from the antenna, not the receiver: connecting it should clearly raise the noise floor. Gains and feedline lengths need not match.
+- A passband mode needs the interference about 10 dB or more above each antenna's own noise.
+
+### 8.8 EER (Envelope Elimination and Restoration)
 Splits transmitter complex IQ into constant-magnitude phase drive and envelope amplitude signals:
 - `amiq` modes:
   - `0`: Constant magnitude phase-only IQ ($\text{mag} \equiv \text{pgain}$)
   - `1`: Full amplitude and phase IQ ($\text{drive} \times \text{pgain}$)
-  - `2`: Envelope-only magnitude sent on I channel ($I = \text{mag} \times \text{pgain}, Q = 0$)
+  - `2`: Envelope magnitude × `pgain`, sent as both I and Q
 ```c
 void create_eerEXT (int id, int run, int size, int rate, double mgain, double pgain, int rundelays, double mdelay, double pdelay, int amiq);
 void pSetEERRun (EER a, int run);
@@ -1301,12 +1649,16 @@ void pSetEERSamplerate (EER a, int rate);
 void pSetEERMgain (EER a, double gain);
 void pSetEERPgain (EER a, double gain);
 void pSetEERRunDelays (EER a, int run);
-void pSetEERMdelay (EER a, double delay); // Delay in microseconds
+void pSetEERMdelay (EER a, double delay); // Delay in SECONDS, at most 21.4 ms at 48000
 void pSetEERPdelay (EER a, double delay);
 void pSetEERAMIQ (EER a, int amiq);
+EER create_eer (int run, int size, double* in, double* out, double* outM, int rate, double mgain, double pgain, int rundelays, double mdelay, double pdelay, int amiq);
+void xeer (EER a);
+void xeerEXTF (int id, float* inI, float* inQ, float* outI, float* outQ, float* outMI, float* outMQ, int mox, int size);
 ```
+Each `pSetEER...` setter has a twin `SetEER...` taking `int id` (0 or 1), and `flush_`/`destroy_` exist as `...eer(a)` and `...eerEXT(id)`. Running the delays adds 67 samples to both outputs.
 
-### 8.8 Integrated Downward Expander (DEXP) & VOX
+### 8.9 Combined VOX & Downward Expander (DEXP)
 Unified 5-state expander machine (`LOW`, `ATTACK`, `HIGH`, `HOLD`, `DECAY`) with side-channel trigger filtering and lookahead:
 ```c
 void create_dexp (
@@ -1326,19 +1678,19 @@ void SetDEXPRun (int id, int run);
 void SetDEXPSize (int id, int size);
 void SetDEXPIOBuffers (int id, double* in, double* out);
 void SetDEXPRate (int id, double rate);
-void SetDEXPDetectorTau (int id, double tau);       // Smoothing time-constant [default = 0.020 s]
-void SetDEXPAttackTime (int id, double time);       // Raised-cosine attack [default = 0.005 s]
-void SetDEXPReleaseTime (int id, double time);      // Raised-cosine release [default = 0.100 s]
-void SetDEXPHoldTime (int id, double time);         // Hold timer [default = 0.250 s]
-void SetDEXPExpansionRatio (int id, double ratio);  // Linear ratio [default = 3.16 (10 dB)]
-void SetDEXPHysteresisRatio (int id, double ratio); // Hold threshold ratio [default = 0.794 (2 dB)]
+void SetDEXPDetectorTau (int id, double tau);       // Smoothing time-constant
+void SetDEXPAttackTime (int id, double time);       // Raised-cosine attack, 0..5 s
+void SetDEXPReleaseTime (int id, double time);      // Raised-cosine release, 0..5 s
+void SetDEXPHoldTime (int id, double time);         // Hold timer, 0..60 s
+void SetDEXPExpansionRatio (int id, double ratio);  // Linear ratio, 1.0 or more
+void SetDEXPHysteresisRatio (int id, double ratio); // Hold / attack threshold, 0..1
 void SetDEXPAttackThreshold (int id, double thresh);// Trigger threshold level
 void SetDEXPRunSideChannelFilter (int id, int run); // 0 = OFF, 1 = ON
-void SetDEXPLowCut (int id, double lowcut);         // Trigger low cut Hz [default = 500.0]
-void SetDEXPHighCut (int id, double highcut);       // Trigger high cut Hz [default = 1500.0]
+void SetDEXPLowCut (int id, double lowcut);         // Trigger low cut Hz
+void SetDEXPHighCut (int id, double highcut);       // Trigger high cut Hz
 void SetDEXPRunVox (int id, int run);               // Enable VOX callback
 void SetDEXPRunAudioDelay (int id, int run);        // Enable lookahead delay
-void SetDEXPAudioDelay (int id, double delay);      // Lookahead duration [default = 0.060 s]
+void SetDEXPAudioDelay (int id, double delay);      // Lookahead, 0..2 s
 void GetDEXPPeakSignal (int id, double* peak);
 
 // Anti-VOX (Speaker Cancellation)
@@ -1348,9 +1700,17 @@ void SetAntiVOXRate (int id, double rate);
 void SetAntiVOXGain (int id, double gain);
 void SetAntiVOXDetectorTau (int id, double tau);
 void SendAntiVOXData (int id, int nsamples, double* data);
+void SetDEXPFilterTaps (int id, int taps);
+void SetDEXPWindowType (int id, int type);
 ```
+- There are no built-in defaults: `create_dexp` sets everything. `id` is 0 to 3.
+- The setters may be called while data flows and change only what they set, except `SetDEXPSize` and `SetDEXPRate`, which start the block again.
+- `pushvox` is called with 1 when VOX goes on, and with 0 once after each 1, also when VOX is turned OFF while on. It runs with the block's lock held: it must not wait for a
+  thread that may be calling the block.
+- Of the look-ahead, up to the attack time plus twice the detector's time constant comes before the gate, so the gate is open when a word begins. The rest gives the transmitter time.
+- The side-channel filter delays the audio by its own delay (1.6 ms for 256 taps at 48 kHz).
 
-### 8.9 Bandpass Filter Characterization Utility (BFCU)
+### 8.10 Bandpass Filter Characterization Utility (BFCU)
 Generates frequency response curves of brickwall FIR filters for GUI display:
 ```c
 int create_bfcu (int id, int min_size, int max_size, double rate, double corner, int points);
@@ -1358,15 +1718,27 @@ void destroy_bfcu (int id);
 void getFilterCorners (int id, int* lower_index, int* upper_index);
 void getFilterCurve (int id, int size, int w_type, int index_low, int index_high, double* segment);
 ```
+Values are dB relative to 0 Hz; index i is (i − points/2) × rate / points Hz, and indexes wrap. `max_size` is `min_size` times a power of 2, at most 8 sizes; `points` is even and at least
+`max_size`, best a power of 2.
 
-### 8.10 Filter Impulse Response Cache
-Caches computed filter impulse responses to eliminate recalculation pauses during bandwidth or mode changes:
+### 8.11 Filter Impulse Response Cache
+Removed in 2.2.0: filter design is fast enough without it. `init_impulse_cache`, `use_impulse_cache`, `destroy_impulse_cache`, `save_impulse_cache` and `read_impulse_cache`
+remain, do nothing, and return 0 where they return anything.
+
+### 8.12 Siphon
+A siphon (§ 6.3.19) outside a channel, `id` 0 or 1:
 ```c
-void init_impulse_cache (int use);            // Initialize caching system
-void use_impulse_cache (int use);             // 1 = Enable cache, 0 = Bypass
-void destroy_impulse_cache (void);
-int save_impulse_cache (const char* path);    // Save to disk file. Returns 0 on success.
-int read_impulse_cache (const char* path);    // Restore from disk file. Returns 0 on success.
+void create_siphonEXT (int id, int run, int insize, int sipsize, int fftsize, int specmode); // sizes: powers of two
+void destroy_siphonEXT (int id);
+void flush_siphonEXT (int id);
+void xsiphonEXT (int id, double* buff);
+void SetSiphonInsize (int id, int size);
+void GetaSipF1EXT (int id, float* out, int size); // the newest samples, I and Q interleaved
+```
+
+### 8.13 Aligned Memory
+```c
+void* malloc0 (int size); // zeroed, 16-byte aligned; free() on Linux and macOS, _aligned_free() on Windows
 ```
 
 ---
@@ -1375,19 +1747,18 @@ int read_impulse_cache (const char* path);    // Restore from disk file. Returns
 
 ```c
 int GetWDSPVersion (void);
+int GetWDSPBuildInfo (char* info, int size); // text for an About box or log; 128 characters are enough
 ```
-- **Returns:** Version integer computed as $\text{Version} \times 100$.
-- *Examples:*
-  - Version `1.14` returns `114`.
-  - Version `2.1.1` returns `211`.
+- `GetWDSPVersion` returns three digits: `220` for 2.2.0, `211` for 2.1.1, `129` for 1.29.
+- `GetWDSPBuildInfo` returns the text's length, e.g. "WDSP 2.2.0 (development copy)".
 
 ---
 
 ## 10. Appendix A: Higher-Degree Curve Interpolation (NURBS / B-Splines)
 
 Several WDSP processing blocks support higher-degree B-spline and Non-Uniform Rational B-Spline (NURBS) curve interpolation between specified control points. These blocks include:
-- Transmit Equalizer (`SetTXABPEQ...`)
-- Receive Equalizer (`SetRXABPEQ...`)
+- Transmit Equalizer (`SetTXAEQ...`)
+- Receive Equalizer (`SetRXAEQ...`)
 - Continuous Frequency Compressor (CFC) (`SetTXACFCOMP...`)
 - Post-CFC Equalizer (`SetTXACFCOMPPeq...`)
 
@@ -1413,6 +1784,7 @@ The `degree` parameter defines the polynomial order of each piecewise segment:
 ### 10.3 Weights
 Each control point $i$ may be assigned a rational weight $w_i$ satisfying:
 $$0.0 < w_i < 100.0$$
+- Any weight of 0 or less, NaN or infinity refuses the whole set, and the previous weights stay. The upper limit is practical and not checked.
 - Increasing $w_i$ increases the attraction of the curve toward point $i$.
 - If all weights are identical, the rational basis functions reduce to standard non-rational B-splines.
 - **UI Interaction Pattern:** Mouse scroll-wheel hovering over a control point adjusts its weight interactively. Updates to the DSP filter pipeline should be debounced until mouse activity pauses to prevent audio clicks.
@@ -1420,11 +1792,11 @@ $$0.0 < w_i < 100.0$$
 ### 10.4 Knot Placement (`umethod`)
 The `umethod` parameter determines how internal knot vectors are distributed across the frequency axis:
 - **`umethod = 0` (Recommended):** Knot positions are derived directly from control point frequencies ($x$-coordinates). Preserves visual correspondence between control point handles and the resulting curve shape.
-- **`umethod = 1`:** Uniformly distributed knot vector.
+- **`umethod = 1`:** Uniformly distributed knot vector. Knots are then always distinct; with `umethod = 0`, points sharing a frequency lose continuity there.
 
 ### 10.5 Graphical Polyline Draw Output
-When `degree >= 1`, the functions `GetTXABPEQDraw`, `GetRXABPEQDraw`, `GetTXACFCOMPCompDraw`, and `GetTXACFCOMPPeqDraw` return exactly 1024 $(X, Y)$ coordinate pairs:
-- $X$ values represent frequencies in Hertz (not normalized) and are **non-uniformly spaced**.
+When `degree >= 1`, the functions `GetTXAEQDraw`, `GetRXAEQDraw`, `GetTXACFCOMPCompDraw`, and `GetTXACFCOMPPeqDraw` return exactly 1024 $(X, Y)$ coordinate pairs:
+- $X$ values are **non-uniformly spaced**. For the two CFC calls they are in Hertz; for the two **equalizer** calls they are a **fraction of Nyquist**, 0 to 1.
 - $Y$ values represent gain or compression depth in dB.
 - **UI Requirement:** The GUI must render these points as a continuous **polyline** ($X_i, Y_i \to X_{i+1}, Y_{i+1}$), never as an equispaced array.
 
@@ -1515,6 +1887,7 @@ The CFC and Post-EQ operate in the frequency domain via Weighted OverLap-Add (WO
 | **CW APF (Narrow)** | Flat group delay through peak | Concentrated group delay at center frequency | **Linear Phase** for $>35\text{ WPM}$ |
 | **Digital Modes** | No benefit | Zero latency | **Minimum Phase** |
 | **TX Equalizer** | $85\text{ ms}$ latency at $N=16384$ | Zero latency; audibly identical over HF | **Minimum Phase** (Hardcoded) |
+| **Bandpass Filters 1 and 2 with CESSB** | Keeps the envelope limited | Rebuilds envelope peaks | **Linear Phase** (set by WDSP) |
 | **CFC & Post-EQ** | N/A (Frequency domain WOLA) | N/A (Frequency domain WOLA) | **Phase-Neutral by Design** |
 
 ---
@@ -1535,7 +1908,7 @@ The CFC and Post-EQ operate in the frequency domain via Weighted OverLap-Add (WO
 [Microphone / CODEC / ASIO / WAV]
                 │
                 ▼
-      [Phase Rotator (4-Stage All-Pass)]
+      [Phase Rotator (8-Stage All-Pass)]
                 │
                 ▼
 [DEXP / VOX / Anti-VOX (5-State Machine)]
@@ -1577,7 +1950,7 @@ The CFC and Post-EQ operate in the frequency domain via Weighted OverLap-Add (WO
 ---
 
 ### 12.1 Audio Input
-Monitored via `TXAMIC`. The nominal operating level should peak near $0\text{ dBFS}$ ($1.0$ linear peak magnitude). Subsequent processing blocks assume normalized headroom.
+Monitored via `MIC_Peak` (§ 6.3.4). The nominal operating level should peak near $0\text{ dBFS}$ ($1.0$ linear peak magnitude). Subsequent processing blocks assume normalized headroom.
 
 ---
 
@@ -1589,15 +1962,15 @@ Human voice waveforms are naturally asymmetric, often exhibiting positive-to-neg
 - In modern SDR Direct Up-Conversion (DUC) transmitters, the signal feeds a high-speed DAC with a hard integer ceiling ($\pm 1.0$). When asymmetric speech hits the DAC ceiling on one polarity, the opposite polarity has unused headroom. Waveform asymmetry wastes available RF average power.
 
 #### Filter Topology & Automatic Optimization
-The Phase Rotator passes audio through a cascade of 4 first-order all-pass filter sections:
+The Phase Rotator passes audio through a cascade of first-order all-pass filter sections (8 by default):
 $$H(z) = \frac{a + z^{-1}}{1 + a z^{-1}}$$
 - Amplitude response is flat across all frequencies ($0\text{ dB}$).
 - Phase shifts from $0^\circ$ at DC, to $90^\circ$ at the corner frequency $f_c$, to $180^\circ$ at Nyquist.
 - Frequencies above $f_c$ undergo differential phase rotation relative to lower frequencies, shifting harmonic phase alignments and restoring waveform envelope symmetry.
-- **Performance:** Reduces peak-to-average power ratio (PAPR) and improves symmetry by $2\text{--}15$ percentage points.
+- **Performance:** Reduces peak-to-average power ratio (PAPR) and improves symmetry by $2\text{--}16$ percentage points.
 - **Corner Frequency $f_c$:** Voice asymmetry shows a broad, shallow minimum between $200\text{--}400\text{ Hz}$.
-- **Auto-Optimizer:** Evaluates candidate corner frequencies over $10\text{--}15\text{ s}$ windows using an A/B search algorithm. Reaches convergence within $3\text{--}5\text{ minutes}$ of active speech.
-- **Digital Mode Caution:** Must be bypassed (`SetTXAPhaseRotRun(channel, 0)`) for phase-coherent digital modes.
+- **Auto-Optimizer:** Evaluates candidate corner frequencies over $15\text{ s}$ windows using an A/B search algorithm. Reaches convergence within $3\text{--}5\text{ minutes}$ of active speech.
+- **Digital Mode Caution:** Must be bypassed (`SetTXAPHROTRun(channel, 0)`) for phase-coherent digital modes.
 
 ---
 
@@ -1612,7 +1985,7 @@ The DEXP block supersedes basic hard noise gates by eliminating gating chatter a
   ▲                                       │
   │ [Decay timer                          │ [Ramp completes]
   │  expires]                             ▼
-DECAY ◄──────────────────────────────── HIGH
+DECAY                                    HIGH
   ▲     [Hold timer                       │
   │      expires]                         │ [Signal < Hold Thresh]
   └─────────────── HOLD ◄─────────────────┘
@@ -1626,10 +1999,10 @@ DECAY ◄───────────────────────�
    Fires VOX PTT callback immediately.
 3. **`HIGH` (Gate Open):** Unity gain ($1.0$). Transparent audio passthrough during active speech.
 4. **`HOLD` (Sustain):** Triggered when signal drops below $\text{hold\_thresh} = \text{attack\_thresh} \times \text{hysteresis\_ratio}$ ($2\text{ dB}$ hysteresis window). Maintains unity gain for the duration of the hold timer ($250\text{ ms}$ default) to bridge conversational pauses.
-5. **`DECAY` (Release):** Ramps gain from $1.0$ down to `low_gain` using a raised-cosine curve ($100\text{ ms}$ default) to prevent abrupt noise-floor cutoffs.
+5. **`DECAY` (Release):** Ramps gain from $1.0$ down to `low_gain` using a raised-cosine curve ($100\text{ ms}$ default) to prevent abrupt noise-floor cutoffs. Speech returning now attacks again from the gain reached.
 
 #### Key Engineering Features
-- **Look-Ahead Audio Delay:** Stores audio in a $60\text{ ms}$ ring buffer while feeding an un-delayed signal to the detector. The gate opens before soft word-initial consonants arrive, preventing word-clipping.
+- **Look-Ahead Audio Delay:** Stores audio in a $60\text{ ms}$ ring buffer while feeding an un-delayed signal to the detector. Up to the attack time plus twice the detector's time constant (42 ms with Thetis' values) comes before the gate, so it is open when a word begins; the rest gives the transmitter time to switch.
 - **Side-Channel Trigger BPF:** Isolates speech fundamentals ($500\text{--}1500\text{ Hz}$) for threshold detection, ignoring desk thumps and ambient hiss.
 - **Detector Tau:** First-order averaging time constant ($20\text{ ms}$ default) prevents false triggering on brief acoustic clicks.
 - **Anti-VOX Integration:** Smooths receiver audio and raises the trigger threshold in the `LOW` state, preventing speaker bleed from tripping VOX.
@@ -1665,6 +2038,7 @@ The CFC processes audio in the frequency domain using Weighted OverLap-Add (WOLA
 #### Multiband Peak Reconstruction & Post-EQ Level Management
 When multiple independent frequency bins are driven near unity simultaneously, their inverse FFT sum in the time domain creates peak overshoots exceeding the input level by $6\text{--}10\text{ dB}$.
 - **Post-EQ Pre-Gain Compensation:** To maintain correct gain staging into the downstream ALC, aggressive Pre-Comp gain (e.g., $+16\text{ dB}$) must be balanced by a corresponding negative Post-EQ pre-gain (e.g., $-20\text{ dB}$).
+- **Latency and spreading:** 32 to 42 ms at the default FFT size of 4096 (96 kHz), with a change of level spread over about 11 ms; 160 to 170 ms and 46 ms at 16384.
 - **Compression Display:** Monitors real-time per-bin gain reduction with peak-hold and decay.
 - **Digital Mode Caution:** Disable CFC for digital modes to prevent inter-bin spectral intermodulation.
 
@@ -1680,16 +2054,18 @@ An analytic baseband equivalent of the hardware RF speech clipper, based on Pete
    $$I_{\text{out}} = G \cdot I, \quad Q_{\text{out}} = 0$$
 
 - **Sine Wave Invariant:** For a pure tone $I = A\cos(\omega t), Q = A\sin(\omega t)$, the envelope $M = A$ is constant. Dividing $I$ by $M$ yields $\cos(\omega t)$, outputting a pristine sine wave with **zero harmonic distortion**.
-- **Prerequisite:** Required to be active when using CESSB Overshoot Control.
+- **Prerequisite:** CESSB Overshoot Control runs only while this is ON.
 
 ---
 
 ### 12.8 Controlled Envelope Single Sideband (CESSB) Overshoot Control
 Introduced to amateur radio by Dave Hershberger (W9GR, QEX):
 - **Problem:** Steep bandpass filtering of heavily compressed speech causes transient envelope ringing that overshoots the clipping ceiling by several dB, forcing the transmitter drive down and reducing average power.
-- **Mechanism:** Employs a sliding-window peak detector ($\sim 10$ samples at $96\text{ kHz}$) with lookahead ("peak stretching"). Envelope peaks exceeding unity scale down the local gain across the window. The signal is then cleaned up through a second linear-phase bandpass filter.
-- **Power Gain:** Recovers $2\text{--}3\text{ dB}$ of average transmitted power without splatter.
-- **Linear-Phase Requirement:** Accurate Hilbert envelope calculation ($M = \sqrt{I^2 + Q^2}$) requires strict $90^\circ$ quadrature alignment across the passband. Minimum-phase filters introduce frequency-dependent phase skew that corrupts envelope detection, causing severe algorithm distortion.
+- **Mechanism:** Employs a sliding-window peak detector (0.3 / bandwidth: 11 samples at $96\text{ kHz}$ and 3 kHz) with lookahead ("peak stretching"). Envelope peaks exceeding unity scale down the local gain across the window. The signal is then cleaned up through a second linear-phase bandpass filter.
+- **What to expect:** Hershberger reports 2 to 3 dB more average power. In WDSP, measured on recorded speech, average power changed by −0.2 to +0.3 dB; the dependable
+  benefit is lower out-of-band power (§ 6.3.14).
+- **Linear-Phase Requirement:** Filters 1 and 2 must be linear phase, and WDSP now makes them so. A minimum-phase filter keeps I and Q in quadrature, but its unequal delays
+  rebuild envelope peaks: 1.3 to 4.5 dB above the limit on speech, against 0.1 to 0.6 dB with linear phase.
 
 ---
 
@@ -1698,7 +2074,7 @@ The final safeguard before DAC interpolation and hardware transmission.
 - **Look-Ahead Window:** Operates via a $6\text{ ms}$ circular buffer. Analyzes upcoming peak amplitudes and applies a smooth exponential gain reduction before the peak reaches the output.
 - **Zero Overshoot:** Eliminates the transient attack spikes inherent in feedback-based ALCs.
 - **Time Constants:** Attack $\tau_{\text{att}} = 1\text{ ms}$; Decay $\tau_{\text{dec}} = 10\text{ ms}$.
-- **DAC Protection:** DUC transmitters operate DACs near full dynamic range. Any sample exceeding $0\text{ dBFS}$ causes catastrophic integer wrapping/clipping, spraying broadband splatter across megahertz of spectrum. The ALC must never be disabled.
+- **DAC Protection:** DUC transmitters operate DACs near full dynamic range. Any sample exceeding $0\text{ dBFS}$ causes catastrophic integer wrapping/clipping, spraying broadband splatter across megahertz of spectrum. The ALC must never be disabled. Since 2.2.0 a final limiter after the output resampler also holds every sample to 1.0.
 - **Operational Rule:** The ALC is a safety limiter, not a compressor. Upstream levels should be adjusted so the ALC meter indicates $0\text{ dB}$ gain reduction during normal speech, touching $-1\text{ to }-2\text{ dB}$ only on occasional peaks.
 
 ---
@@ -1775,7 +2151,146 @@ On a traditional two-tone test, PureSignal 3.0 may occasionally measure $1\text{
 
 ---
 
-## 14. Revision History (v0.10 to v2.1.1)
+## 14. Appendix E: Noise Reduction for Voice and CW
+
+### 14.1 What to expect
+Every method decides, piece by piece, how much of the signal to keep. The compromise is among residual noise, speech distortion and artifacts. Noise reduction reliably gives comfort,
+seldom better intelligibility; a very weak signal may well copy better with it OFF.
+
+### 14.2 The voice methods
+
+| Approach | How it decides | Character | In WDSP |
+| :--- | :--- | :--- | :--- |
+| LMS adaptive filter | Keeps what is predictable from the recent past | Low delay; consonants muffled; needs a readable signal | ANR (§ 5.3.18) |
+| Spectral subtraction | Subtracts average noise per bin | Musical noise or hiss | none |
+| Ephraim–Malah MMSE | Statistical estimate per bin, smoothed in time | Natural; assumes slowly changing noise | EMNR method 0 |
+| Ephraim–Malah log | As above, judged on loudness | More suppression, similar distortion | EMNR method 1 |
+| Gamma speech prior | As above, more realistic speech model | Further suppression | EMNR method 2 (default) |
+| Trained | Statistical, plus a learned keep-or-remove decision per bin | Most aggressive; can be harsh and remove weak signals | EMNR method 3, best with NSTAT |
+| Neural network | Learned from examples | Natural; good on transients and changing noise; costly | NNR (§ 5.3.20) |
+
+- **Noise estimators:** OSMS follows the minimum over about 1.5 s, MMSE weighs by speech probability, NSTAT is the quickest. The quicker, the more easily held speech is taken for noise. On HF
+  much of the residual noise is the estimate falling behind.
+- **Post-processing:** the artifact-elimination post-filter smooths gains when a frame holds little speech; post2 mixes noise back in.
+
+### 14.3 How they compare
+In the independent comparisons by Hu and Loizou (2007), the Ephraim–Malah family was among the best and distorted speech least; listeners minded distortion more than residual noise; and almost no
+algorithm improved intelligibility. Use the least aggressive setting that is comfortable.
+
+### 14.4 CW
+- **Bandwidth against noise,** relative to 2.7 kHz: 500 Hz −7 dB, 250 Hz −10 dB, 100 Hz −14 dB, 50 Hz −17 dB.
+- **Speed sets the limit.** A dot lasts 1.2/WPM seconds. A non-ringing filter as wide in Hz as the speed in WPM leaves about 18 dB between dot and space; half that leaves 3 dB. The ITU's necessary
+  bandwidth at 25 WPM is about 60 Hz on a steady path, 100 Hz on a fading one.
+- **The ear is already a filter** of about 90 to 110 Hz at 600 to 800 Hz. Narrowing to 250 Hz helps comfort more than audibility; below 100 Hz audibility improves directly.
+- **Narrow filters disguise noise.** Through 25 Hz a crash becomes a tone burst about a dot long, and band noise swells last about 40 ms. Blank impulses before the narrow filter.
+- **Noise reduction cannot lift an element above the noise at its own frequency.** It can quiet the gaps and remove crashes. Voice models treat CW as interference; use the CW models.
+- **WDSP's CW models** were trained at 5 to 45 WPM on 200 to 3000 Hz. The noise between elements falls 15 to 20 dB. At a mask floor of −40 dB an element at −10 dB SNR comes out about 8 dB weaker;
+  at −12 dB it keeps its strength and the gaps are 9 to 10 dB quieter.
+
+Starting points:
+
+| Situation | Settings |
+| :--- | :--- |
+| General, contest, pileup | Filter of a few hundred Hz or more with an NNR CW model |
+| Weak and slow | Narrow peaking or matched filter, NNR off or its floor raised |
+| Heavy static | Noise blanker and an NNR CW model; avoid the narrowest filters |
+
+The manual lists its sources in § 14.6.
+
+---
+
+## 15. Appendix F: Building WDSP
+
+### 15.1 What is needed
+A C compiler, CMake 3.16 or later (unless built inside a console), Python 3 only to regenerate `wdsp.h`, and FFTW 3 in double precision with its development files.
+
+### 15.2 & 15.3 Visual Studio and CMake
+`wdsp.vcxproj` builds it for Thetis, with `/arch:AVX2`. On Linux and macOS, from the WDSP folder:
+```
+cmake -S . -B build
+cmake --build build -j 4
+sudo cmake --install build      # then sudo ldconfig on Linux
+```
+Options: `CMAKE_BUILD_TYPE` (Release), `BUILD_SHARED_LIBS` (ON), `WDSP_NATIVE_ARCH` (OFF), `WDSP_MSVC_AVX2` (ON), `FFTW3_ROOT`. The largest neural model file takes about half a gigabyte to compile: use
+`-j 2` or no `-j` on a small computer.
+
+### 15.4 Using the library
+`wdsp.h` declares every exported function (565 in 2.2.0) and is generated by `tools/gen_wdsp_h.py`. Use `find_package(WDSP 2.2)` with `WDSP::wdsp`, or `pkg-config wdsp`.
+
+### 15.5 Inside a console's own build
+This is how piHPSDR builds it.
+- Compile every file in `WDSP_SOURCES` of `CMakeLists.txt`, and `wdsp_platform_posix.c`. New since 2.1.1: `anull.c`, `functions.c`. Gone: `impulse_cache.c`, `syncbuffs.c`.
+- Remove the console's own `linux_port.c` from WDSP's build.
+- Use `-std=gnu11 -fno-strict-aliasing -pthread` with `-O2` or `-O3`. **Never `-Ofast`, `-ffast-math` or `-ffinite-math-only`:** they remove the NaN checks, and the build stops with an error.
+- Link with `-lfftw3 -lm -pthread`.
+
+> **piHPSDR:** our `wdsp/` differs from TAPR's 2.2.0 by the maintainer's added files (`make_interface.c`, `make_zetahat.c`) and the LC-089 guard in `eq.c`. The binaural split adds
+> the linked AGC pair (`wcpAGCpair.inc`, `SetRXAAGCLink`) and `fexchange0_submit`/`fexchange0_collect` on `feature/diversity-binaural` and `devtest/everything`.
+> Our `wdsp/Makefile` uses `-O3` without `-fno-strict-aliasing`, which the manual recommends but does not require.
+
+### 15.6 Differences on Linux and macOS
+Thread priority is not raised. Debugging messages go to standard error only when the environment variable `WDSP_DEBUG` is set.
+
+### 15.7 The wisdom file
+- FFTW loads wisdom only from its own version, and it is measured for one processor: make it on the computer that uses it.
+- If it cannot be written, every start measures again.
+
+### 15.8 When something goes wrong
+
+| Symptom | Do |
+| :--- | :--- |
+| Compiler "Killed" or out of memory | Fewer jobs at once |
+| "cannot open shared object file" | `sudo ldconfig`, or set `LD_LIBRARY_PATH` |
+| `Sleep`, `_beginthread` undefined | `wdsp_platform_posix.c` is missing from the build |
+| `Sleep`, `wdsp_Sleep` defined twice | The console's own `linux_port.c` is still in WDSP's build |
+| Every first start takes many minutes | The wisdom file cannot be written |
+| `WDSP_ERR_THREAD` (−8) | A thread could not start; call again or reopen the channel |
+
+---
+
+## 16. Appendix G: Release Notes, 2.1.1 to 2.2.0
+A console written for 2.1.1 builds and runs unchanged unless it calls `xanbEXTF` or `xnobEXTF`. The manual's own list is much longer.
+
+**Behaviour a console may notice**
+
+| Area | 2.1.1 | 2.2.0 | § |
+| :--- | :--- | :--- | :--- |
+| Values out of range, closed channels | Often used as given; could crash or give NaN | Refused or limited; call does nothing | 3.6 |
+| Size and rate setters | Channel had to be OFF | Turn it OFF and back themselves | 3.3 |
+| Turn-off Time-Out | No flush | Exchange stopped, channel flushed | 3.2 |
+| New receiver's AGC | MED with 250 ms hang | MED with no hang | 5.3.16 |
+| AGC MED and FAST | Set the hang threshold to 100 | Leave it | 5.3.16 |
+| Hang time 0 | Recovered with 100 ms | Recovers with the decay time | 5.3.16 |
+| Narrow FM | Needed 192000 | Works as well at 48000 | 5.3.12 |
+| WBFM | 192000 only | 384000 added; squelch can be set | 5.3.10 |
+| SAM | Sideband 28 dB down at 1 kHz | 60 dB; locks in about 15 ms | 5.3.8 |
+| SNB `k2` | 20 | 40 | 5.3.13 |
+| Equalizer cutoff mode 1 | Acted as mode 0 | Works | 5.3.14 |
+| ANF, ANR | Any call restarted them; slowed on weak signals | Only taps, delay; any level | 5.3.17 |
+| EMNR | Settings lost on a rate change; 1.03 dB gain | Kept; level kept | 5.3.19 |
+| EMNR created values | T1 −2.0, AE threshold 0.75 | T1 −0.5, AE threshold 0.60 | 5.3.19 |
+| NNR in AM and SAM | Lost low audio with the carrier | Input DC-blocked, no carrier in the audio | 5.3.20 |
+| NNR slots | 0 to 3 | 0 to 7 | 5.3.20 |
+| Gaussian CW filter, 50 Hz | 43 ms | 30 ms | 5.3.24 |
+| TX output | Could exceed 1.0 | Limited to 1.0 | 6.2 |
+| CFC FFT size | 16384 fixed, 160 to 170 ms | 4096 default, 32 to 42 ms, selectable | 6.3.11 |
+| CESSB | Ran without the Speech Processor; phase not forced | Only with it; Filters 1 and 2 linear phase | 6.3.14 |
+| PureSignal | | A third of the calculation; bad calibrations kept out; "top bucket" flag | 6.3.20 |
+| Display RMS detector | 0.6 to 1.5 dB high on noise | As the average detector | 7.2 |
+| Blanker setters | Restarted the blanker | Same value changes nothing | 8.1 |
+| DEXP setters | Restarted the block | Change only what they set | 8.9 |
+| DEXP look-ahead | All after the gate | Partly before it, so words are not clipped | 8.9 |
+
+**New calls:** `SetChannelSizesAndRates`, `SetTXAALCTruePeak`, `SetTXACFCOMPFFTSize`, `SetDisplayFrameDemand`, the Adaptive Null Estimator with `SetEXTDIVAutoNull`, `GetWDSPBuildInfo`,
+`SetRXAWBFMSQThreshold`, `GetRXAWBFMSignalQuality`.
+
+**Removed:** `xanbEXTF`, `xnobEXTF`; the impulse cache and spur elimination, whose calls and arguments remain without effect.
+
+**Now return a value:** `OpenChannel`, `CloseChannel`, `SetType`, all size, rate and slew setters, `RXASetNC`, `TXASetNC` and the single filters' length setters, `SetAnalyzer`.
+
+---
+
+## Revision History (v0.10 to v2.2.0)
 
 | Revision | Date | Summary of Changes |
 | :--- | :--- | :--- |
@@ -1792,7 +2307,7 @@ On a traditional two-tone test, PureSignal 3.0 may occasionally measure $1\text{
 | **1.21** | 2023-04-29 | Added FM demodulator volume limiter to stabilize weak-signal audio levels. Added Voice Squelch (AM/SSB). |
 | **1.22** | 2023-05-20 | Performance and efficiency improvements: reduced system call frequency at the expense of slightly higher thread and memory allocations. |
 | **1.23** | 2023-06-17 | Efficiency improvements in internal DSP buffer handling. |
-| **1.24** | 2023-11-08 | Added carrier up-slew timing adjustments (`TXASetSlewTime`). Added FM transmit and receive bandwidth controls. Added display buffer clear API. Added $180^\circ$ microphone phase inversion to Phase Rotator. |
+| **1.24** | 2023-11-08 | Added carrier up-slew timing adjustments (`SetTXAuSlewTime`). Added FM transmit and receive bandwidth controls. Added display buffer clear API. Added $180^\circ$ microphone phase inversion to Phase Rotator. |
 | **1.25** | 2024-07-05 | Added "Trained" mode for Spectral Noise Reduction (NR2) along with NSTAT Noise Power Estimation (NPE) method. |
 | **1.26** | 2025-06-30 | Added Bandpass Filter Characterization Utility (BFCU). Added Filter Impulse Response Cache. Removed external file requirement (`zetaHat.bin`) for Trained NR2 mode. Added TX pulsed-tone and pulsed-two-tone modes. Added `SetupDetectMaxBin` peak detector. |
 | **1.27** | 2025-09-19 | Clang / LLVM Static Analyzer compliance fixes for Linux builds. Added psychoacoustic post-processing for NR2. Removed faulty minimum-phase filter caching. |
@@ -1801,5 +2316,4 @@ On a traditional two-tone test, PureSignal 3.0 may occasionally measure $1\text{
 | **2.0.0** | 2026-07-01 | **Major Release: PureSignal 3.0** (new data structures, raw data fitting, robust algorithms). Free-curve NURBS/B-spline engine for EQ and CFC. Phase Rotator auto-calibration optimizer and asymmetry metering display. RX input decimator with high alias rejection (up to 6144 kHz input rate). Wideband FM Broadcast Stereo Demodulator. Added Appendices A, B, and C. FFTW wisdom recalculated. |
 | **2.1.0** | 2026-09-04 | **Major Release: Deep Neural Network Noise Reduction (NNR).** PureSignal 3.0 algorithm tuning and calibration CPU cycle reduction. Filter generation efficiency optimizations. Introduced auto-generated `wdsp.h` header for exported C API. Added Appendix D (IMD and PureSignal). |
 | **2.1.1** | 2026-10-15 | Added Standard and Premium CW models in NNR. Enhanced `SetChannelState(...)` dynamic transitions. Fixed bugs in `fmd.c` and `emph.c`. Portability fixes: `#include <limits.h>` in `wbfm.c`; `#include "wdsp_align.h"` in `extrapolate.c`, `nurbs_fit.c`, `nurbs_spline.c`; standardized C enums in `wdsp.h`. |
-
-
+| **2.2.0** | 2026-12-15 | Adaptive nulling for diversity reception. PureSignal: hardware glitches and changing conditions. One source for Windows, Linux and macOS. Better stereo separation and 384 kHz for WBFM. Much more checking of parameters. Many fixes and optimizations. Appendices E, F and G. |

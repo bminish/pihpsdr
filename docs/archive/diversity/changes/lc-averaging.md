@@ -1,10 +1,10 @@
 # Averaging and bin width
 
-The Averaging slider's range, the bin width, and Auto, which sets the bin width from the Averaging time and the reference, with no control of its own. Evidence: T-019 and T-020 in [test-findings.md](../test-findings.md); the older findings are 18, 21, 40, 42 and 43 in [diversity-measurements.md](../diversity-measurements.md). All three are on the branch `test/auto-bins` for testing, not yet in `TEST`.
+The Averaging slider's range, the bin width, and Auto, which sets the bin width from the Averaging time and the reference, with no control of its own. Evidence: T-019 and T-020 in [test-findings.md](../../../test-findings.md); the older findings are 18, 21, 40, 42 and 43 in [diversity-measurements.md](../diversity-measurements.md). All three are on the branch `test/auto-bins` for testing, not yet in `TEST`.
 
-Part of the local-change register: [changes.md](../changes.md).
+Part of the local-change register: [changes.md](../../../changes.md).
 
-> **2026-10-15:** every change in this file is in `upstream/TEST`, except any listed as deferred or dropped in the [register](../changes.md#register): LC-001 to LC-047 since `f05546e3` (2026-10-08) and LC-048 to LC-058 since `07ae1f56` (2026-10-15). The text below is the record of what each is and why; "goes upstream", "for a PR" and "Local" in it describe the state before that. See [upstream-reconcile.md](upstream-reconcile.md).
+> **2026-10-15:** every change in this file is in `upstream/TEST`, except any listed as deferred or dropped in the [register](../../../changes.md#register): LC-001 to LC-047 since `f05546e3` (2026-10-08) and LC-048 to LC-058 since `07ae1f56` (2026-10-15). The text below is the record of what each is and why; "goes upstream", "for a PR" and "Local" in it describe the state before that. See [upstream-reconcile.md](upstream-reconcile.md).
 
 ---
 
@@ -25,7 +25,7 @@ the setting to follow a path change (`diversity-rade.md`).
 **Change.** `DIV_TAU_MAX` is 6 s (still geometric, so the short end keeps
 the travel) and `div_settings_validate()` brings a saved or received tau
 above 6 s down to 6 s. Menu half: one constant and its comment, written
-up for dl1ycf in [menu-notes-dl1ycf.md](../archive/menu-notes-dl1ycf-to-LC-058.md).
+up for dl1ycf in [menu-notes-dl1ycf.md](../../menu-notes-dl1ycf-to-LC-058.md).
 
 **Not measured.** That 6 s beats 10 s: the data only say nothing gains
 from more. Null and CW were not swept (Findings 18 and 21 find shorter

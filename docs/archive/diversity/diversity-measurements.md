@@ -610,7 +610,7 @@ surrounding text assumes was happening. The figures under "What was
 changed, and what it scored" supersede them.
 
 For how the modes work, see `diversity.md` and
-[`diversity-rade.md`](diversity-rade.md).
+[`diversity-rade.md`](../../diversity-rade.md).
 
 ## Capture set
 
@@ -8535,7 +8535,7 @@ benefit to lowering it on real signals, and a measured false-alarm cost at
 on synthetic AWGN - see Trap 2.
 
 It also qualifies the claim in
-[`diversity-rade.md`](diversity-rade.md) that `RADE_USE_RATIO` sets the
+[`diversity-rade.md`](../../diversity-rade.md) that `RADE_USE_RATIO` sets the
 weak-signal floor. On these captures it does not set the floor of
 anything: varying it over 1.75-3.0 leaves lock uptime unchanged. What it
 holds is the false-alarm line, and that part stands.
@@ -10747,7 +10747,7 @@ per weighting gives the whole curve by counting its `quality` column
 against each candidate. That was not true before the FSK/Digital per-bin
 test was split out into `DIV_OCC_COH` - until then, moving the gate moved
 which bins the estimate was made from, and every point needed its own run. See
-[`test/diversity/devtools/README.md`](../test/diversity/devtools/README.md).
+[`test/diversity/devtools/README.md`](../../../test/diversity/devtools/README.md).
 
 **Finding 56 needs no tools beyond `run_ref`, and most of it needs none at
 all.** The three stand-down episodes are read straight out of the `.divc`

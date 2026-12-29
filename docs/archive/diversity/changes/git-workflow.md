@@ -1,6 +1,6 @@
 # Git workflow: staying in sync, cutting PRs
 
-Part of the local-change register: [changes.md](../changes.md).
+Part of the local-change register: [changes.md](../../../changes.md).
 
 ## Commands
 
@@ -29,7 +29,7 @@ git cherry -v upstream/TEST TEST
 
 Re-synchronise with upstream by **rebasing**, so the series stays a
 line of small commits on top of `upstream/TEST` that can be cherry-picked
-one at a time (merging was the rule until 2026-10-01; see [history.md](history.md)):
+one at a time (merging was the rule until 2026-10-01; see [history.md](../../../changes/history.md)):
 
 ```sh
 git fetch upstream
@@ -58,7 +58,7 @@ version. Then look for anything that rode inside a skipped LC commit
 A rebase rewrites `origin/TEST`, so it is force-pushed, and only after
 the owner has looked at the result. The backup tag keeps the old
 series (a tag, not a branch, so backups stay out of the branch list). If upstream has taken a change, drop its commit in the rebase
-and mark it *Upstream* in the [register](../changes.md#register). If upstream reshapes the
+and mark it *Upstream* in the [register](../../../changes.md#register). If upstream reshapes the
 code a change sits in, the change is re-expressed on upstream's shape
 (its LC number stays), not used to undo upstream's.
 
@@ -157,4 +157,4 @@ he took the whole series (`f05546e3`).
 **Grouping, now.** The grouping that was planned for LC-001 to LC-047 is
 moot, and so is the grouping that was planned for LC-048 to LC-058 (taken
 in `07ae1f56`). LC-059 to LC-063 were taken in `30b327e2`; nothing is pending
-([changes.md](../changes.md#pending-local-not-yet-in-upstream)).
+([changes.md](../../../changes.md#pending-local-not-yet-in-upstream)).

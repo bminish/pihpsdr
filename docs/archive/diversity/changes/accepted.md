@@ -1,6 +1,6 @@
 # Accepted changes
 
-Part of the local-change register: [changes.md](../changes.md).
+Part of the local-change register: [changes.md](../../../changes.md).
 
 Every change here is in `upstream/TEST`. Most arrived with `f05546e3` (2026-10-08), where dl1ycf took the whole series as one squashed commit; LC-048 to LC-058 arrived the same way in `07ae1f56` (2026-10-15) and LC-059 to LC-063 in `30b327e2` (2026-10-27); LC-005 and LC-021 he made himself earlier. They are no longer local differences. The write-up of each, with the problem, the change and how it was checked, is in the topic file the ID links to. How the squash was verified, and what it left over: [upstream-reconcile.md](upstream-reconcile.md).
 
@@ -58,16 +58,16 @@ IDs are permanent and numbered in the order they were made, not in the order bel
 
 ## RADE V1
 
-[Write-ups: lc-rade.md](lc-rade.md)
+[Write-ups: lc-rade.md](../../../changes/lc-rade.md)
 
 | ID | Kind | Summary | Depends on | Taken |
 |---|---|---|---|---|
-| [LC-010](lc-rade.md#lc-010) | Behaviour | RADE resyncs on a detection, not on a timeout | — | `f05546e3` |
-| [LC-011](lc-rade.md#lc-011) | Behaviour | Hang slider removed (value unused since LC-014) | LC-010, [LC-008] | `f05546e3` |
-| [LC-014](lc-rade.md#lc-014) | Behaviour | No RADE lock timeout: a new lock replaces an old one | LC-010, LC-011 | `f05546e3` |
-| [LC-016](lc-rade.md#lc-016) | Behaviour | RADE V1's Min coherence retired (pinned at 0, row hidden) | LC-008, LC-026 | `f05546e3` |
-| [LC-031](lc-rade.md#lc-031) | Fix | A RADE correlator that cannot start no longer changes the reference | — | `f05546e3` |
-| [LC-038](lc-rade.md#lc-038) | Fix | The RADE V1 overlay covers the outer carriers whole (725-2225 Hz, not 750-2200) | — | `f05546e3` |
+| [LC-010](../../../changes/lc-rade.md#lc-010) | Behaviour | RADE resyncs on a detection, not on a timeout | — | `f05546e3` |
+| [LC-011](../../../changes/lc-rade.md#lc-011) | Behaviour | Hang slider removed (value unused since LC-014) | LC-010, [LC-008] | `f05546e3` |
+| [LC-014](../../../changes/lc-rade.md#lc-014) | Behaviour | No RADE lock timeout: a new lock replaces an old one | LC-010, LC-011 | `f05546e3` |
+| [LC-016](../../../changes/lc-rade.md#lc-016) | Behaviour | RADE V1's Min coherence retired (pinned at 0, row hidden) | LC-008, LC-026 | `f05546e3` |
+| [LC-031](../../../changes/lc-rade.md#lc-031) | Fix | A RADE correlator that cannot start no longer changes the reference | — | `f05546e3` |
+| [LC-038](../../../changes/lc-rade.md#lc-038) | Fix | The RADE V1 overlay covers the outer carriers whole (725-2225 Hz, not 750-2200) | — | `f05546e3` |
 
 ## The CW reference
 
