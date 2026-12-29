@@ -220,7 +220,7 @@ void rade_native_tx_level(rade_native_txlevel_t *l);
 //
 // End of over. With RADE transmit on, releasing the transmitter has to wait
 // for the last speech, the end-of-over frame (with the callsign) and the
-// delay through WDSP's TX filters, about 0.4 s in all. radio_set_mox(0)
+// delay through WDSP's TX filters, about 0.4 s in all. radio_set_xmit(0)
 // calls rade_native_tx_end_request(): a 1 means "hold the transmitter and
 // ask again"; rade_native_tx_end_state() is 1 while the over is ending and
 // 2 when it is safe to release. A key-down meanwhile calls

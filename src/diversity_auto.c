@@ -1441,7 +1441,7 @@ static void div_rade_v2_publish(void) {
     t_print("%s: RADE V2 tracking  contrast %0.2f  bump at %d  f=%+0.1f Hz  "
             "arm SNR %+0.1f / %+0.1f dB  tone %0.0f%%  applied %+0.1f dB %+0.0f deg\n",
             __func__, rade_v2c_quality, rade_v2c_gamma, rade_v2c_freq_off, rade_v2c_snr0,
-            rade_v2c_snr1, 100.0 * rade_v2c_pedestal, auto_div_gain, auto_div_phase);
+            rade_v2c_snr1, 100.0 * rade_v2c_pedestal, div_gain, div_phase);
   }
 
   was_locked = rade_v2c_locked;

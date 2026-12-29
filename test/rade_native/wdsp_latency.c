@@ -2,7 +2,7 @@
  * wdsp_latency: delay and CPU cost of one WDSP channel as a function of dsp_size, the way piHPSDR opens it
  * (in_size 1024, 2048-tap filters, linear phase, DIGU, 1000..2000 Hz; TX: dsp 96 kHz, out 192 kHz, CFIR, ALC).
  *
- *   gcc -O2 -pthread -o wdsp_latency wdsp_latency.c ../../wdsp/libwdsp.a ../../libspecbleach/libspecbleach.a \
+ *   gcc -O2 -pthread -o wdsp_latency wdsp_latency.c ../../wdsp/libwdsp.a \
  *       `pkg-config --libs fftw3 fftw3f` -lm
  *   ./wdsp_latency rx|tx(0|1) DSP_SIZE BP1(0|1) [x]     -> peak delay of a 1500 Hz Hann burst; with a 4th argument, CPU per second
  *

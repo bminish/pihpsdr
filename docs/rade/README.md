@@ -51,7 +51,7 @@ Only guarded by `#ifdef RADE_NATIVE`, and each is a call into `src/rade_native*.
 | `receiver.c` `rx_full_buffer` | WDSP's audio output replaced by the engine's speech; `rx_set_filter` sets the RADE passband; `rx_set_af_binaural` keeps I and Q apart | the engine needs the complex signal, and must be the audio source |
 | `transmitter.c` `tx_full_buffer` | mic block replaced by the modem signal; TX capture | the engine is the signal source |
 | `transmitter.c` `tx_set_filter`, `tx_set_compressor/equalizer/phrot/dexp` | RADE passband; speech processors held off while RADE transmit is on | the SSB profile's leveller and CFC were re-shaping the modem signal (energy centre +1650 Hz against +1457, 5 dB tilt); also re-enabled after TUNE |
-| `radio.c` `radio_set_mox` | the end of an over waits for the end-of-over frame | otherwise the callsign frame is cut off |
+| `radio.c` `radio_set_xmit` | the end of an over waits for the end-of-over frame | otherwise the callsign frame is cut off |
 | `radio.c` load/save | one call each into `rade_native_restore_state()` / `rade_native_save_state()` | callsign, Invert, trim, leveller, drive persist |
 | `new_menu.c`, `actions.c` (+ `.h`) | menu button, `MENU_RADE` action | the window and toolbar assignment |
 | `Makefile` | three lines: `include rade_native.mk`, `$(RADE_NATIVE_LIBS)`, `$(RADE_NATIVE_OBJS)` | keeps the diff against upstream minimal |

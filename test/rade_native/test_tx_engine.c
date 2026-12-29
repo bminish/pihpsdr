@@ -3,7 +3,7 @@
  * mic samples (interleaved float32 I,Q at 48 kHz, mic in I, as WDSP's TX
  * input buffer holds it) through rade_native_tx_block() in 1024-sample
  * blocks and writes the modem signal that comes back (interleaved float32
- * I,Q at 48 kHz), then the over is ended the way radio_set_mox(0) ends it (end of over frame, hold).
+ * I,Q at 48 kHz), then the over is ended the way radio_set_xmit(0) ends it (end of over frame, hold).
  *
  *   test_tx_engine [--v2] [--invert] [--speed N] [--features f.f32] [--call CALL] [--agc 0|1] in.f32 out.f32
  */
@@ -48,7 +48,7 @@ int main(int argc, char **argv) {
     fwrite(of, 4, 2048, fo);
     usleep((useconds_t)(1024.0 / 48000.0 * 1e6 / speed));
   }
-  // release: the way radio_set_mox(0) does, keep keyed until the end of the over has gone out
+  // release: the way radio_set_xmit(0) does, keep keyed until the end of the over has gone out
   long held = 0;
   rade_native_tx_end_request();
   while (rade_native_tx_end_state() != 2 && held < 48000 * 5) {

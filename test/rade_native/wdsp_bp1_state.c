@@ -2,8 +2,8 @@
  * wdsp_bp1_state: is the second RX band-pass (bp1) running in DIGU/DIGL, the way piHPSDR sets the channel up?
  * Same call order as receiver.c (OpenChannel, SetRXABandpassRun(1), the noise calls, then SetRXAMode).
  *
- *   gcc -O1 -pthread -I../../wdsp -I../../libspecbleach/include -o wdsp_bp1_state wdsp_bp1_state.c \
- *       ../../wdsp/libwdsp.a ../../libspecbleach/libspecbleach.a `pkg-config --libs fftw3 fftw3f` -lm
+ *   gcc -O1 -pthread -I../../wdsp -o wdsp_bp1_state wdsp_bp1_state.c \
+ *       ../../wdsp/libwdsp.a `pkg-config --libs fftw3 fftw3f` -lm
  */
 #include "comm.h"
 int WDSPwisdom(char*); void SetRXABandpassRun(int,int); void SetRXAEMNRRun(int,int); void SetRXASBNRRun(int,int);

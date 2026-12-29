@@ -52,7 +52,7 @@ python3 test/rade_native/air_test.py --freq 28645 --wave v1,v2 --levels=0,3 --re
 | `engine_to_wdsp_out_ms` | first modem sample handed to WDSP (`ev_out0`) to the first modem energy in WDSP's output (`_tx.wav`): WDSP's own delay, **66 ms predicted offline** at the default 2048 taps (`filter-lab.md`) |
 | `wdsp_out_to_rf_onset_ms` | WDSP's output to RF on the air: the radio protocol, the radio, the Kiwi's path. The number the engine cannot influence |
 | `tx_start_latency_ms` | `ev_out0` to RF onset: the two above |
-| `key_to_rf_onset_ms`, `mox_on_to_rf_onset_ms` | the key-down (first keyed block / the harness's `radio_set_mox(1)`) to RF onset: includes the two-frame prefill (240 ms V1, 80 ms V2) |
+| `key_to_rf_onset_ms`, `mox_on_to_rf_onset_ms` | the key-down (first keyed block / the harness's `radio_set_xmit(1)`) to RF onset: includes the two-frame prefill (240 ms V1, 80 ms V2) |
 | `wdsp_out_last_to_rf_end_ms` | the last modem energy out of WDSP to RF end. **Equal to `wdsp_out_to_rf_onset_ms` (within the jitter) = everything WDSP gave the radio went out. Shorter by tens of ms = the radio was released with samples still on their way: a clipped tail.** |
 | `tail_after_eoo_ms` | RF end minus (`ev_eoo_out` + the start latency): >= 0 means the end-of-over frame went out whole, and how much further RF there was (the TX filter's ring-down, the hold) |
 | `unkey_after_wdsp_last_ms` | the first block the engine saw not keyed, after the last modem energy left WDSP: **negative = released before WDSP had finished**. (`mox_off_after_wdsp_last_ms` is when the harness *asked* for key-up, which is before the engine's end-of-over hold, so it is always about -500 ms: not a measure of early release.) |

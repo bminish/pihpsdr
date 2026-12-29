@@ -25,7 +25,6 @@ rade_decode_iq: rade_decode_iq.c $(ROOT)/src/rade_eoo_text.c
 
 wdsp_probe: wdsp_probe.c $(WDSP)/libwdsp.a
 	$(CC) -O2 -Wall -pthread -I$(WDSP) -o $@ $< $(WDSP)/libwdsp.a \
-	  $(ROOT)/libspecbleach/libspecbleach.a \
 	  `pkg-config --libs fftw3` `pkg-config --libs fftw3f` -lm
 
 test_geometry: test_geometry.c $(ROOT)/src/rade_native.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_eoo_text.c $(ROOT)/src/rade_v2_text.c $(ROOT)/src/rade_native.h
