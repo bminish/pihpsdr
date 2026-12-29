@@ -241,7 +241,7 @@ static void pw_out_cb(void *data) {
   int synth = 0;
   if (rx == active_receiver) {
     int txmode = vfo_get_tx_mode();
-    if (cw_sidetone_synth && radio_is_transmitting() && !duplex && (txmode == modeCWL || txmode == modeCWU) &&
+    if (cw_sidetone_synth && isTransmitting && !duplex && (txmode == modeCWL || txmode == modeCWU) &&
         n_frames <= SYNTH_MAX) {
       int vol = cw_keyer_sidetone_volume;
       // Apply a minimum side tone volume for CAT CW messages (as the TX engine does)

@@ -18,7 +18,7 @@
  * Run it after any WDSP update: the pair copies xwcpagc()'s arithmetic and rests
  * on WDSP's platform layer (semaphores, interlocked operations, csDSP).
  *
- *   make -C test/binaural run      (needs wdsp/libwdsp.a and libspecbleach built)
+ *   make -C test/binaural run      (needs wdsp/libwdsp.a built)
  */
 #include "comm.h"
 #include <pthread.h>

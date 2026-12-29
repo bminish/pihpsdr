@@ -207,6 +207,56 @@ int main(void) {
     rx0.multi_notch_enable[1] = 0;
   }
 
+  //
+  // The engine also runs outside its own modes - in Manual, and in WDSP's
+  // Floor and NNR - for Balance ATT (and a capture). Since upstream's
+  // 770d2824 there is one weight, shared with the manual sliders, so it
+  // must track there but never apply, or it overwrites the manual weight
+  // (and fights WDSP's estimator) behind the operator's back.
+  //
+  printf("\n--- engine running outside its modes applies nothing ---\n");
+  struct { const char *name; int mode; } offcases[] = {
+    { "Manual", DIV_MANUAL },
+    { "Floor",  DIV_WDSP_FLOOR },
+    { "NNR",    DIV_WDSP_NNR   },
+  };
+
+  for (unsigned c = 0; c < sizeof(offcases)/sizeof(offcases[0]); c++) {
+    div_auto_ref = DIV_REF_BAND;
+    div_auto_mode = offcases[c].mode;
+    div_auto_hold = 0;
+    auto_div_cos = 0.5; auto_div_sin = 0.25; div_gain = 3.0; div_phase = 40.0;
+    div_track_gain = -99.0;
+    diversity_auto_start();
+    const int refused = !div_auto_running;
+    diversity_auto_measure_start();
+    const int ran = div_auto_running;
+    double ph = 0;
+    srand(11);
+
+    for (int blk = 0; blk < 400 && ran; blk++) {
+      for (int n = 0; n < 512; n++) {
+        ph += 2.0*M_PI*37.0/192000.0;
+        double s = cos(ph), t = sin(ph);
+        double n0 = 0.01*(2.0*rand()/RAND_MAX-1.0), n1 = 0.01*(2.0*rand()/RAND_MAX-1.0);
+        feed_pair(s + n0, t + n0, hr*s - hi*t + n1, hr*t + hi*s + n1);
+      }
+      g_usleep(200);
+    }
+
+    g_usleep(400000);
+    const int kept = div_gain == 3.0 && div_phase == 40.0 && auto_div_cos == 0.5 && auto_div_sin == 0.25;
+    const int tracked = div_track_gain > -98.0;
+    const int ok = refused && ran && kept && tracked;
+    printf("%-7s -> start refused %d, ran for Balance ATT %d, tracked %+6.2f dB, weight kept %d (%+.2f dB %+.1f deg)  %s\n",
+           offcases[c].name, refused, ran, div_track_gain, kept, div_gain, div_phase, ok ? "OK" : "*** FAIL ***");
+
+    if (!ok) { fails++; }
+
+    diversity_auto_measure_stop();
+    diversity_auto_stop();
+  }
+
   if (gaps) { printf("%d known gap(s) - see known_gaps.h\n", gaps); }
 
   printf("%s\n", fails ? "FAIL"

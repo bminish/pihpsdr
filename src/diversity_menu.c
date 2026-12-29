@@ -378,6 +378,14 @@ static void wav_name(char *buf, size_t len) {
       pres = "div-manual";
       break;
 
+    case DIV_WDSP_FLOOR:
+      pres = "div-wdsp-floor";
+      break;
+
+    case DIV_WDSP_NNR:
+      pres = "div-wdsp-nnr";
+      break;
+
     case DIV_AUTO_SUM:
       pres = "div-sum";
       break;
@@ -481,7 +489,7 @@ static gboolean att_cal_check(gpointer data) {
   double n0, n1;
   int ok = diversity_auto_noise_floor(&n0, &n1);
   diversity_auto_measure_stop();                       // the run ends here, whatever happens
-  if (radio_is_transmitting()) {
+  if (isTransmitting) {
     att_cal_say("Stopped: transmitting.");
     return FALSE;
   }
@@ -502,7 +510,7 @@ static gboolean att_cal_check(gpointer data) {
 static gboolean att_cal_apply(gpointer data) {
   double n0, n1;
   att_cal_timer = 0;
-  if (radio_is_transmitting()) {
+  if (isTransmitting) {
     diversity_auto_measure_stop();
     att_cal_say("Stopped: transmitting.");
     return FALSE;
@@ -549,7 +557,7 @@ static gboolean att_cal_apply(gpointer data) {
 
 static void att_cal_cb(GtkWidget *widget, gpointer data) {
   if (att_cal_timer != 0) { return; }                  // one run at a time
-  if (radio_is_transmitting()) {
+  if (isTransmitting) {
     att_cal_say("Not while transmitting.");
     return;
   }
