@@ -61,7 +61,7 @@ Bank 0 is the pilot as transmitted, carriers at +750..+2200 Hz in the
 tapped buffer; bank 1 is its mirror. **Bank 0 is the LSB bank.**
 
 That is measured, not derived. The tapped buffer is spectrally inverted
-with respect to RF — see "Frequency bookkeeping" in `docs/diversity.md`
+with respect to RF — see "Frequency bookkeeping" in `diversity.md`, the older design document
 — so an LSB signal, already inverted once by the transmitter, arrives at
 the correlator the right way up and correlates against the pilot as
 transmitted. On air, in LSB, on a weak signal:
