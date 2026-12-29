@@ -326,7 +326,7 @@ identical; mismatch them and `run_ref` fits a weight to one signal while
 The threshold is sharp and the right level is per capture - the noise is
 white across the DDC span and only 8 kHz of it reaches the modem, so a
 48 kHz capture needs about a quarter the amplitude of a 192 kHz one.
-`docs/diversity-measurements.md` Finding 41 has calibrated levels for two
+`docs/archive/diversity/diversity-measurements.md` Finding 41 has calibrated levels for two
 captures and the method for finding more.
 
 ## Replaying

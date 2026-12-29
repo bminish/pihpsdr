@@ -285,7 +285,7 @@ register, [changes.md](changes.md); write-ups in [changes/lc-rade.md](changes/lc
 
 None of them carries a `Local-Change:` trailer yet; they are added when the series is cut for
 `TEST`, since the IDs are permanent and the hashes are not. LC-072 is several commits that
-become one at the cut (rule 9 of [changes/rules.md](changes/rules.md)).
+become one at the cut (rule 9 of [changes/rules.md](archive/diversity/changes/rules.md)).
 
 **Decided 2026-10-22, with the owner:**
 

@@ -2,7 +2,7 @@
 
 Captures taken and measured on `TEST` itself (bminish/pihpsdr), with the
 engine and tools as they are here. The feature branches' record is in
-`docs/diversity-measurements.md` and keeps its own numbering; findings
+`docs/archive/diversity/diversity-measurements.md` and keeps its own numbering; findings
 here are numbered T-001 onwards so the two never collide.
 
 ## T-001: two RADE V1 stations on 20 m, the weak one out of any combiner's reach

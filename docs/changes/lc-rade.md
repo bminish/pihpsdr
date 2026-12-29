@@ -4,7 +4,7 @@ The pilot correlator: how a lock is found, held and replaced, and how it is show
 
 Part of the local-change register: [changes.md](../changes.md).
 
-> **2026-10-15:** every change in this file is in `upstream/TEST`, except any listed as deferred or dropped in the [register](../changes.md#register): LC-001 to LC-047 since `f05546e3` (2026-10-08) and LC-048 to LC-058 since `07ae1f56` (2026-10-15). The text below is the record of what each is and why; "goes upstream", "for a PR" and "Local" in it describe the state before that. See [upstream-reconcile.md](upstream-reconcile.md).
+> **2026-10-15:** every change in this file is in `upstream/TEST`, except any listed as deferred or dropped in the [register](../changes.md#register): LC-001 to LC-047 since `f05546e3` (2026-10-08) and LC-048 to LC-058 since `07ae1f56` (2026-10-15). The text below is the record of what each is and why; "goes upstream", "for a PR" and "Local" in it describe the state before that. See [upstream-reconcile.md](../archive/diversity/changes/upstream-reconcile.md).
 
 ---
 
@@ -198,7 +198,7 @@ moves. It's pinned at every route in:
 
 The menu hides the Min coherence row while RADE V1 is selected. The field
 stays on the wire and in the props file, and the engine's comparison
-stays; the engine's comparison was cut by [LC-049](lc-gate.md#lc-049) (it
+stays; the engine's comparison was cut by [LC-049](../archive/diversity/changes/lc-gate.md#lc-049) (it
 could not fire with the threshold pinned at 0).
 
 **Checked.**
@@ -220,7 +220,7 @@ could not fire with the threshold pinned at 0).
 
 **Why.** If the pilot correlator could not start at the DDC rate,
 `diversity_auto_start()` set `div_auto_ref` to `DIV_REF_DIGITAL_IQ`. The
-engine was changing a menu setting (E1 in [ownership.md](ownership.md#review-e1-to-e8)): the menu
+engine was changing a menu setting (E1 in [ownership.md](../archive/diversity/changes/ownership.md#review-e1-to-e8)): the menu
 showed RADE V1 while the loop ran FSK/Digital, and the next props save
 stored the substitute.
 
@@ -436,6 +436,7 @@ summed a dead arm into the good one on the one 80 m capture that never locked (T
 `TEST` the replay-tool files (`cp_replay.c`, `test_cp_replay.py`) go under LT-038 (rule 8).
 
 
+<a id="lc-070"></a>
 ## LC-070 — RADE and the operator's controls: leave on a mode request, follow the waveform, close on a second call
 
 **Problem.** Three things in operating with RADE on. (1) A request for any mode but DIGU or DIGL (the mode menu, MIDI, CAT)
@@ -464,6 +465,7 @@ the radio. Not covered: band and bandstack changes set the mode directly and do 
 RADE stays on across a band change into a non-RADE mode; the Diversity menu's status tag still names the reference the menu
 holds, so it can say V2 while V1 runs (`diversity_menu.c` is dl1ycf's: a note for him).
 
+<a id="lc-076"></a>
 ## LC-076 — Entering RADE sets the diversity reference to match; RADE averaging nudged to 1.5 s on a first run
 
 **Problem.** LC-070 ran the correlator of the waveform on air but left the stored reference alone, so the Diversity menu

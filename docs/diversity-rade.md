@@ -6,7 +6,7 @@ Detail on the two FreeDV RADE reference modes. (RADE V2, which has no pilot and 
 automatic loop work in general, see `diversity.md`. For
 what this mode measurably does on recorded on-air signals - which is not
 what the synthetic tests suggested - see
-[`diversity-measurements.md`](diversity-measurements.md).
+[`diversity-measurements.md`](archive/diversity/diversity-measurements.md).
 
 The pilot-correlating RADE V1 reference, selectable from the Diversity
 menu's "Measure on" list. (A wideband RADE passband reference used to sit
@@ -61,7 +61,7 @@ Bank 0 is the pilot as transmitted, carriers at +750..+2200 Hz in the
 tapped buffer; bank 1 is its mirror. **Bank 0 is the LSB bank.**
 
 That is measured, not derived. The tapped buffer is spectrally inverted
-with respect to RF — see "Frequency bookkeeping" in `docs/diversity.md`
+with respect to RF — see "Frequency bookkeeping" in `diversity.md`, the older design document
 — so an LSB signal, already inverted once by the transmitter, arrives at
 the correlator the right way up and correlates against the pilot as
 transmitted. On air, in LSB, on a weak signal:
@@ -242,7 +242,7 @@ Decode-scored against librade over three 40 m captures, mean
 The mode went from losing to the better antenna on all three to matching
 or beating it on all three. Detection is untouched: lock uptime,
 acquisitions and time to first lock are the same to within their own
-scatter. See [`diversity-measurements.md`](diversity-measurements.md).
+scatter. See [`diversity-measurements.md`](archive/diversity/diversity-measurements.md).
 
 Note that `rade_corr_snr` and `rade_corr_quality` read higher than they
 used to, and should: a station in the rejected sideband is no longer being
@@ -600,7 +600,7 @@ wrong.
 
 That second case was the reason the slider existed, and it is not
 supported by anything recorded. On the two captures in
-[`diversity-measurements.md`](diversity-measurements.md) that can be scored
+[`diversity-measurements.md`](archive/diversity/diversity-measurements.md) that can be scored
 on actual decodes, sweeping the hang from 1 to 10 s moves lock uptime from
 38 % to 94 % and moves synced frames by +22, +10, +7, +28 on one and by
 +10, +11, +10, +10 on the other - a spread smaller than the scatter of the
@@ -615,7 +615,7 @@ outcome than the default but not a better one. The long end is kept
 because it re-acquires least often. The roundtable case remains
 unmeasured - there is no capture of one - and if one is ever recorded it
 is the evidence that would bring the control back. See Findings 33, 35 and
-41 in [`diversity-measurements.md`](diversity-measurements.md).
+41 in [`diversity-measurements.md`](archive/diversity/diversity-measurements.md).
 
 ### What it replaced
 
@@ -706,7 +706,7 @@ is not the weak-signal floor of anything; but on recorded dead air it does
 hold the false-alarm line, and below 2.00 that line breaks. The value
 stays at 2.50. Note also that the "pure noise" runs above were synthetic:
 real band noise is markedly harsher on this threshold. See
-[`diversity-measurements.md`](diversity-measurements.md).
+[`diversity-measurements.md`](archive/diversity/diversity-measurements.md).
 
 ## Known limits
 
@@ -794,7 +794,7 @@ happily. Acquisition cannot choose between them either: it correlates one
 20 ms pilot symbol and accumulates magnitude over passes, so its frequency
 resolution is about 50 Hz however long it integrates - at the moment of
 lock its statistic is still at 97 % of peak 10 Hz away. Five of the eight
-RADE captures in [`diversity-measurements.md`](diversity-measurements.md)
+RADE captures in [`diversity-measurements.md`](archive/diversity/diversity-measurements.md)
 were tracking a whole step off the station. Forcing `lock_f` onto the best
 equilibrium showed three of them paying 1.5 to 4.2 dB of pilot SNR for it.
 That is Finding 15 there.

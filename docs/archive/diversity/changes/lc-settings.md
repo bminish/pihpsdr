@@ -2,9 +2,9 @@
 
 How the auto-diversity settings get from the props file (or a client) into the engine, and what happens to values that make no sense. LC-001, LC-002 and LC-026 were the natural first group: settings are restored, restored sanely, and the threshold comes from the right slot (LC-026 answers upstream's `THIS MUST BE CORRECTED`). LC-003 and LC-004 are client-side and deferred.
 
-Part of the local-change register: [changes.md](../changes.md).
+Part of the local-change register: [changes.md](../../../changes.md).
 
-> **2026-10-30:** every change in this file is in `upstream/TEST`, except any listed as deferred or dropped in the [register](../changes.md#register): LC-001 to LC-047 since `f05546e3` (2026-10-08) and LC-048 to LC-058 since `07ae1f56` (2026-10-15) and LC-059 to LC-063 since `30b327e2` (2026-10-27). The text below is the record of what each is and why; "goes upstream", "for a PR" and "Local" in it describe the state before that. See [upstream-reconcile.md](upstream-reconcile.md).
+> **2026-10-30:** every change in this file is in `upstream/TEST`, except any listed as deferred or dropped in the [register](../../../changes.md#register): LC-001 to LC-047 since `f05546e3` (2026-10-08) and LC-048 to LC-058 since `07ae1f56` (2026-10-15) and LC-059 to LC-063 since `30b327e2` (2026-10-27). The text below is the record of what each is and why; "goes upstream", "for a PR" and "Local" in it describe the state before that. See [upstream-reconcile.md](upstream-reconcile.md).
 
 ---
 
@@ -93,7 +93,7 @@ slot first) is a client fix and is deferred with it.
 rebase onto `f5a0ce9c`, kept as tag `backup/TEST-pre-rebase-20261001`.
 Upstream put the radio's `CMD_DIV_SETTINGS` handler under `#if 0`, so
 the server half now edits dead code. We are not working on client/server
-for now; see [open-items.md](open-items.md#clientserver-tracked-not-fixed).
+for now; see [open-items.md](../../../changes/open-items.md#clientserver-tracked-not-fixed).
 
 **Problem.** The `CMD_DIV_SETTINGS` wire format carries the live
 coherence threshold but not the four per-reference ones. Both receive
@@ -178,7 +178,7 @@ before (four known-gap lines); `nm` shows both functions in
 from the removed text only in the lines named above.
 
 **Left to dl1ycf.** Two points about the premise, in
-[../menu-notes-dl1ycf.md](../archive/menu-notes-dl1ycf-to-LC-058.md): the radio's own menu
+[../menu-notes-dl1ycf.md](../../menu-notes-dl1ycf-to-LC-058.md): the radio's own menu
 still pushes settings to a watching client (`div_send_settings()`), and the
 radio drops the settings a client sends.
 
@@ -217,7 +217,7 @@ radio drops the settings a client sends.
 
 **Status.** Upstream, `30b327e2` (2026-10-27): he approved the layout as written, `spare[4]` and the live centre/width/coherence_min included.
 
-**Why.** He reported compiler warnings in `diversity_client_set_settings()`: `band/carrier/digital/cw_cohmin` and `cw_centre/cw_width` are not in `DIV_SETTINGS_COMMAND`, so those parts of the `DIV_SETTINGS` built on the client were uninitialised when `diversity_auto_apply_settings()` read them. He wants the layout fixed now so `CLIENT_SERVER_VERSION` moves once and old clients are not stranded again. The client/server model itself stays deferred (LC-003, LC-004 and the other faults in [open-items.md](open-items.md)).
+**Why.** He reported compiler warnings in `diversity_client_set_settings()`: `band/carrier/digital/cw_cohmin` and `cw_centre/cw_width` are not in `DIV_SETTINGS_COMMAND`, so those parts of the `DIV_SETTINGS` built on the client were uninitialised when `diversity_auto_apply_settings()` read them. He wants the layout fixed now so `CLIENT_SERVER_VERSION` moves once and old clients are not stranded again. The client/server model itself stays deferred (LC-003, LC-004 and the other faults in [open-items.md](../../../changes/open-items.md)).
 
 **Change.**
 - `DIV_SETTINGS_COMMAND` in the file's own style (64-bit first, parallel tables): `tau, centre, width, coherence_min`, then `ref_cohmin[8]`, `ref_centre[8]`, `ref_width[8]` indexed by `DIV_REF_*` (`DIV_REFS` = 8; five used), then `mode, ref, follow_filter, hold` and `spare[4]`. 244 bytes, pinned by a `_Static_assert`. The live `centre`, `width` and `coherence_min` are kept beside their slot (see "Alternative" below).

@@ -14,14 +14,14 @@ The agreed rule behind all of it:
 > change, the menu owns.
 
 Register: [changes.md](changes.md); the rules are in
-[changes/ownership.md](changes/ownership.md). Three items below (E3 to E5), plus one small flag, in the order
+[changes/ownership.md](archive/diversity/changes/ownership.md). Three items below (E3 to E5), plus one small flag, in the order
 we would like a decision; RADE V2 is last and is on a branch, not yet a request.
 
 ---
 
 ## Still to discuss (no code yet)
 
-These are in the review table in [changes/ownership.md](changes/ownership.md) (E3 to E5) and need a
+These are in the review table in [changes/ownership.md](archive/diversity/changes/ownership.md) (E3 to E5) and need a
 decision from both sides before anyone writes code:
 
 - **E3: live copy versus per-reference slots.** The window and Min

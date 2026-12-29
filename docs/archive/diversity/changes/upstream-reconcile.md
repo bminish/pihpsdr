@@ -1,6 +1,6 @@
 # Reconcile with upstream, 2026-10-08
 
-Part of the local-change register: [changes.md](../changes.md).
+Part of the local-change register: [changes.md](../../../changes.md).
 
 dl1ycf took our series. This is the record of what he took, how that was
 checked, what is left on our side, and what is worth a decision. It is
@@ -67,7 +67,7 @@ DIVCAP block to his tree, identical to ours, without the module: see
   from `test/auto-bins` as LC-051, and then replaced by Auto, LC-052 and
   LC-053: see below.)
 - **Client/server**: LC-003, LC-004 and the faults in
-  [open-items.md](open-items.md) stand. `client_server.c` is identical
+  [open-items.md](../../../changes/open-items.md) stand. `client_server.c` is identical
   to ours, so nothing there changed.
 - **Not carried** by anyone: the 6 Hz default bins (dropped earlier).
 

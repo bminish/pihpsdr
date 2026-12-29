@@ -1,6 +1,6 @@
 # House rules
 
-Part of the local-change register: [changes.md](../changes.md).
+Part of the local-change register: [changes.md](../../../changes.md).
 
 How a local change is cut, named and kept so that it stays small and independent, and can go to dl1ycf as a PR if he wants it. The git commands are in [git-workflow.md](git-workflow.md).
 
@@ -9,7 +9,7 @@ How a local change is cut, named and kept so that it stays small and independent
    behaviour change is split before it lands on `TEST`.
 2. **Every change has an ID.** It is `LC-NNN`, carried as a
    `Local-Change: LC-NNN` trailer in the commit message and used in the
-   [register](../changes.md#register) and as the heading of its write-up. Commit hashes change when a branch is rebased, but the
+   [register](../../../changes.md#register) and as the heading of its write-up. Commit hashes change when a branch is rebased, but the
    ID does not. So this file refers to IDs, never hashes.
 3. **Every commit builds on its own**, and can be reverted from the tip
    of `TEST` without conflicts.
@@ -33,7 +33,7 @@ How a local change is cut, named and kept so that it stays small and independent
    and the findings docs are local tooling. They carry
    `Local-Tooling: LT-NNN` instead of `Local-Change:`, are never part of
    an upstream PR, and no LC commit may depend on them. Before trusting a
-   change, score it with the tools (see [tooling.md](tooling.md)).
+   change, score it with the tools (see [tooling.md](../../../changes/tooling.md)).
 9. **Corrections to a landed change are fixup commits.** A later fix to
    an LC's own code (a stale comment, dead code it left behind) is a
    separate commit whose subject starts `Diversity: LC-NNN fixup -` and

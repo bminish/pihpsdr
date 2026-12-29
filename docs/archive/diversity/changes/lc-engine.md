@@ -2,9 +2,9 @@
 
 Changes to how the two arms are fed, combined, held and reset, outside any one reference.
 
-Part of the local-change register: [changes.md](../changes.md).
+Part of the local-change register: [changes.md](../../../changes.md).
 
-> **2026-10-15:** every change in this file is in `upstream/TEST`, except any listed as deferred or dropped in the [register](../changes.md#register): LC-001 to LC-047 since `f05546e3` (2026-10-08) and LC-048 to LC-058 since `07ae1f56` (2026-10-15). The text below is the record of what each is and why; "goes upstream", "for a PR" and "Local" in it describe the state before that. See [upstream-reconcile.md](upstream-reconcile.md).
+> **2026-10-15:** every change in this file is in `upstream/TEST`, except any listed as deferred or dropped in the [register](../../../changes.md#register): LC-001 to LC-047 since `f05546e3` (2026-10-08) and LC-048 to LC-058 since `07ae1f56` (2026-10-15). The text below is the record of what each is and why; "goes upstream", "for a PR" and "Local" in it describe the state before that. See [upstream-reconcile.md](upstream-reconcile.md).
 
 ---
 
@@ -168,7 +168,7 @@ is held wherever it applies, as listed under [LC-055](#lc-055).
 our own files, and the diversity comments of ours in `radio.c` and
 `client_server.c`. Two header comments that called
 arms ADCs (`div_auto_arm_db`, `_pick`) now say arm 0 / arm 1. Comments
-only. Upstream's own non-diversity text is left alone (see [open-items.md](open-items.md#flagged-for-a-later-patch)). Its line dependencies are textual only: it rewords
+only. Upstream's own non-diversity text is left alone (see [open-items.md](../../../changes/open-items.md#flagged-for-a-later-patch)). Its line dependencies are textual only: it rewords
 comments other LCs added.
 
 ---
@@ -223,7 +223,7 @@ weight at 1 + 0j and don't link `radio.c`. Found by reading the code.
 
 **Checks.** Applies to bare `upstream/TEST` and builds; reverts from the
 tip; the suite passes. For dl1ycf: see
-[menu-notes-dl1ycf.md](../archive/menu-notes-dl1ycf-to-LC-058.md).
+[menu-notes-dl1ycf.md](../../menu-notes-dl1ycf-to-LC-058.md).
 
 ---
 
@@ -345,6 +345,7 @@ level, was not measured on air; if an operator reports the AGC behaving
 worse with diversity, this is the first place to look. Nothing here shows
 the level held is wanted on RADE V1 either: it is left alone by design.
 
+<a id="lc-058"></a>
 ## LC-058 — Dead declarations and stale comments found by the 2026-10-14 review
 
 **Kind:** Cleanup. **Files:** `diversity_auto.c`, `diversity_auto.h`.

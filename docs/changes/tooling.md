@@ -5,7 +5,7 @@ Part of the local-change register: [changes.md](../changes.md).
 The means to score a change against the recorded captures before keeping
 it. Usage is in `test/diversity/devtools/README.md`, whose first section
 covers this branch. The findings the tools produced so far are in
-`docs/diversity-measurements.md` and `docs/diversity-rade.md`, as
+`docs/archive/diversity/diversity-measurements.md` and `docs/diversity-rade.md`, as
 recorded on the feature branches.
 Findings from captures taken on `TEST` itself are in
 `docs/test-findings.md`, numbered T-001 onwards.
@@ -18,7 +18,7 @@ Findings from captures taken on `TEST` itself are in
 | LT-004 | Replay and score with manual notches: `run_ref --notch`, `score_wideband.py --notch` and `--peaks` | `test/diversity/devtools/` |
 | LT-005 | Follow LC-014: no Hang passed or swept; `--hang` is an error | `test/diversity/devtools/` |
 | LT-006 | Test the RADE V1 threshold pin, props and client paths; close its known gap | `test/diversity/` |
-| LT-007 | CW scorer (`score_cw.py`); Findings AD-50 and AD-51 from auto-diversity | `test/diversity/devtools/py/`, `docs/diversity-measurements.md` |
+| LT-007 | CW scorer (`score_cw.py`); Findings AD-50 and AD-51 from auto-diversity | `test/diversity/devtools/py/`, `docs/archive/diversity/diversity-measurements.md` |
 | LT-008 | `run_ref --ref cw`, and a `tone` column (the tracker's readout) | `test/diversity/devtools/run_ref.c` |
 | LT-009 | `test_modal` checks the fresh-install CW seed (LC-019) | `test/diversity/test_modal.c` |
 | LT-010 | `test_cw` for `TEST`'s CW reference; its known gap closed | `test/diversity/` |
@@ -146,7 +146,7 @@ cost of holding as 12.18 dB of extra noise between overs on `122843` and
 been fitted with one arm 15 dB hotter. Its tuning also assumed a gate
 that "passes about one no-signal block in twenty", which is the floor
 LC-012 replaced. Scoring LC-012 on captures has since added evidence
-(see "Scored on recorded captures" under [LC-012](lc-gate.md#lc-012)): with the flat Sum
+(see "Scored on recorded captures" under [LC-012](../archive/diversity/changes/lc-gate.md#lc-012)): with the flat Sum
 weight, a loop allowed to track dead air lets its weight shrink to about
 −14 to −20 dB, which is a stand-down in effect. Holding the station's
 weight instead cost 0.5 to 3.9 dB on `235906` when the threshold was

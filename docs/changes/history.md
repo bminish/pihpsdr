@@ -4,6 +4,21 @@ Part of the local-change register: [changes.md](../changes.md).
 
 Newest first.
 
+- 2026-11-21: **`TEST` re-synced onto `upstream/TEST` `a6894cb5`** (from
+  `60e6f8dd`; 16 upstream commits, none of them ours): the consolidated WDSP
+  (`8c915c71`, `9dd93883`, `b71a9fae`: `wdsp.h` exports as `WDSP_API`,
+  `linux_port.[ch]` replaced by `wdsp_platform.h`/`wdsp_platform_posix.c`,
+  thread naming), PipeWire FL/FR channel layout (`02dcb49c`), unused ADCs to
+  maximum attenuation (`fb3c6e7e`, `25e879fe`), the VFO menu overhaul, TCI MOX
+  wait, CAT/TCI long-jump fix and the PURESIGNAL Saturn change. Our layer
+  replayed unchanged as the one tooling commit (tree identical); backup tag
+  `backup/TEST-pre-rebase-20261121`. `feature/synth-sidetone`,
+  `feature/rade-native` and `feature/diversity-binaural` were rebased onto it
+  the same day (backup tags `backup/<branch>-pre-rebase-20261121`); the
+  binaural branch's reconcile with the consolidated WDSP is in its
+  `docs/binaural/README.md`. Details:
+  [upstream-reconcile.md](../archive/diversity/changes/upstream-reconcile.md#2026-11-21-re-sync-onto-a6894cb5-no-lc-taken).
+
 - 2026-11-03: LC-069, the time-based slew (Finding 48), written on `feature/rade-native` and measured on seven captures
   (at or above the shipped slew in 14 of 14 cells); in the working tree, not committed, not listened to. Two other ideas from
   Linrad's diversity page were tried the same day and dropped: its noise-only residual channel is 1 - coherence to 1e-7, and its
@@ -16,7 +31,7 @@ Newest first.
   non-LC commits replayed on `TEST-rebase-20261030`, plus LT-037 for the
   `test_modal` checks that rode in LC-061's commit. The register has no pending
   change; the next number is LC-064. The suite passes. Force-pushed to `origin/TEST` with the owner's OK (`c669e307` to `80a75fed`). Full record:
-  [upstream-reconcile.md](upstream-reconcile.md#2026-10-30-the-third-reconcile).
+  [upstream-reconcile.md](../archive/diversity/changes/upstream-reconcile.md#2026-10-30-the-third-reconcile).
 
 - 2026-10-29: RADE V2, the start weight before the lock measured offline (T-030): Window's weight until the prefix locks is the leading
   candidate (0.875 against 0.815 for equal gain, ceiling 0.903); weights from a relaxed lock ruled out (false weights on CW and SSB). Parked,
@@ -54,7 +69,7 @@ Newest first.
   `open-items.md`, and what is done is marked closed.
 
 - 2026-10-15: LC-061, a fresh install seeds AM, SAM and DSB on Carrier and
-  the digital modes on FSK/Digital ([lc-settings.md](lc-settings.md#lc-061)).
+  the digital modes on FSK/Digital ([lc-settings.md](../archive/diversity/changes/lc-settings.md#lc-061)).
   Local, pushed to `origin/TEST` (`2f6e1f01`).
 
 - 2026-10-09: LT-027, the "Level output" tick put back in `make DIVCAP=1`
@@ -75,7 +90,7 @@ Newest first.
 
 - 2026-10-08: the Pi 5 rerun done on the CM5 (LT-026): no regression, no
   dropped blocks, no bottleneck; findings in
-  [../bench/pi5-rerun-20261008.md](../bench/pi5-rerun-20261008.md). The
+  [../bench/pi5-rerun-20261008.md](../archive/diversity/bench/pi5-rerun-20261008.md). The
   functional suite did not run there (the Pi lacks `libopus-dev`; added to
   the bundle's dependency check). The comparison script's first verdict,
   four "regressions", was all noise (two on code that had not changed, two
@@ -99,11 +114,11 @@ Newest first.
   Makefile DIVCAP block added to his tree without the module). Tree change
   is exactly his `src/` lines; backup tag
   `backup/TEST-pre-copyright-sync-20261008`. See
-  [upstream-reconcile.md](upstream-reconcile.md#follow-up-commit-f9803763-2026-10-08).
+  [upstream-reconcile.md](../archive/diversity/changes/upstream-reconcile.md#follow-up-commit-f9803763-2026-10-08).
 
 - 2026-10-08: `test/auto-bins` pulled in (LC-050 to LC-054 here, LC-048 to
   LC-052 on the branch, renumbered because LC-048 and LC-049 were taken
-  by the reconcile). See [upstream-reconcile.md](upstream-reconcile.md).
+  by the reconcile). See [upstream-reconcile.md](../archive/diversity/changes/upstream-reconcile.md).
 
 - 2026-10-08: **upstream took the series.** `f05546e3` ("Aligned with BM's
   auto diversity repository") is one squashed commit with our source;
@@ -114,7 +129,7 @@ Newest first.
   therefore Upstream. `TEST` rebuilt on `upstream/TEST` by replaying the
   78 tooling and docs commits, not the 47 LC commits; backup tag
   `backup/TEST-pre-rebase-20261008`. LC-048 added (two stale comments) and LC-049 (the reference-only code cut). DIVCAP kept whole until `main`; PR #150 closed.
-  Record, with the open decisions: [upstream-reconcile.md](upstream-reconcile.md).
+  Record, with the open decisions: [upstream-reconcile.md](../archive/diversity/changes/upstream-reconcile.md).
 - 2026-10-08: T-022, captures with interferers (local noise on the MW band,
   an EMC source nulled by a window offset, an AM station beside another, at
   96, 192 and 768 kHz). On a stationary interferer Null depth does not depend
@@ -232,7 +247,7 @@ Newest first.
   | `master` (local) | reset to `origin/master`; its one commit is `history/docs/tci-protocol` |
 
 - 2026-10-02: the Pi CPU item closed. LT-020 (the Pi 5 bundle) run on a
-  CM5; analysis in `docs/bench/pi5-analysis.md`. The Pi copes with
+  CM5; analysis in `docs/archive/diversity/bench/pi5-analysis.md`. The Pi copes with
   every reference at every rate. Candidates ranked: RADE V1's decimator
   (3× by vectorising), MEASURE plans from wisdom, and not decimating
   before the FFT.
@@ -285,8 +300,8 @@ Newest first.
   former, measured alone, proved a coin toss. Same behaviour as the tag
   (bit-identical replays); each change checked to apply alone and revert
   from the tip. T-013 to T-018 added to `docs/test-findings.md`;
-  `docs/test-noisefloor.md`, `docs/noise-floor-refactor.md` and
-  `docs/feature-att-calibration.md` come with it.
+  `docs/archive/diversity/test-noisefloor.md`, `docs/archive/diversity/noise-floor-refactor.md` and
+  `docs/archive/diversity/feature-att-calibration.md` come with it.
 
 - 2026-10-01: **rebased onto upstream `f5a0ce9c`** ("continued work on
   auto diversity (unfinished)"), on `TEST-rebase-20261001`; the old
@@ -354,7 +369,7 @@ Newest first.
 - 2026-09-30: LC-013 (notch carve-out) and LT-004 (notch replay and
   scoring) ported.
 - 2026-09-30: LT-001 and LT-002 ported (capture recorder, test harness),
-  with `docs/diversity-measurements.md` and `docs/diversity-rade.md`.
+  with `docs/archive/diversity/diversity-measurements.md` and `docs/diversity-rade.md`.
 - 2026-09-30: LC-010 to LC-012 ported (RADE resync, Hang pinned, gate
   noise floor).
 - 2026-09-30: register created. Upstream `TEST` at `883243c0`. The eight
