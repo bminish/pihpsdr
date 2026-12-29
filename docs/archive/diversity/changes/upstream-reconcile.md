@@ -343,3 +343,13 @@ for the tests; `bench_cpu` hands it buffers of 1024 as the radio does, so its fe
 comparable with earlier ones. test/diversity: same result as on `bdd7bd10` in every suite, run side by
 side, including `test_rade`'s changeover check, still failing at 75 % (above). `test_capture` PASS.
 `make DIVCAP=1` builds. Not run on a radio.
+
+**`feature/rade-native` followed the same day** (backup tag `backup/rade-native-pre-rebase-20261229`; it was still
+on TEST `429229ca`, upstream `c50a2115`, so it takes the changes of 2026-12-22 as well). Conflicts and adaptations,
+as already worked out for `devtest/everything`: the end-of-over hold in `radio_set_xmit()`, the keyer's tap handling on
+`isTransmitting`, LC-084 picked ahead of LC-069, upstream's names in the RADE window, no `libspecbleach` in
+`test/rade_native`. LC-085 is not needed (his menu is right again), nor LC-086's guard (the engine does not run in
+Manual, Floor or NNR here). **LC-087 (tracking centre on the dial) is not on this branch or `TEST` yet.**
+Checked: builds with RADE on (`DIVCAP=1`) and off; `test/diversity` all PASS, `test_rade` included; `test_capture`;
+`test/rade_native` check and engine tests; librade `5f4b682` (`docs/rade/signal-paths.md` §9). Not run: the Reporter and
+log viewer tests (their code did not change), and nothing on a radio.
