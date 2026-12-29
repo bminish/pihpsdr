@@ -109,8 +109,8 @@ Null as a seventh mode; `test/rade_native` with `loss_check.sh`, the V1 text int
 `test/breakin`; `test/sidetone`; the log viewer tests. The Reporter tests were not run (its code is `feature/rade-native`'s,
 unchanged). **Not run on a radio.**
 
-**Found while looking for WDSP fixes:** the built-in Contest and DX TX profiles produce no usable TX audio
-here, from an equaliser point left at 0 Hz: [wdsp220-plan.md](wdsp220-plan.md#wdsp-fixes-since-220-looked-up-2026-12-29).
+**Found while looking for WDSP fixes, and fixed the same day (LC-089):** with the built-in Contest and DX TX
+profiles every TX sample from WDSP was NaN, from an equaliser point left at 0 Hz: [wdsp220-plan.md](wdsp220-plan.md#wdsp-fixes-since-220-looked-up-2026-12-29).
 
 ## devtest/everything rebuilt on upstream TEST `bdd7bd10` (2026-12-22, second rebuild)
 

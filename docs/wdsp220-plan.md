@@ -384,18 +384,18 @@ Client/server sessions are not tested in this round (deferred).
 ## WDSP fixes since 2.2.0 (looked up 2026-12-29)
 
 **None released.** TAPR's repository is still at `92e842f` (2.2.0, 2026-12-15), the version we have.
-Compared file by file (whitespace ignored, the generated tables included), `wdsp/` differs from it only by
-dl1ycf's two build helpers, now that NR4 is gone. Thetis'
+Compared file by file (whitespace ignored, the generated tables included), `wdsp/` differed from it only by
+dl1ycf's two build helpers, now that NR4 is gone; LC-089 is now the one other difference. Thetis'
 development branch took 2.2.0 on 2026-12-23 and has not changed WDSP since; its copy is the same.
 
 Five 2.2.0 bugs were reported to TAPR on 2026-12-24 from another program (AetherSDR), each with a small
-suggested patch; none is answered or taken yet
+suggested patch; none is answered or taken by TAPR yet
 ([issues 11 to 15](https://github.com/TAPR/OpenHPSDR-wdsp/issues)). For us:
 
 | Issue | Fault | Here |
 |---|---|---|
-| **11** | An equaliser point at 0 Hz makes `eq_impulse()` divide 0 by 0: every output sample is NaN | **Reachable, reproduced against our `libwdsp.a`, RX and TX** (below) |
-| 12 | ANF or ANR already on when a channel starts with a Low Latency (minimum-phase) filter: a burst, then slow to settle | Reproduced, milder than reported: up to 5 times the normal level in the first second, ANF still not fully settled after 26 s. Not with Linear Phase, and not when ANF / ANR is switched on while receiving. AGC was off in this test |
+| **11** | An equaliser point at 0 Hz makes `eq_impulse()` divide 0 by 0: every output sample is NaN | **Reachable, reproduced against our `libwdsp.a`, RX and TX; fixed here, LC-089** (below) |
+| **12** | ANF or ANR already on when a channel starts with a Low Latency (minimum-phase) filter: the filter diverges | **Reproduced, as bad as reported**: about 11 times the normal output in the first second at 2048 taps (6 times at 8192), and ANF still lets most of the tone through after 26 s (2.8 against 0.5 when it works; 3.5 with ANF off). ANR recovers. Not with Linear Phase, and not when ANF / ANR is switched on while receiving. In piHPSDR that is a start with ANF or ANR saved on and Low Latency chosen; other channel restarts were not tried. AGC was off in this test. Not fixed; the report has a one-line suggestion for each, not tried here |
 | 14 | Restarting a channel that is no longer fed waits 100 ms | Known here; LC-080 (`feature/diversity-binaural`) avoids it for the ear split. The patch adds an option we would have to call |
 | 15 | Every filter keeps a minimum-phase workspace, used or not (13.6 MB each at 8192 taps), planned slowly without wisdom | Memory and first-start time only; of interest on a Pi. Not measured here |
 | 13 | A PureSignal thread still busy 5 s into closing the TX channel uses freed memory | Only at exit, with a stalled disk. Ignore |
@@ -409,8 +409,9 @@ the same in any mode whose third point is 0. Switching the equaliser off cures i
 line is in WDSP 2.11, so this is not new with 2.2.0, and `profiles.c` is the same on dl1ycf's `TEST` and `master`.
 
 Either end cures it: the suggested one-line guard in `eq.c` (tried, 0 NaN on RX and TX, 100 Hz case unchanged),
-or a default of 100 Hz in `profiles.c`, which does not help a props file that has the 0 saved. **Not applied yet.**
-Until then: in the equaliser menu, set the second frequency in the left column to 100 Hz.
+or a default of 100 Hz in `profiles.c`, which does not help a props file that has the 0 saved. **The guard is
+applied: [LC-089](archive/diversity/changes/lc-engine.md#lc-089).** On a build without it: in the equaliser menu, set the second
+frequency in the left column to 100 Hz.
 
 ## Which mixer: WDSP Null on upstream's buffered path (open, revisit)
 
