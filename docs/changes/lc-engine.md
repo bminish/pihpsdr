@@ -425,6 +425,7 @@ level, was not measured on air; if an operator reports the AGC behaving
 worse with diversity, this is the first place to look. Nothing here shows
 the level held is wanted on RADE V1 either: it is left alone by design.
 
+<a id="lc-058"></a>
 ## LC-058 — Dead declarations and stale comments found by the 2026-10-14 review
 
 **Kind:** Cleanup. **Files:** `diversity_auto.c`, `diversity_auto.h`.

@@ -2,7 +2,7 @@
 
 Part of the local-change register: [changes.md](../changes.md).
 
-Outstanding work comes first (as of 2026-10-30), then what is closed. Nothing here is a local change waiting to be written: LC-059 to LC-063 are in `upstream/TEST` (`30b327e2`); what is left is decisions that are the owner's, work to port or measure, and the client/server faults we are not touching yet.
+Outstanding work comes first (as of 2026-12-29), then what is closed. Nothing here is a local change waiting to be written: LC-059 to LC-063 are in `upstream/TEST` (`30b327e2`); what is left is decisions that are the owner's, work to port or measure, and the client/server faults we are not touching yet.
 
 ## Outstanding
 
@@ -12,9 +12,9 @@ Outstanding work comes first (as of 2026-10-30), then what is closed. Nothing he
 - [ ] LC-059/LC-060 not checked on screen: each menu row against the running objective and reference.
 - [ ] To discuss with dl1ycf, no code yet: E3 (live copy versus per-reference slots), E4 (Hold), E5 (per-mode settings into `profiles.c`). [menu-notes-dl1ycf.md](../menu-notes-dl1ycf.md#still-to-discuss-no-code-yet), [ownership.md](ownership.md#review-e1-to-e8).
 
-**To port from `feature/auto-diversity`** (each gets the next LC, from LC-064)
+**To port from `feature/auto-diversity`** (each takes the next free LC)
 
-- [ ] The time-based slew (Finding 48).
+- [ ] The time-based slew (Finding 48): written and measured as LC-069 on `feature/rade-native`, not listened to.
 - [ ] The 0.5 s default averaging.
 - [ ] The Carrier tooltip.
 
@@ -23,7 +23,7 @@ Outstanding work comes first (as of 2026-10-30), then what is closed. Nothing he
 - [ ] The noise floor (LC-025 on): Best's CW SNR from the floor; `DIV_CW_MIN_BINS`; captures at 48 and 1536 kHz; the attenuator calibration ([noise-floor-refactor.md](../noise-floor-refactor.md), [feature-att-calibration.md](../feature-att-calibration.md)).
 - [ ] CW, on marginal captures: whether the LC-012 floor binds (it does on strong ones, by 0.07 dB); re-sweep LC-019's 0.2 s.
 - [ ] LC-013 (notches): a capture with a steady interferer inside a weaker station's passband. None so far; the mechanism is confirmed on air only.
-- [ ] A RADE V2 correlator: no V2 reference on `TEST` yet; starting set T-008 and T-009 in [test-findings.md](../test-findings.md).
+- [ ] RADE V2: the correlator and its reference are built on `feature/rade-native` (LC-071 to LC-075); the on-air evaluation comes before a patch for `TEST`.
 - [ ] Open from the 24 Hz tier (T-019/T-020): Carrier (six AM captures only), fast fades, Null against a real interferer, 96, 384 and 768 kHz, finer bins for narrow-tone digital modes.
 - [ ] Pi: run the functional suite on the CM5 (needs `libopus-dev`, now in the bundle's check).
 - [ ] Pi, only if wanted: vectorise RADE V1's decimator (3.0x faster, 0.7 % of a core at 192 kHz); FFTW wisdom for dl1ycf.
@@ -130,12 +130,6 @@ The list is at the top of this file; the evidence behind it:
 
 - The validation scenario for LC-013 (notches): no capture checked so far
   has a steady interferer inside a weaker station's passband. See "What the capture set offers so far" under [LC-013](lc-gate.md#lc-013).
-- A RADE V2 correlator. There is no V2 reference on `TEST` yet. Three V2
-  captures (two stations, 40 m, heavy multipath, both decoding at about
-  0 to 8 dB) are logged as T-008 in `docs/test-findings.md` as the
-  starting set. T-009 adds one on the lower sideband (spectrum inverted)
-  under strong SSB interference, the case for discriminating against an
-  unwanted signal.
 - **The noise floor (LC-025 and after): still open** (from
   [noise-floor-refactor.md](../noise-floor-refactor.md)): Best's CW SNR
   from the floor; `DIV_CW_MIN_BINS`; captures at 48 and 1536 kHz; and the
