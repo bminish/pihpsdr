@@ -44,6 +44,7 @@
 
 #include "atomic.h"
 #include "diversity_capture.h"
+#include "ear_record.h"
 #include "discovered.h"
 #ifdef __APPLE__
   #include "MacOS.h"        // for apple_sem()
@@ -202,6 +203,25 @@ static int divcap_env_int(const char *name, int dflt, int lo, int hi) {
   return v;
 }
 
+//
+// The ears, beside the I/Q: captures/divcap-<stamp>.divc ->
+// captures/ears-<stamp>.wav and .csv. See ear_record.h.
+//
+static void earcap_start(const char *iq_path) {
+  const char *base = strrchr(iq_path, '/');
+  const int   dlen = base ? (int)(base - iq_path) + 1 : 0;
+  const char *stem = (base ? base + 1 : iq_path) + strlen("divcap-");
+  const int   slen = (int)strlen(stem) - (int)strlen(".divc");
+  char wavp[512], csvp[512];
+  snprintf(wavp, sizeof(wavp), "%.*sears-%.*s.wav", dlen, iq_path, slen, stem);
+  snprintf(csvp, sizeof(csvp), "%.*sears-%.*s.csv", dlen, iq_path, slen, stem);
+  //
+  // Not if the WAV button is already recording: one recording at a time,
+  // and that one is the operator's.
+  //
+  ear_record_start(wavp, csvp, EAR_REC_DIVCAP);
+}
+
 int diversity_capture_start(int sample_rate, int nfft) {
   if (div_capture_active || fp != NULL) { return 1; }
 
@@ -322,6 +342,7 @@ int diversity_capture_start(int sample_rate, int nfft) {
 
   cap_run = 1;                    // before the thread, or it can exit at once
   writer = g_thread_new("divcap", divcap_writer_thread, NULL);
+  earcap_start(cap_path);
   div_capture_active = 1;
   t_print("%s: %s rate=%d nfft=%d limit=%us (%u blocks, %.0f MB)\n", __func__,
           cap_path, sample_rate, nfft, secs, cap_max_blocks,
@@ -334,6 +355,12 @@ const char *diversity_capture_path(void) {
 }
 
 void diversity_capture_stop(void) {
+  //
+  // First, and whether or not the I/Q side is still open: the I/Q writer
+  // stops itself at its budget, and the ears go on until the button.
+  //
+  ear_record_stop(EAR_REC_DIVCAP);
+
   if (writer == NULL && fp == NULL) { return; }
 
   div_capture_active = 0;

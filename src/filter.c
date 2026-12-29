@@ -390,6 +390,7 @@ void filter_edges_changed(int id, int low, int high) {
       int have_peak = vfo[id].cwAudioPeakFilter;
       rx_set_cw_peak(rx, have_peak, (double) cw_keyer_sidetone_frequency);
     }
+    rx_split_follow_edges(rx);
   }
   g_idle_add(ext_vfo_update, NULL);
 }
