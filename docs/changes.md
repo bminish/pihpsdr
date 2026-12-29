@@ -23,8 +23,9 @@ Everything else in this file is done; this is what is left. Detail and the close
 | ID | Kind | Summary | Files | Depends on | Status |
 |---|---|---|---|---|---|
 | [LC-087](archive/diversity/changes/lc-engine.md#lc-087) | Fix | Following the RX filter, the Carrier reference's search window (AM, SAM, CW) and the CW tone pick are centred on the dial (the pitch in CW), not the middle of the filter | diversity_auto.c, diversity_auto.h, rx_panadapter.c | — | On `TEST`. Not run on the radio |
+| [LC-088](archive/diversity/changes/lc-engine.md#lc-088) | Fix | A mode change between a group set to Floor or NNR and one set to Sum, Null or Best starts or stops our engine (it left it off, with the weight frozen) | diversity_auto.c, radio.h | — | Here through `TEST`. Not run on the radio |
 
-LC-059 to LC-063 arrived in `30b327e2` (2026-10-27) and moved to [accepted.md](archive/diversity/changes/accepted.md); how that was checked: [upstream-reconcile.md](archive/diversity/changes/upstream-reconcile.md#2026-10-30-the-third-reconcile). The next change takes **LC-088** (numbering is shared across the branches, see above).
+LC-059 to LC-063 arrived in `30b327e2` (2026-10-27) and moved to [accepted.md](archive/diversity/changes/accepted.md); how that was checked: [upstream-reconcile.md](archive/diversity/changes/upstream-reconcile.md#2026-10-30-the-third-reconcile). The next change takes **LC-089** (numbering is shared across the branches, see above).
 
 ### Pending: on `feature/rade-native`, for `TEST` as a patch
 

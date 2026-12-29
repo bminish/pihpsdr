@@ -34,7 +34,7 @@ make
 The script follows rade_c's latest commit and prints the one it built (also in `third_party/rade_c-build/librade.rev`).
 `RADE_REV=<commit|tag|branch> tools/rade/build_rade.sh` builds a particular revision instead.
 This branch is built and tested against rade_c **`28d4483`** (2026-12-14; librade API 2.5, Opus 1.6.1; V1 and V2 checked on air
-2026-12-15), so `RADE_REV=28d4483` gives the same build. rade_c from that revision on needs `1c5d1613` (Opus's own `kiss_fft.h` in
+2026-12-15), so `RADE_REV=28d4483` gives the same build. rade_c from that revision on needs `72874135` (Opus's own `kiss_fft.h` in
 `src/rade_native.c`); with it the previous pin `23c3746` (2026-11-21, the oldest with `rade_mistune()` for the V2 tuning indicator) still builds.
 rade_c's latest, **`5f4b682`** (2026-12-28; aligned network weights, block-wise band-pass filter), builds and decodes bit-identically
 to `aae32b9` and `9d7a950` on all 98 RADE captures (offline, `librade_ab.py`; see `docs/rade/signal-paths.md` §9) but has
