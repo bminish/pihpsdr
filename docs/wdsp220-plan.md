@@ -2,7 +2,7 @@
 
 Branch `devel/wdsp220`, made 2026-12-16 from `TEST` (`5e7f3194`). Status (2026-12-17):
 **steps 1 to 4 done** (step 1 force-pushed to `origin/TEST` `429229ca`; step 2 `d16e4b70`, `5536fd67`;
-step 3 on `feature/diversity-binaural`, `c3b24101`; step 4 done differently from planned, each
+step 3 on `feature/diversity-binaural`, `864789db`; step 4 done differently from planned, each
 feature branch rebased onto `TEST` on its own, see below). §5b level 2 run on the existing captures,
 floor mode only: [wdsp220-bench.md](wdsp220-bench.md). **Step 5's console built** (LC-083,
 devel only, no plan to ship). **Next:** passband and NNR benchmarks, then on-air tests; the paired
@@ -94,7 +94,7 @@ Porting `wcpAGCpair.c`: move `struct _wcpagc` into a private header (`wcpAGC_pri
 of `wcpAGC.c` and keeps the next WDSP update a small merge. The alternative is to put the pair code
 inside `wcpAGC.c`, which makes every later TAPR update conflict there.
 
-**As done (2026-12-17, `c3b24101`): neither.** The pair code stays in its own file, renamed
+**As done (2026-12-17, `864789db`): neither.** The pair code stays in its own file, renamed
 `wcpAGCpair.inc`, and `wcpAGC.c` `#include`s it at its end. A private header would have meant
 moving the struct's ~70 lines out of `wcpAGC.c`, and the pair also calls `tp_peak()`, which is
 `static` there, so it would have to be exposed as well. With the include, `wcpAGC.c` only gains
@@ -159,23 +159,23 @@ Rebase `feature/diversity-binaural` onto the new base into `devel/wdsp220`. Port
 regenerated deps. Then run **`test/binaural`** (`test_agcpair`), which our memory rule requires
 after any WDSP update, plus the ears suite.
 
-**Done 2026-12-17, on `feature/diversity-binaural` itself** (rebased onto `TEST`, `e3080f64`), not
+**Done 2026-12-17, on `feature/diversity-binaural` itself** (rebased onto `TEST`, `f6678c33`), not
 into `devel/wdsp220`. The branch's final WDSP patch (the WDSP half of `12d020f2`, `1e26005f`,
-`0545b9a0`) went in as one port commit, `c3b24101`, directly on `TEST`; those three commits keep
+`0545b9a0`) went in as one port commit, `864789db`, directly on `TEST`; those three commits keep
 their piHPSDR half, so every commit builds the radio. Include file, not private header (§3).
 - The pair's detect / state / output steps are token for token 2.20's `xwcpagc()` (checked by
   script). 2.20 added a true-peak detector, hang only with a hang time, and fixed-gain mode through
   the delay line; all three are in the copy.
 - `fexchange0_submit` / `_collect` are 2.20's `fexchange0` cut where it starts to wait for output;
   `csEXCH` held between; the overrun error carried from submit to collect.
-- `test/binaural` on 2.20 (after `iob.pd` → `iob.p` in the test, `00838a63`): linked difference 0,
+- `test/binaural` on 2.20 (after `iob.pd` → `iob.p` in the test, `6ce64fd1`): linked difference 0,
   400 blocks in 0.04 s; unlinked ratio 0.94; the same as on 2026-11-21 (0, 0.03 s, 0.94), so
   decision point 2 (§7) did not trigger. Unlink with an ear waiting 0.6 ms, worst 1.4-1.7 ms over
   500 toggles. Diversity suite unchanged (43 PASS, 4 known gaps).
 - **Not checked:** submit / collect are only exercised in the radio (the test drives the AGC
   directly); nothing on air. The ears suite (`ears.py`) needs recordings from the radio, so it waits
   for the on-air run. `test_agcpair` does not build on the commits between its arrival and
-  `00838a63`.
+  `6ce64fd1`.
 
 ### Step 4: bring in the other feature branches
 
@@ -194,7 +194,7 @@ Rebase `feature/rade-native` and `feature/synth-sidetone` onto `devel/wdsp220`. 
   four commits that were only on gitea (`28d4483` pin, kiss_fft fix, Reporter version). Details:
   that branch's `docs/rade/signal-paths.md` §9.
 - `feature/synth-sidetone` → `c8c209f0`: 8 commits, no conflicts; sidetone tests pass.
-- `feature/diversity-binaural` → `e3080f64`: step 3 above; `docs/TCI_PROTOCOL.md` keeps TEST's
+- `feature/diversity-binaural` → `f6678c33`: step 3 above; `docs/TCI_PROTOCOL.md` keeps TEST's
   findings 9-12 and the branch's section 10.
 
 ### Step 5: expose the estimator (LC-083 on): console built, see "As built"

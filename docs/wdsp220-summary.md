@@ -73,6 +73,45 @@ PASS, the 4 known gaps).
   were merged in; the old files are kept as `*.props.bak-20261216`.
 - gitea is now treated as ours: honest history there, and docs that match the code.
 
+## devtest/everything rebuilt on upstream TEST `1cd218bd` (2026-12-29, third rebuild)
+
+Base: `devel/wdsp220` `fa59cb3e` plus its harness fix `7b83571b` (on `TEST` `ec931c02` = upstream
+`1cd218bd`, LC-087, LC-088, our tooling); `feature/rade-native` `4403cb9d` and
+`feature/diversity-binaural` `a99703b4` merged (after an "ours" merge recording TEST `91848681`, which
+binaural sits on, as superseded); then the devtest-only work picked again, and devel's last docs commit
+`017d0697` merged. librade is rade_c `5f4b682`. Old tip: tag `backup/devtest-everything-pre-rebase-20261229`.
+The feature branches are on the new TEST themselves this time, so little had to be adapted in the merges.
+The section below describes the build before this one; its hashes are that build's.
+
+**What changes for the operator:**
+- **The Mode rows are upstream's six, plus WDSP last:** Manual, Floor, NNR, Sum, Null, Best, WDSP.
+  Floor and NNR are dl1ycf's own (WDSP's estimator with fixed settings; NNR does the same as Floor for
+  now). WDSP is our WDSP Null with every setting, as before. They run separate estimators, so the two can be
+  compared by changing the row. Only one makes the mix at a time.
+- **WDSP is stored as 6, not 1.** A props file saved with WDSP selected on the last build comes up in
+  Floor: choose WDSP again. None of the files in this checkout has it.
+- **LC-085 is dropped:** upstream's rows and numbers are in step again.
+- NR4 is gone (upstream).
+
+**Adapted here**
+
+| Where | Change |
+|---|---|
+| binaural merge | `rx_div_analyse()` leaves upstream's estimator alone while WDSP Null makes the mix; `div_floor_on_demand()` before the V1 / V2 correlator |
+| LC-086 (`0c836035`) | `DIV_WDSP` is a mode number of its own (6) at the end of upstream's list; Floor and NNR keep upstream's panel |
+| `props_div_mode_renumber.py` | 1, 2 and 3 are all valid new values now, so an old file needs `--old` |
+| dropped | LC-085 (`c1c86ef9`), LC-087's own commit (in `TEST`), `2a7bcc66` (on the feature branches now) |
+
+**Host tests on this build** (`make DIVCAP=1`; also a plain build without RADE): `test/diversity` all PASS,
+`test_rade`'s changeover check included (LC-084), `test_wdsp_null` and `test_anull`; `test_modal` over all 49 moves
+between the seven modes, by mode group and by settings; `test_capture`; `test/binaural`, `test_split_path` with WDSP
+Null as a seventh mode; `test/rade_native` with `loss_check.sh`, the V1 text interop and the V2 text test;
+`test/breakin`; `test/sidetone`; the log viewer tests. The Reporter tests were not run (its code is `feature/rade-native`'s,
+unchanged). **Not run on a radio.**
+
+**Found while looking for WDSP fixes:** the built-in Contest and DX TX profiles produce no usable TX audio
+here, from an equaliser point left at 0 Hz: [wdsp220-plan.md](wdsp220-plan.md#wdsp-fixes-since-220-looked-up-2026-12-29).
+
 ## devtest/everything rebuilt on upstream TEST `bdd7bd10` (2026-12-22, second rebuild)
 
 Base: `devel/wdsp220` `5390f2a1` (TEST `b19c0bfb` = upstream `bdd7bd10` + our tooling), then an
