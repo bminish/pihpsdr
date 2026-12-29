@@ -51,8 +51,18 @@ enum {
   DIV_REF_CW,         // CW / Morse: the keyed tone in the passband
   DIV_REF_DIGITAL_IQ, // occupied bins in the window, split, then MVDR
   DIV_REF_CARRIER,    // the carrier bin only, found by our own tracker ("B")
-  DIV_REF_RADE_V1     // RADE V1 pilot correlation + MVDR; the last one
+  DIV_REF_RADE_V1,    // RADE V1 pilot correlation + MVDR
+  DIV_REF_RADE_V2     // RADE V2 cyclic-prefix correlation; the last one
 };
+
+//
+// The references that correlate against a RADE waveform: they work in the
+// time domain on the raw stream, have no Min coherence and no window of the
+// operator's own, and have their front end built and torn down with the
+// reference. DIV_REF_LAST is the highest value in use, for range checks.
+//
+#define DIV_REF_IS_RADE(ref)  ((ref) == DIV_REF_RADE_V1 || (ref) == DIV_REF_RADE_V2)
+#define DIV_REF_LAST          DIV_REF_RADE_V2
 
 //
 // The value is what is written to the props file and goes over the wire, so
@@ -342,6 +352,13 @@ extern gboolean diversity_client_set_status(gpointer data);
 // sent the outcome like any other settings change.
 //
 extern void diversity_auto_mode_changed(int mode);
+
+//
+// RADE was entered or switched between V1 and V2 (rade_native_menu.c): sets the reference to the matching RADE
+// correlator, and Averaging on a first run with no saved settings. An aid, not a mandate; the operator can choose
+// anything afterwards. See the note at the definition.
+//
+extern void diversity_auto_rade_waveform_changed(int old_wave, int new_wave);
 
 //
 // One of the two ADC step attenuators is about to move by delta_db. Feeds

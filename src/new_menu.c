@@ -33,6 +33,9 @@
 #include "cw_menu.h"
 #include "display_menu.h"
 #include "diversity_menu.h"
+#ifdef RADE_NATIVE
+#include "rade_native_menu.h"
+#endif
 #include "dxcluster_menu.h"
 #include "dxcluster_history_menu.h"
 #include "encoder_menu.h"
@@ -410,8 +413,12 @@ static gboolean dsp_cb (GtkWidget *widget, GdkEventButton *event, gpointer data)
 }
 
 void start_diversity_menu(void) {
+  int old_menu = active_menu;
   cleanup();
-  diversity_menu(top_window);
+  if (old_menu != DIVERSITY_MENU) {
+    diversity_menu(top_window);
+    active_menu = DIVERSITY_MENU;
+  }
 }
 
 // cppcheck-suppress constParameterCallback
@@ -426,6 +433,27 @@ static gboolean diversity_cb (GtkWidget *widget, GdkEventButton *event, gpointer
   start_diversity_menu();
   return TRUE;
 }
+
+#ifdef RADE_NATIVE
+// cppcheck-suppress constParameterCallback
+//
+// The RADE window is not sub_menu and stays until it is closed (it is not closed when another menu opens), but
+// the same request again closes it, as for the other menus. Only the window closes: RADE stays as it is.
+//
+void start_rade_menu(void) {
+  if (rade_native_menu_is_open()) {
+    rade_native_menu_close();
+    return;
+  }
+  cleanup();
+  rade_native_menu(top_window);
+}
+
+static gboolean rade_cb (GtkWidget *widget, GdkEventButton *event, gpointer data) {
+  start_rade_menu();
+  return TRUE;
+}
+#endif
 
 void start_vfo_menu(int vfo) {
   int old_menu = active_menu;
@@ -685,7 +713,13 @@ void new_menu(void) {
       btn = gtk_button_new_with_label("DIV");
       g_signal_connect (btn, "button-press-event", G_CALLBACK(diversity_cb), NULL);
       gtk_grid_attach(GTK_GRID(grid), btn, col, row, 1, 1);
+      row++;
     }
+#ifdef RADE_NATIVE
+    btn = gtk_button_new_with_label("RADE");
+    g_signal_connect (btn, "button-press-event", G_CALLBACK(rade_cb), NULL);
+    gtk_grid_attach(GTK_GRID(grid), btn, col, row, 1, 1);
+#endif
     row = 2;
     col++;
     //
