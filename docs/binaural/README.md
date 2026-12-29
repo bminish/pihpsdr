@@ -5,8 +5,8 @@ the two diversity arms), ported from `history/diversity/binaural` (was `feature/
 rebased onto `TEST` as a short series on top, the way `TEST` itself follows
 `upstream/TEST`. Work here is meant to reach `TEST` later, in stages.
 
-Two rules differ from `TEST` (see `docs/changes/rules.md` and
-`docs/changes/ownership.md` for the rest, which still apply):
+Two rules differ from `TEST` (see `docs/archive/diversity/changes/rules.md` and
+`docs/archive/diversity/changes/ownership.md` for the rest, which still apply):
 
 - **Client/server must work here.** On `TEST` it is tracked but not fixed
   (`docs/changes/open-items.md`). Here it is the next piece of work, after
@@ -39,7 +39,7 @@ Two rules differ from `TEST` (see `docs/changes/rules.md` and
 
 Rebased onto `TEST` `91848681` (dl1ycf's work up to `1cd218bd`, and LC-087);
 old tip kept as tag `backup/diversity-binaural-pre-rebase-20261229`. What
-changed upstream: `docs/changes/upstream-reconcile.md`, 2026-12-29.
+changed upstream: `docs/archive/diversity/changes/upstream-reconcile.md`, 2026-12-29.
 
 - **The split now sits beside WDSP's mixer.** Upstream collects the raw pair
   into buffers and mixes once per buffer (`xdivEXT()`), with one weight

@@ -17,7 +17,7 @@ The old path hands the side tone from the TX engine to the audio module through 
 `CW_LAT_TARGET` (384 samples, 8 ms) so that late samples from the TX engine cannot cause a gap in the middle of a tone. Measured: the fill at the
 start of a tone was 6.7-8 ms, and during a tone it fell by up to 4 ms below that. A smaller cushion would give clicks, so the delay cannot simply
 be turned down. The side tone is a sine of known frequency with a known ramp and a key state known in advance; it does not need a producer at all.
-Rendering it in the callback removes the producer, the cushion and the underrun risk. The measurements are in [findings.md](findings.md).
+Rendering it in the callback removes the producer, the cushion and the underrun risk. The measurements are in [cw_sidetone-findings.md](../cw_sidetone-findings.md).
 
 ## What it does
 * `tx_queue_cw_event(down, wait)` in `transmitter.c` still feeds the TX engine ring exactly as before. When the synth path is active it also
@@ -27,7 +27,7 @@ Rendering it in the callback removes the producer, the cushion and the underrun 
   still use it). Otherwise the renderer drops its queue and releases the key.
 * **Waits are counted in output samples from the previous event actually being executed**, the rule the TX engine uses, so the lengths of
   elements and gaps do not depend on when the callbacks run. (An earlier version used absolute time stamps and shortened every element by 0-1 quantum:
-  the key-down waited for the next callback while the key-up landed on its exact time. See design.md 4.1.)
+  the key-down waited for the next callback while the key-up landed on its exact time. See `docs/cw_sidetone-design.md` 4.1.)
 * Ramp (5 ms raised cosine) and amplitude rules are those of the TX engine: 0.00196 x volume (0.00786 on Saturn), volume 0 becomes 12 for CAT CW.
 * While the synth path is active the TX engine calls `tx_audio_write()` with silence, so the RX/TX transition handling in the audio module is unchanged.
   The side tone sample it computes still goes to the radio (P1/P2 side tone) and the RF pulse shape is unchanged.
@@ -84,7 +84,7 @@ The delay of the side tone, with the synth path, is about 1.5 callbacks plus the
 ## Testing
 * `gcc -O2 -I src -o /tmp/test_sidetone test/sidetone/test_sidetone.c src/sidetone.c -lm && /tmp/test_sidetone`: element length spread
   <= 19 us with +-3 ms of callback jitter (tests the counting of waits, not PipeWire).
-* `tools/cwlat/` (README there): needs a VirMIDI port (`modprobe snd-virmidi`), a KiwiSDR for the RF side, a dummy load. Results: [findings.md](findings.md).
+* `tools/cwlat/` (README there): needs a VirMIDI port (`modprobe snd-virmidi`), a KiwiSDR for the RF side, a dummy load. Results: [cw_sidetone-findings.md](../cw_sidetone-findings.md).
 * Bench checklist (everything with the check box ticked and unticked; PA off or a dummy load):
   PTT and break-in; Iambic A / B, straight key, bug, keys reversed; first element after a pause (clipped or missing?); end of tone and hang expiry (no tail,
   no click); CAT CW text and CW macros; TUNE and the SWR tones; volume 0 and 127; sidetone frequency change; change of the active receiver during TX;

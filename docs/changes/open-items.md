@@ -114,7 +114,7 @@ Both enums were reordered to the menu order (done 2026-10-15). Still open, and h
   2026-12-07: `f891b9e4`, `911a30ac`, `e5e996a5`, `7ff7506a`, `5100be66`,
   `4769e547`; LC-077 to LC-081 there have no trailers either.) `e798f1d1` also carries the AGC slider's
   fast path and should be split so that the slider fix is its own LC
-  ([lc-engine.md](lc-engine.md#lc-041)).
+  ([lc-engine.md](../archive/diversity/changes/lc-engine.md#lc-041)).
 
 - **Upstream text still says ADC0/ADC1** (for dl1ycf, not changed
   here):

@@ -12,7 +12,7 @@ Written 2026-11-09, checked against the code 2026-11-11 (on `devtest/everything`
 | LC-077 | A CW filter edge drift: every filter cut / IF shift / IF width step in CWU or CWL moved the passband by one sidetone offset. Fixed in `filter.c`; checked on the radio 2026-11-11, passes | [binaural/bug-cw-filter-edge-drift.md](binaural/bug-cw-filter-edge-drift.md) |
 | LT-039 | Tools and tests: `tools/cwlat` (measurement, incl. `midisend`), `test/sidetone`, `test/breakin`, the timing probe `src/cwtime.[ch]` | [tools/cwlat/README.md](../tools/cwlat/README.md) |
 
-**Numbering.** LC-064 to LC-066 are this series in the register ([changes.md](changes.md)); the RADE V2 work that once clashed with them was renumbered LC-071 to LC-075 on 2026-11-11 ([changes/lc-rade.md](changes/lc-rade.md)). LT-039 was LT-038 before 2026-11-11, which the RADE V2 tooling holds in the register. The side tone alone, as a patch series on `master`, is the branch `feature/synth-sidetone`; the lost-first-tap fix alone is `fix/keyer-lost-first-tap` ([branches.md](branches.md)).
+**Numbering.** LC-064 to LC-066 are this series in the register ([changes.md](changes.md)); the RADE V2 work that once clashed with them was renumbered LC-071 to LC-075 on 2026-11-11 ([changes/lc-rade.md](changes/lc-rade.md)). LT-039 was LT-038 before 2026-11-11, which the RADE V2 tooling holds in the register. The side tone alone, as a patch series, is the branch `feature/synth-sidetone`; the lost-first-tap fix alone is `fix/keyer-lost-first-tap` ([branches.md](branches.md)).
 
 ## The other documents
 
@@ -36,7 +36,7 @@ Written 2026-11-09, checked against the code 2026-11-11 (on `devtest/everything`
 | Taps lost | unchanged keyer: 9 of 120 in the hang test; with LC-065: 0 of 120 (straight key: LC-066) | cw_keyer_first_tap.md |
 
 ## Conditions to know when reading a number
-* **Quantum.** `TEST` requests 256. This branch requests 128 as a local setting (`pipewire.c`), and the graph quantum is whatever the driver node ends up with: on the test machine it had to be forced (`pw-metadata -n settings 0 clock.force-quantum N`), a runtime setting that is lost when PipeWire restarts. Numbers say which quantum they were taken at.
+* **Quantum.** `TEST` requests 256. So does this branch (`pipewire.c`); the runs of 2026-11-09 were at 128. The graph quantum is whatever the driver node ends up with: on the test machine it had to be forced (`pw-metadata -n settings 0 clock.force-quantum N`), a runtime setting that is lost when PipeWire restarts. Numbers say which quantum they were taken at.
 * **The sink must be silent** for cwlat's own sink figures (receiver audio on the sink hides the tone from its detector): `tools/cwlat/README.md`. RF figures (KiwiSDR, GNSS-stamped) are not affected.
 * **Results before 2026-11-09** for the squeeze test and for PTT mode were invalid (a fault of the test sender, `tools/cwlat/README.md`); the documents carry the corrected runs.
 

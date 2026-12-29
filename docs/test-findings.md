@@ -5,6 +5,11 @@ engine and tools as they are here. The feature branches' record is in
 `docs/archive/diversity/diversity-measurements.md` and keeps its own numbering; findings
 here are numbered T-001 onwards so the two never collide.
 
+**Numbers used twice.** Two branches kept counting from the same `TEST`, so here T-026 to T-030 each mean two things: the captures of 2026-10-05
+on 7.0879 and 1.984 MHz (T-024 to T-035, from `feature/diversity-binaural`), and the entries with a heading of their own (T-026 from `TEST`, T-027
+to T-030 from `feature/rade-native`). Elsewhere a plain "T-027" to "T-030" is the RADE V2 one. They are not renumbered, because commit messages and
+other documents cite them. T-036 on is one sequence; the next free number is T-039.
+
 ## T-001: two RADE V1 stations on 20 m, the weak one out of any combiner's reach
 
 **Capture.** `divcap-20260930-175445.divc`: Saturn/G2, 14.236 MHz DIGU,

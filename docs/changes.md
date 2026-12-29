@@ -2,17 +2,17 @@
 
 `TEST` on [bminish/pihpsdr](https://github.com/bminish/pihpsdr) tracks the `TEST` branch of [dl1ycf/pihpsdr](https://github.com/dl1ycf/pihpsdr) and carries a few local changes on top of it, mostly to auto diversity. This file is the front page of the register: what is still local, where the finished work is written up, and where the rules, decisions and open work are.
 
-**Latest re-sync: 2026-12-29.** `TEST` is on upstream `1cd218bd` and this branch is rebased onto it ([write-up](archive/diversity/changes/upstream-reconcile.md#2026-12-29-re-sync-onto-1cd218bd-no-lc-taken)). LC and LT numbers are shared across the branches; the master register is this file on `devtest/everything`. The paragraph below is the state at 2026-11-21.
+**Latest re-sync: 2026-12-29.** `TEST` is on upstream `1cd218bd` and this branch is rebuilt on it ([write-up](archive/diversity/changes/upstream-reconcile.md#2026-12-29-re-sync-onto-1cd218bd-no-lc-taken)). LC and LT numbers are shared across the branches; the master register is this file on `devtest/everything`.
 
-**Where we are (2026-11-21).** dl1ycf has taken our diversity series into `upstream/TEST` three times: `f05546e3` (2026-10-08, LC-001 to LC-047, one squashed commit), `07ae1f56` (2026-10-15, LC-048 to LC-058) and `30b327e2` (2026-10-27, LC-059 to LC-063, "alignment with BMs auto-div version"). Of the 63 changes in the register, **57 are accepted** and no longer differ from upstream (two of them he made himself), **none is pending**, 2 are deferred (LC-003, LC-004) and 1 is dropped (LC-022). LC-041 to LC-043 belong to another branch. `TEST` is `upstream/TEST` (`a6894cb5`, 0 behind, resynced 2026-11-21; 16 upstream commits including the consolidated WDSP, recorded in [history.md](archive/diversity/changes/history.md) and [upstream-reconcile.md](archive/diversity/changes/upstream-reconcile.md#2026-11-21-re-sync-onto-a6894cb5-no-lc-taken)) plus our local layer only, as one commit: the capture recorder (`make DIVCAP=1`), the test harness and tools, and the docs; this branch was rebased onto it the same day. **Numbering is shared across the branches:** LC-064 to LC-066 are the CW series, LC-069 to LC-076 are on this branch, LC-077 to LC-081 on `feature/diversity-binaural`; the next free number is **LC-082**.
+**Where we are (2026-12-29).** dl1ycf has taken our diversity series into `upstream/TEST` three times: `f05546e3` (2026-10-08, LC-001 to LC-047, one squashed commit), `07ae1f56` (2026-10-15, LC-048 to LC-058) and `30b327e2` (2026-10-27, LC-059 to LC-063). **57 changes are accepted** and no longer differ from upstream (two of them he made himself), 2 are deferred (LC-003, LC-004) and 1 is dropped (LC-022). `TEST` is `upstream/TEST` plus LC-087, LC-088 and LC-089, which are not upstream, plus one tooling commit: the capture recorder (`make DIVCAP=1`, ours and never going upstream), the test harness and tools, and these docs. **Numbering is shared across the branches:** LC-041 to LC-043 and LC-077 to LC-081 are on `feature/diversity-binaural`, LC-064 to LC-066 are the CW series, LC-069 to LC-076 are on `feature/rade-native`, and LC-082 to LC-086 belong to `devel/wdsp220` and `devtest/everything`. This branch holds the master copy of the register.
 
 ## Outstanding work
 
 Everything else in this file is done; this is what is left. Detail and the closed list: [changes/open-items.md](changes/open-items.md).
 
 - **Needs the owner's OK or decision:** the on-screen check of the LC-059/LC-060 rows; E3, E4 and E5 with dl1ycf (no code yet).
-- **To port from `feature/auto-diversity`** (LC-082 on): 0.5 s default averaging, the Carrier tooltip. The time-based slew is written as LC-069, to be listened to first.
-- **To measure or build:** the noise floor's CW items (Best's SNR, `DIV_CW_MIN_BINS`, 48 and 1536 kHz captures, attenuator calibration); CW floor and 0.2 s on marginal captures; a notch validation capture (LC-013); a RADE V2 correlator; the open 24 Hz cases (Carrier, fast fades, other rates); the functional suite on the Pi; LC-061's seeds on captures.
+- **To port from `feature/auto-diversity`** (each takes the next free LC): 0.5 s default averaging, the Carrier tooltip. The time-based slew is written as LC-069, to be listened to first.
+- **To measure or build:** the noise floor's CW items (Best's SNR, `DIV_CW_MIN_BINS`, 48 and 1536 kHz captures, attenuator calibration); CW floor and 0.2 s on marginal captures; a notch validation capture (LC-013); the open 24 Hz cases (Carrier, fast fades, other rates); the functional suite on the Pi; LC-061's seeds on captures.
 - **Client/server (tracked, not fixed):** LC-003, LC-004, the radio dropping a client's settings, no menu refresh from a settings block.
 - **Flagged for dl1ycf:** upstream text that still says ADC0/ADC1; no menu refresh on a mode change (cured by E5).
 
@@ -67,15 +67,15 @@ LC-059 and LC-060 are independent. LC-063 follows LC-062. The capture format is 
 |---|---|---|---|---|---|
 | [LC-069](changes/lc-slew.md#lc-069) | Behaviour | The Window, CW, FSK/Digital and Carrier references slew the applied weight with a 0.15 s time constant in place of 0.15 of the distance per block (Finding 48); the RADE references keep the per-block fraction. At or above the shipped slew in 14 of 14 cells on seven captures: 0 to 0.2 dB on five, +0.4 to +0.9 dB on one, +1.4 dB on one that opens in dead air. Not listened to | diversity_auto.c LC-069 now sits on LC-084 and needs it: the slew it changes is the one LC-084 puts back. Numbered after LC-075 because LC-071 to LC-075 are taken on this branch; it does not depend on them and goes to `TEST` first if the series is cut that way.
 
-### On this branch (`feature/diversity-binaural`), not on `TEST`
+### On `feature/diversity-binaural`, not on `TEST`
 
 Numbering is shared across the branches (see above). None of these commits carries a `Local-Change:` trailer yet. Hashes as of 2026-12-29. The branch's own account, with the evidence: [binaural/README.md](binaural/README.md).
 
 | ID | Kind | Summary | Commits | Write-up | Status |
 |---|---|---|---|---|---|
-| [LC-041](changes/lc-engine.md#lc-041) | New | The ear split's two AGCs share one gain, set by the stronger arm (`wdsp/wcpAGCpair.inc`, additive; re-derived for WDSP 2.20 in `864789db`) | `f891b9e4`, `911a30ac`, `e5e996a5`, `864789db` (WDSP 2.20) | lc-engine.md | Local (branch) |
-| LC-042 | UI | Link AGC beside Level output; the rows below align with the top | `7ff7506a` | [lc-menu.md](changes/lc-menu.md) | Local (branch) |
-| [LC-043](changes/lc-noise-floor.md#lc-043) | New | Balance ATT: the hotter arm's attenuator from the noise floor | `5100be66`, `4769e547` | lc-noise-floor.md | Local (branch) |
+| [LC-041](archive/diversity/changes/lc-engine.md#lc-041) | New | The ear split's two AGCs share one gain, set by the stronger arm (`wdsp/wcpAGCpair.inc`, additive; re-derived for WDSP 2.20 in `864789db`) | `f891b9e4`, `911a30ac`, `e5e996a5`, `864789db` (WDSP 2.20) | lc-engine.md | Local (branch) |
+| LC-042 | UI | Link AGC beside Level output; the rows below align with the top | `7ff7506a` | [lc-menu.md](archive/diversity/changes/lc-menu.md) | Local (branch) |
+| [LC-043](archive/diversity/changes/lc-noise-floor.md#lc-043) | New | Balance ATT: the hotter arm's attenuator from the noise floor | `5100be66`, `4769e547` | lc-noise-floor.md | Local (branch) |
 | LC-064 | New | The local CW side tone synthesised in the PipeWire output callback, off by default (from `feature/synth-sidetone`, without its quantum-128 commit) | `465e43be` to `fcaaafd8` | [synth-sidetone/README.md](synth-sidetone/README.md) | Local (branch); its own branch is the review copy |
 | LC-065 | Fix | A short paddle tap is no longer lost while the keyer waits for TX (from `fix/keyer-lost-first-tap`) | `12cc7199` | commit message | Local (branch) |
 | LC-077 | Fix | CW filter edits (cut, IF shift, IF width) no longer add the side tone offset again on every step; the split's second ear follows those edits and squelch | `bc29d640`, `7d48cc53` | [binaural/bug-cw-filter-edge-drift.md](binaural/bug-cw-filter-edge-drift.md) | Checked on the radio on `devtest/everything` (2026-11-11), not yet here |
@@ -114,7 +114,7 @@ LC-003 and LC-004 are the client half of the settings work and wait on the clien
 | [changes/history.md](changes/history.md) | Dated log of re-syncs, landings and decisions |
 | [menu-notes-dl1ycf.md](menu-notes-dl1ycf.md) | Pending matters for dl1ycf only (E3 to E5); the earlier notes are in [archive/](archive/) |
 | [test-findings.md](test-findings.md) | Captures taken on `TEST` (T-001 onwards) |
-| [diversity-measurements.md](diversity-measurements.md), [diversity-rade.md](diversity-rade.md) | Findings and the RADE design record from the feature branches |
+| [diversity-measurements.md](archive/diversity/diversity-measurements.md), [diversity-rade.md](diversity-rade.md) | Findings and the RADE design record from the feature branches |
 
 The write-ups, one file per topic: [settings](archive/diversity/changes/lc-settings.md), [menu](archive/diversity/changes/lc-menu.md), [estimate and gate](archive/diversity/changes/lc-gate.md), [RADE V1](changes/lc-rade.md), [CW](archive/diversity/changes/lc-cw.md), [noise floor and Best](archive/diversity/changes/lc-noise-floor.md), [engine, combiner and threads](archive/diversity/changes/lc-engine.md), [averaging and bin width](archive/diversity/changes/lc-averaging.md).
 
@@ -139,4 +139,4 @@ Listed at the top of this page under **Outstanding work**. The detail, and what 
 
 ## History
 
-Latest: 2026-10-30, upstream took LC-059 to LC-063 (`30b327e2`); `TEST` rebuilt on it from the non-LC commits (backup `history/backup/TEST-pre-rebase-20261030`) and force-pushed, no LC pending. Before that: 2026-10-19, `TEST` rebased onto `upstream/TEST` `b0b1d4e9` (his client-discovery fix and `wdsp` header tidy; no conflict, backup `history/backup/TEST-pre-rebase-20261019`), LC-061 added. Before that: 2026-10-15, upstream took LC-048 to LC-058 (`07ae1f56`), dropping LC-056's repaint; `TEST` was rebuilt on it and force-pushed; then LC-059 and LC-060 (objective and reference order, with the capture format bumped to 5). Before that: 2026-10-14 `TEST` rebased onto `61f9a023`, LC-055 to LC-058 added, the empty-band stand-down decided against (T-026); 2026-10-08 upstream took the series (`f05546e3`); 2026-10-07 LC-022 dropped; 2026-10-06 re-synced onto `c60db7b4`. Full log: [changes/history.md](changes/history.md).
+The dated log of re-syncs, landings and decisions is [changes/history.md](changes/history.md).

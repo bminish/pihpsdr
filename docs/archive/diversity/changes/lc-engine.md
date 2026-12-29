@@ -233,7 +233,7 @@ tip; the suite passes. For dl1ycf: see
 
 **Branch.** `test/binaural-agc-link` only: it needs the ear split, which is
 not on `TEST`. As landed (trailers to be added at the next rebase, see
-[open-items.md](open-items.md#flagged-for-a-later-patch)): `92dd3bf5`,
+[open-items.md](../../../changes/open-items.md#flagged-for-a-later-patch)): `92dd3bf5`,
 `2dd0e077`, `e798f1d1`. Now on `feature/diversity-binaural`
 (`test/binaural-agc-link` is in `history/`): `f891b9e4`, `911a30ac`,
 `e5e996a5` as of 2026-12-29; LC-081 (`0f85d95a`) fixes its unlink.

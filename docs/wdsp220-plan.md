@@ -18,7 +18,6 @@ Old tip: tag `backup/devel-wdsp220-pre-rebase-20261229`. Fixes to WDSP itself si
 [none released, five bugs reported](#wdsp-fixes-since-220-looked-up-2026-12-29).
 Overview of everything since 2.20 arrived, with the operator's test order and blockers:
 [wdsp220-summary.md](wdsp220-summary.md).
-Draft note for dl1ycf, kept for later and NOT SENT: [wdsp220-notes-dl1ycf.md](wdsp220-notes-dl1ycf.md).
 
 ## 1. What upstream did (2026-12-16 fetch)
 
@@ -33,7 +32,10 @@ Draft note for dl1ycf, kept for later and NOT SENT: [wdsp220-notes-dl1ycf.md](wd
 `upstream/master` also moved (TCI, XIT increment, scroll handler, profiles typo, ...). That's normal
 master/TEST divergence and doesn't need action here.
 
-### How dl1ycf's `wdsp/` differs from TAPR 2.2.0
+### How dl1ycf's `wdsp/` differed from TAPR 2.2.0 at the import (2026-12-16)
+
+Both main points have gone since: he added `anull.c` on 2026-12-19 and dropped NR4. How it stands now is under
+[WDSP fixes since 2.2.0](#wdsp-fixes-since-220-looked-up-2026-12-29).
 
 TAPR source: `~/sdr/OpenHPSDR-wdsp/wdsp 2.2.0/Source` (cloned 2026-12-16, HEAD `92e842f`).
 Compared with CR stripped:
@@ -49,7 +51,7 @@ Compared with CR stripped:
 TAPR `anull.c` builds on Linux against his tree with `-Wall` and no warnings. Every WDSP symbol it
 needs is already in `libwdsp.a` (`wdsp_beginthread`, the critical sections, `nnet`, fftw plans).
 
-## 2. What WDSP 2.20 offers for diversity (Guide §8.6, §8.7)
+## 2. What WDSP 2.20 offers for diversity ([Guide](WDSP_Guide_Rev_2_2_0.md#87-adaptive-null-estimator) §8.6, §8.7)
 
 **Adaptive Null Estimator** (`anull.c`, up to 4 instances, up to 8 streams each). It works in the
 frequency domain on ~21 ms frames, ~47 Hz bins at every rate, and runs on its own worker thread. It
@@ -147,9 +149,7 @@ file fed faster than the worker loses frames at random. Feed one transform (`inf
 then wait for `info[7]` to count it. `test_anull`'s `feed()` does this. `info[6]` (delay) is in
 seconds: the phase slope in rad/Hz over 2π (TAPR `anull.c:134`, `:2184`).
 
-**Upstream: not now.** It's too early. The finding and its evidence are written up in
-[wdsp220-notes-dl1ycf.md](wdsp220-notes-dl1ycf.md), with a checklist for sending (owner's go-ahead,
-re-check on his tree, Pi/macOS build). We don't push anywhere but `origin`.
+**Upstream: settled.** dl1ycf added the same `anull.c` himself in `0b958653` (2026-12-19). The draft note to him about it was never sent and is deleted.
 
 ### Step 3: port the paired AGC (re-expressed LC-077 to LC-081 WDSP part)
 
@@ -188,13 +188,13 @@ Rebase `feature/rade-native` and `feature/synth-sidetone` onto `devel/wdsp220`. 
 `TEST` on its own, not into `devel/wdsp220`, and pushed to origin and gitea with backup tags.
 `devel/wdsp220` stays the estimator branch. **No integration branch was made, and
 `devtest/everything` is not retired.**
-- `feature/rade-native` → `600aa384`: 147 commits, no conflicts. It is also built against rade_c's
+- `feature/rade-native`: 147 commits, no conflicts. It is also built against rade_c's
   latest, `aae32b9` (Opus 1.6.1; Opus's include folders first). It is the same as `23c3746` on all
   98 RADE captures offline, but untested on air (`28d4483` is the last checked there). It brings in
   four commits that were only on gitea (`28d4483` pin, kiss_fft fix, Reporter version). Details:
   that branch's `docs/rade/signal-paths.md` §9.
-- `feature/synth-sidetone` → `c8c209f0`: 8 commits, no conflicts; sidetone tests pass.
-- `feature/diversity-binaural` → `f6678c33`: step 3 above; `docs/TCI_PROTOCOL.md` keeps TEST's
+- `feature/synth-sidetone`: 8 commits, no conflicts; sidetone tests pass.
+- `feature/diversity-binaural`: step 3 above; `docs/TCI_PROTOCOL.md` keeps TEST's
   findings 9-12 and the branch's section 10.
 
 ### Step 5: expose the estimator (LC-083 on): console built, see "As built"
@@ -266,7 +266,7 @@ Combine on and off) is our best outside check on our own design. See §5b.
 
 1. **No regression from 2.20 alone.** On the step 1 build: `make -C test/diversity run` (functional
    suite), `bench_cpu` paced and hot, `pi_bench` bundle on the i7-12700K and the CM5, compared
-   against `docs/bench/pi5-rerun-20261008.md`. 2.20 changed NNR/`nnet`, `emnr`, `channel.c`,
+   against `docs/archive/diversity/bench/pi5-rerun-20261008.md`. 2.20 changed NNR/`nnet`, `emnr`, `channel.c`,
    `iobuffs`, `resample` and `rmatch`, so check rates up to 1536 kHz (`test_rates`).
 2. **Paired AGC:** `test/binaural`, ears suite, before and after the port (the same numbers, or the
    difference explained).
@@ -377,8 +377,6 @@ Client/server sessions are not tested in this round (deferred).
 5. Step 5, engine first, then the minimal menu → benchmarks 3 and 4, and §5b row 4 (our mixer on
    anull's weights).
 6. On-air A first (if sync fails, nothing else about the null can be trusted), then B to I.
-7. Whether and when to send [wdsp220-notes-dl1ycf.md](wdsp220-notes-dl1ycf.md): owner's call, not before the
-   sending checklist there is complete.
 
 
 ## WDSP fixes since 2.2.0 (looked up 2026-12-29)

@@ -12,7 +12,7 @@ what our `TEST` branch already does in the menu. That way a rewrite of
 the menu can carry it over, or do it differently.
 
 Register: [changes.md](../changes.md); the rules are in
-[changes/ownership.md](../changes/ownership.md).
+[changes/ownership.md](diversity/changes/ownership.md).
 
 ---
 
@@ -131,7 +131,7 @@ your `TEST` as it stands.
 
 ## Still to discuss (no code yet)
 
-These are in the review table in [changes/ownership.md](../changes/ownership.md) (E3 to E5) and need a
+These are in the review table in [changes/ownership.md](diversity/changes/ownership.md) (E3 to E5) and need a
 decision from both sides before anyone writes code:
 
 - **E3: live copy versus per-reference slots.** The window and Min

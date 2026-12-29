@@ -165,7 +165,7 @@ established from the PipeWire state and the code, so the mechanism is traced but
 * **Why the old path clicks there.** `tx_audio_write()` holds the side tone FIFO (`st_buffer`) at 320 to 448 samples
   (`CW_LAT_LOW` / `CW_LAT_HIGH`, about 8 ms), and the output callback takes `n_frames` samples from it per cycle, filling with
   silence whatever the FIFO does not have. At 1024 frames per cycle the FIFO cannot cover a cycle, so the tone is gapped at
-  cycle boundaries. Those marks are upstream's, sized for its own 256 (this branch asks for 128 on playback, which a forced quantum overrides); this code path is unchanged from upstream.
+  cycle boundaries. Those marks are upstream's, sized for its own 256 (the build measured asked for 128 on playback, which a forced quantum overrides); this code path is unchanged from upstream.
 * **Why the synth path does not.** It renders the tone in the callback for the whole `n_frames`; there is no FIFO to run dry.
 * **Not a regression.** Nothing in this series, the keyer fixes or the binaural work touches the old path, and the piHPSDR
   stream showed no xruns.
