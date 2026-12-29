@@ -2,6 +2,8 @@
 
 `TEST` on [bminish/pihpsdr](https://github.com/bminish/pihpsdr) tracks the `TEST` branch of [dl1ycf/pihpsdr](https://github.com/dl1ycf/pihpsdr) and carries a few local changes on top of it, mostly to auto diversity. This file is the front page of the register: what is still local, where the finished work is written up, and where the rules, decisions and open work are.
 
+**Latest re-sync: 2026-12-29.** `TEST` is on upstream `1cd218bd` and this branch is rebased onto it ([write-up](archive/diversity/changes/upstream-reconcile.md#2026-12-29-re-sync-onto-1cd218bd-no-lc-taken)). LC and LT numbers are shared across the branches; the master register is this file on `devtest/everything`. The paragraph below is the state at 2026-11-21.
+
 **Where we are (2026-11-21).** dl1ycf has taken our diversity series into `upstream/TEST` three times: `f05546e3` (2026-10-08, LC-001 to LC-047, one squashed commit), `07ae1f56` (2026-10-15, LC-048 to LC-058) and `30b327e2` (2026-10-27, LC-059 to LC-063, "alignment with BMs auto-div version"). Of the 63 changes in the register, **57 are accepted** and no longer differ from upstream (two of them he made himself), **none is pending**, 2 are deferred (LC-003, LC-004) and 1 is dropped (LC-022). LC-041 to LC-043 belong to another branch. `TEST` is `upstream/TEST` (`a6894cb5`, 0 behind, resynced 2026-11-21; 16 upstream commits including the consolidated WDSP, recorded in [history.md](archive/diversity/changes/history.md) and [upstream-reconcile.md](archive/diversity/changes/upstream-reconcile.md#2026-11-21-re-sync-onto-a6894cb5-no-lc-taken)) plus our local layer only, as one commit: the capture recorder (`make DIVCAP=1`), the test harness and tools, and the docs; this branch was rebased onto it the same day. **Numbering is shared across the branches:** LC-064 to LC-066 are the CW series, LC-069 to LC-076 are on this branch, LC-077 to LC-081 on `feature/diversity-binaural`; the next free number is **LC-082**.
 
 ## Outstanding work
@@ -45,9 +47,11 @@ LC-059 and LC-060 are independent. LC-063 follows LC-062. The capture format is 
 
 | ID | Kind | Summary | Files | Depends on | Status |
 |---|---|---|---|---|---|
-| [LC-069](changes/lc-slew.md#lc-069) | Behaviour | The Window, CW, FSK/Digital and Carrier references slew the applied weight with a 0.15 s time constant in place of 0.15 of the distance per block (Finding 48); the RADE references keep the per-block fraction. At or above the shipped slew in 14 of 14 cells on seven captures: 0 to 0.2 dB on five, +0.4 to +0.9 dB on one, +1.4 dB on one that opens in dead air. Not listened to | diversity_auto.c | — | Local (working tree, not committed) |
+| [LC-069](changes/lc-slew.md#lc-069) | Behaviour | The Window, CW, FSK/Digital and Carrier references slew the applied weight with a 0.15 s time constant in place of 0.15 of the distance per block (Finding 48); the RADE references keep the per-block fraction. At or above the shipped slew in 14 of 14 cells on seven captures: 0 to 0.2 dB on five, +0.4 to +0.9 dB on one, +1.4 dB on one that opens in dead air. Not listened to | diversity_auto.c | LC-084 | Local (branch) |
 
-Numbered after LC-075 because LC-071 to LC-075 are taken on this branch; it does not depend on them and goes to `TEST` first if the series is cut that way.
+| LC-084 | Engine | The applied weight eased towards each answer again, `DIV_SLEW_FRAC` (0.15) per block, one step after Invert or a Hold release (`div_jump`): upstream `770d2824` removed it. Picked from `devel/wdsp220` (`0fec2f27`) at the 2026-12-29 rebase | diversity_auto.c | — | Local (branch). `test_rade`'s changeover 86 % (75 % and failing without it) |
+
+LC-069 now sits on LC-084 and needs it: the slew it changes is the one LC-084 puts back. Numbered after LC-075 because LC-071 to LC-075 are taken on this branch; it does not depend on them and goes to `TEST` first if the series is cut that way.
 
 ### Deferred and dropped
 
