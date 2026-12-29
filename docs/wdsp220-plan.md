@@ -1,7 +1,7 @@
 # WDSP 2.20: rebase plan and diversity-nulling exposure
 
 Branch `devel/wdsp220`, made 2026-12-16 from `TEST` (`5e7f3194`). Status (2026-12-17):
-**steps 1 to 4 done** (step 1 force-pushed to `origin/TEST` `429229ca`; step 2 `d16e4b70`, `3ca5630f`;
+**steps 1 to 4 done** (step 1 force-pushed to `origin/TEST` `429229ca`; step 2 `d16e4b70`, `5536fd67`;
 step 3 on `feature/diversity-binaural`, `c3b24101`; step 4 done differently from planned, each
 feature branch rebased onto `TEST` on its own, see below). §5b level 2 run on the existing captures,
 floor mode only: [wdsp220-bench.md](wdsp220-bench.md). **Step 5's console built** (LC-083,
@@ -12,6 +12,10 @@ is dropped; the sample path now runs WDSP's diversity mixer a buffer at a time).
 hand-over and mixer, and LC-084 puts back the weight smoothing upstream removed; the open question
 of which mixer WDSP Null should use is [Which mixer](#which-mixer-wdsp-null-on-upstreams-buffered-path-open-revisit).
 Old tip: tag `backup/devel-wdsp220-pre-rebase-20261222`.
+**2026-12-29: rebased onto `TEST` `ec931c02`** (upstream `1cd218bd`: Floor and NNR are filled, as rows of
+the Diversity menu, so the console's estimator moved to id 1 and upstream's is not run while it is on).
+Old tip: tag `backup/devel-wdsp220-pre-rebase-20261229`. Fixes to WDSP itself since 2.2.0:
+[none released, five bugs reported](#wdsp-fixes-since-220-looked-up-2026-12-29).
 Overview of everything since 2.20 arrived, with the operator's test order and blockers:
 [wdsp220-summary.md](wdsp220-summary.md).
 Draft note for dl1ycf, kept for later and NOT SENT: [wdsp220-notes-dl1ycf.md](wdsp220-notes-dl1ycf.md).
@@ -130,7 +134,7 @@ deps. Nothing else in `wdsp/`. Smoke test: a small C harness that creates `anull
 feeds it two copies of one noise stream (expect coherence ≈ 1, multiplier −1, delay 0), then noise
 plus an independent signal (expect a null on the floor). This goes in `test/diversity`.
 **Done 2026-12-16:** LC-082 `d16e4b70` (TAPR `anull.c`, byte-identical, already LF; Makefile
-lines hand-made since `makedepend` isn't installed), LT-041 `3ca5630f` (`test_anull`, in `make run`).
+lines hand-made since `makedepend` isn't installed), LT-041 `5536fd67` (`test_anull`, in `make run`).
 pihpsdr builds clean with `DIVCAP=1`; `make -C test/diversity run`: rc 0, 84 PASS (41 of them
 `test_anull`), the same 4 known-gap lines. `test_anull` results: sync check exact at 48/96/192/384 kHz
 (coherence 1.0000, 1.0000 at 180.00°, delay 0, no sync events, no drops). Floor mode at 48 and 192
@@ -222,7 +226,7 @@ none of it goes to TEST or upstream. The estimator went in
 as its own module beside our engine rather than inside `diversity_auto.c`, so it can be tested on
 air now and taken out or folded in later without touching the engine:
 
-- `src/wdsp_null.c`: estimator id 0, created on the first enable and never destroyed while the radio
+- `src/wdsp_null.c`: estimator id 1 (0 until 2026-12-29; upstream now runs 0 for its Floor and NNR rows), created on the first enable and never destroyed while the radio
   runs. `rx_add_div_iq_samples()` hands it every sample pair while **WDSP Null** is on; our engine
   is still fed meanwhile, so switching back finds it current. Batches of 1024, then `xanullEXT` and
   `GetEXTANULLWeights`. Both multipliers applied, W0·arm0 + W1·arm1 (with Combine on, W0 is not 1),
@@ -377,6 +381,37 @@ Client/server sessions are not tested in this round (deferred).
    sending checklist there is complete.
 
 
+## WDSP fixes since 2.2.0 (looked up 2026-12-29)
+
+**None released.** TAPR's repository is still at `92e842f` (2.2.0, 2026-12-15), the version we have.
+Compared file by file (whitespace ignored, the generated tables included), `wdsp/` differs from it only by
+dl1ycf's two build helpers, now that NR4 is gone. Thetis'
+development branch took 2.2.0 on 2026-12-23 and has not changed WDSP since; its copy is the same.
+
+Five 2.2.0 bugs were reported to TAPR on 2026-12-24 from another program (AetherSDR), each with a small
+suggested patch; none is answered or taken yet
+([issues 11 to 15](https://github.com/TAPR/OpenHPSDR-wdsp/issues)). For us:
+
+| Issue | Fault | Here |
+|---|---|---|
+| **11** | An equaliser point at 0 Hz makes `eq_impulse()` divide 0 by 0: every output sample is NaN | **Reachable, reproduced against our `libwdsp.a`, RX and TX** (below) |
+| 12 | ANF or ANR already on when a channel starts with a Low Latency (minimum-phase) filter: a burst, then slow to settle | Reproduced, milder than reported: up to 5 times the normal level in the first second, ANF still not fully settled after 26 s. Not with Linear Phase, and not when ANF / ANR is switched on while receiving. AGC was off in this test |
+| 14 | Restarting a channel that is no longer fed waits 100 ms | Known here; LC-080 (`feature/diversity-binaural`) avoids it for the ear split. The patch adds an option we would have to call |
+| 15 | Every filter keeps a minimum-phase workspace, used or not (13.6 MB each at 8192 taps), planned slowly without wisdom | Memory and first-start time only; of interest on a Pi. Not measured here |
+| 13 | A PureSignal thread still busy 5 s into closing the TX channel uses freed memory | Only at exit, with a stalled disk. Ignore |
+
+**Issue 11 in piHPSDR.** `profiles.c` sets the default equaliser points without the third one (index 2, 100 Hz
+elsewhere), for RX and TX, so it is 0 Hz until the operator moves it. The equaliser menu does not show
+this: its spin button starts at 10 Hz. The built-in TX profiles **Contest** and **DX** switch the TX equaliser
+on. With their values, every TX sample comes out NaN; with the point at 100 Hz none do. The RX equaliser does
+the same in any mode whose third point is 0. Switching the equaliser off cures it at once (checked for
+25 s). What a radio then sends is not known: **measured on WDSP's output only, not on a radio.** The same
+line is in WDSP 2.11, so this is not new with 2.2.0, and `profiles.c` is the same on dl1ycf's `TEST` and `master`.
+
+Either end cures it: the suggested one-line guard in `eq.c` (tried, 0 NaN on RX and TX, 100 Hz case unchanged),
+or a default of 100 Hz in `profiles.c`, which does not help a props file that has the 0 saved. **Not applied yet.**
+Until then: in the equaliser menu, set the second frequency in the left column to 100 Hz.
+
 ## Which mixer: WDSP Null on upstream's buffered path (open, revisit)
 
 Since upstream TEST `770d2824`/`bdd7bd10`, `rx_add_div_iq_samples()` fills RX1's `div0`/`div1`
@@ -406,3 +441,7 @@ buffer is half one mixer and half the other; while WDSP Null is on, `wdsp_null_m
 output sample into `iq_input_buffer` and `xdivEXT()` is skipped. RX2 still gets arm 1 from `div1`.
 Switching back, WDSP's mixer ramps from where it was left to our engine's current weight. Not run on
 a radio since the rebase.
+
+**2026-12-29:** upstream has filled Floor and NNR, and used neither (a) nor (b): `rx_add_div_iq_samples()` runs
+`xanullEXT()` once a buffer and hands its weights to the mixer with `SetEXTDIVRotate()`. WDSP Null stays on (a);
+the question stays open.
