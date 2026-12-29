@@ -31,15 +31,15 @@ Rules that keep layer 1 small (check them when adding anything):
 |---|---|---|
 | `src/receiver.c` | 33 | `rx_full_buffer()`: the WDSP output is replaced by decoded speech; `rx_set_filter()`: the passband follows the waveform; `rx_set_af_binaural()`: I and Q kept apart |
 | `src/transmitter.c` | 68 | `tx_full_buffer()`: the mic block is replaced by the modem signal, TX capture; `tx_set_filter()`; the speech processors (CFC, leveller, equaliser, phase rotator, downward expander, mic gain) held off while RADE transmit is on |
-| `src/radio.c` | 34 | `radio_set_mox()`: the end of an over is held until the end-of-over frame has gone out; properties save/restore |
+| `src/radio.c` | 34 | `radio_set_xmit()`: the end of an over is held until the end-of-over frame has gone out; properties save/restore |
 | `src/new_menu.c`, `.h` | 25 | RADE menu button and entry point |
 | `src/actions.c`, `.h` | 9 | `MENU_RADE` action (assignable to a toolbar button) |
 | `Makefile` | 3 | `include rade_native.mk`, `$(RADE_NATIVE_LIBS)`, `$(RADE_NATIVE_OBJS)` |
 
 What the hooks rely on in upstream (a change to any of these is what breaks the build or the behaviour):
 `RECEIVER` (`audio_output_buffer`, `output_samples`, `volume`, `filter_low/high`), `TRANSMITTER` (`mic_input_buffer`,
-`iq_output_buffer`, `buffer_size`, `tune`, `twotone`, `txnoise`, `filter_low/high`), `radio_is_transmitting()`,
-`radio_set_mox()`, `rx_full_buffer()`, `tx_full_buffer()`, the `tx_set_*` functions, the `GetProp`/`SetProp` macros, the
+`iq_output_buffer`, `buffer_size`, `tune`, `twotone`, `txnoise`, `filter_low/high`), `isTransmitting`,
+`radio_set_xmit()`, `rx_full_buffer()`, `tx_full_buffer()`, the `tx_set_*` functions, the `GetProp`/`SetProp` macros, the
 `ACTION` enum and `ActionTable`, WDSP's panel call `SetRXAPanelBinaural`.
 
 ## Tooling

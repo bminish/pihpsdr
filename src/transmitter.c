@@ -1586,7 +1586,7 @@ static void tx_full_buffer(TRANSMITTER *tx) {
       // (complex, so the panel is in "I and Q" mode, see rade_native_menu.c)
       //
       rade_native_tx_block(tx->mic_input_buffer, tx->buffer_size, rade_native_get_invert(),
-                           radio_is_transmitting() && !tx->tune && !tx->twotone && !tx->txnoise);
+                           isTransmitting && !tx->tune && !tx->twotone && !tx->txnoise);
     }
 #endif
     xdexp(0);
@@ -1595,7 +1595,7 @@ static void tx_full_buffer(TRANSMITTER *tx) {
       t_print("%s: id=%d fexchange0: error=%d\n", __func__, tx->id, error);
     }
 #ifdef RADE_NATIVE
-    if (rade_native_tx_enabled() && radio_is_transmitting()) {
+    if (rade_native_tx_enabled() && isTransmitting) {
       rade_native_capture_tx(tx->iq_output_buffer, tx->output_samples, tx->iq_output_rate);
     }
 #endif

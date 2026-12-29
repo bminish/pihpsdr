@@ -23,6 +23,7 @@
 //
 
 #include <gtk/gtk.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -74,7 +75,7 @@ static GtkWidget *test_b = NULL;
 static int test_armed = 0;              // the operator has ticked Test harness: a script may key the transmitter
 static int test_keyed = 0;              // ... and it has done so, and so is the one to release
 static char test_stem[160] = "";
-static double test_t_mox_on = 0.0, test_t_mox_off = 0.0;   // when the harness called radio_set_mox(1) / (0), unix seconds
+static double test_t_mox_on = 0.0, test_t_mox_off = 0.0;   // when the harness called radio_set_xmit(1) / (0), unix seconds
 
 static double test_now(void) {
   struct timespec ts;
@@ -96,11 +97,11 @@ static long long rade_dial(void) {
 //
 // Transmitting RADE: keyed, a RADE waveform on and its transmit engine in use, and not a TUNE or two-tone
 // (which key the radio too but are not RADE). rade_native_tx_live() is the engine's own word that a RADE over is going out: a
-// TUNE's flag clears a moment before the key does, and that moment is not a transmission. This, not radio_is_transmitting(), is what the Reporter is told:
+// TUNE's flag clears a moment before the key does, and that moment is not a transmission. This, not isTransmitting, is what the Reporter is told:
 // an SSB over, or a tune, in RADE mode is not reported as a RADE transmission.
 //
 static int rade_is_tx(void) {
-  return radio_is_transmitting() && rade_native_waveform() != 0 && rade_native_tx_live() &&
+  return isTransmitting && rade_native_waveform() != 0 && rade_native_tx_live() &&
          transmitter != NULL && !transmitter->tune && !transmitter->twotone && !transmitter->txnoise;
 }
 
@@ -336,7 +337,7 @@ static void command_poll(int first) {
   long long wave = cmd_num(text, "wave", 0), dial = cmd_num(text, "dial_hz", 0);
   if (age_ms > 10000 || age_ms < -10000) {
     snprintf(cmd_err, sizeof cmd_err, "request too old or clock differs");
-  } else if (radio_is_transmitting()) {
+  } else if (isTransmitting) {
     snprintf(cmd_err, sizeof cmd_err, "not while transmitting");
   } else if (wave != 0 && ((wave != 1 && wave != 2) || wave_b[wave] == NULL)) {
     snprintf(cmd_err, sizeof cmd_err, "open the RADE window to change mode");
@@ -370,7 +371,7 @@ static long long rit_in_force(void) {
 }
 
 static void track_poll(void) {
-  if (!track_on || radio_is_transmitting()) { return; }
+  if (!track_on || isTransmitting) { return; }
   rade_native_status_t st;
   rade_native_get_status(&st);
   int sign = vfo_mode_sign();
@@ -695,8 +696,19 @@ static const char *agc_name(int a) {
 }
 
 static const char *div_mode_name(int m) {
-  static const char *n[] = {"manual", "auto-sum", "auto-null", "auto-best"};
-  return m >= 0 && m < 4 ? n[m] : "?";
+  //
+  // By name: upstream 770d2824 renumbered the modes (WDSP placeholders at
+  // 1 and 2; Sum, Null, Best at 3, 4, 5).
+  //
+  switch (m) {
+  case DIV_MANUAL:     return "manual";
+  case DIV_WDSP_FLOOR: return "wdsp-floor";
+  case DIV_WDSP_NNR:   return "wdsp-nnr";
+  case DIV_AUTO_SUM:   return "auto-sum";
+  case DIV_AUTO_NULL:  return "auto-null";
+  case DIV_AUTO_BEST:  return "auto-best";
+  default:             return "?";
+  }
 }
 
 //
@@ -752,7 +764,7 @@ static void meta_text(char *buf, size_t len, const char *what) {
            "div_mode: %s\n"
            "div_ref: %d  div_running: %d\n"
            "div_weight: cos %.4f sin %.4f  norm %.3f\n"
-           "man_div: gain %.2f phase %.1f\n"
+           "div: gain %.2f phase %.1f\n"
            "files: _tx.wav = float32 stereo, the WDSP TX output block (at the TX IQ rate), _txmic.wav = 16 kHz speech into the vocoder; _rx48.wav = float32 stereo 48 kHz, L=I R=Q as WDSP delivered it "
            "(WDSP sign convention, includes RX volume); _speech.wav = decoded speech as "
            "played; _stats.csv rx48_pos indexes into _rx48.wav\n",
@@ -766,8 +778,10 @@ static void meta_text(char *buf, size_t len, const char *what) {
            transmitter ? transmitter->drive : 0.0, transmitter ? transmitter->puresignal : 0,
            transmitter ? transmitter->filter_low : 0, transmitter ? transmitter->filter_high : 0,
            transmitter ? transmitter->mic_gain : 0.0, diversity_enabled,
-           div_mode_name(div_auto_mode), div_auto_ref, div_auto_running, auto_div_cos,
-           auto_div_sin, div_norm, man_div_gain, man_div_phase);
+           div_mode_name(div_auto_mode), div_auto_ref, div_auto_running,
+           // upstream 770d2824: one gain/phase pair, the applied weight
+           pow(10.0, div_gain / 20.0) * cos(div_phase * M_PI / 180.0),
+           pow(10.0, div_gain / 20.0) * sin(div_phase * M_PI / 180.0), div_norm, div_gain, div_phase);
 }
 
 static int event_cb(gpointer arg) {
@@ -973,10 +987,10 @@ static void tx_enable_now(void) {
 // is on, so that it cannot send ordinary speech by mistake.
 //
 static void rade_ptt(void) {
-  if (radio_is_transmitting()) {
-    g_timeout_add(ptt_delay, ext_radio_set_mox, GINT_TO_POINTER(0));
+  if (isTransmitting) {
+    g_timeout_add(ptt_delay, ext_radio_set_xmit, GINT_TO_POINTER(0));
   } else if (tx_ready()) {
-    radio_set_mox(1);
+    radio_set_xmit(1);
   } else {
     show_tx_state();
   }
@@ -985,7 +999,7 @@ static void rade_ptt(void) {
 static void mox_cb(GtkWidget *widget, gpointer data) {
   if (updating) { return; }
   int want = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(widget));
-  if (want != radio_is_transmitting()) { rade_ptt(); }
+  if (want != isTransmitting) { rade_ptt(); }
   // the real state is shown by update_cb() a moment later
 }
 
@@ -1127,7 +1141,7 @@ static int update_cb(gpointer arg) {
       gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(capture_b))) {
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(capture_b), FALSE);
   }
-  int tx = radio_is_transmitting();
+  int tx = isTransmitting;
   gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(mox_b), tx);
   if (tx) { gtk_button_set_label(GTK_BUTTON(mox_b), "ON AIR (stop)"); } else { show_tx_state(); }
   // the waveform and the TX processing are not changed in mid-over
@@ -1347,7 +1361,7 @@ static void test_release(void) {
   rade_native_tx_inject(NULL, 0);
   if (test_keyed) {
     test_keyed = 0;
-    if (radio_is_transmitting()) { radio_set_mox(0); }
+    if (isTransmitting) { radio_set_xmit(0); }
   }
 }
 
@@ -1408,7 +1422,7 @@ static void test_status(char *r, size_t n) {
                  "ev_done=%.6f ev_unkey=%.6f ev_out0=%.6f t_mox_on=%.6f t_mox_off=%.6f",
            test_armed, rade_native_waveform(), rade_dial(), mode_string[vfo[0].mode], rade_native_get_invert(),
            rade_native_user_invert(), rade_native_tx_get_drive_db(), rade_native_tx_get_trim_db(), rade_native_tx_get_agc(),
-           lv.agc_gain_db, rade_native_tx_enabled(), radio_is_transmitting() ? 1 : 0,
+           lv.agc_gain_db, rade_native_tx_enabled(), isTransmitting ? 1 : 0,
            transmitter ? transmitter->drive : -1, rade_native_capture_active(), rade_log_active(), st.sync, st.snr_db,
            st.foff_hz, lv.valid ? lv.loud_avg : -99.0, lv.peak_dbfs, inj, fr, t0, t1, why[0] == 0,
            why[0] ? why : "none", ev[0], ev[1], ev[2], ev[3], ev[4], ev[5], ev[6], test_t_mox_on, test_t_mox_off);
@@ -1432,7 +1446,7 @@ static int test_exec(const char *verb, const char *args, char *reply, size_t n) 
     if (!strcmp(verb, "abort")) { rade_native_tx_inject(NULL, 0); }
     if (test_keyed) {
       test_keyed = 0;
-      if (radio_is_transmitting()) { test_t_mox_off = test_now(); radio_set_mox(0); }
+      if (isTransmitting) { test_t_mox_off = test_now(); radio_set_xmit(0); }
     }
     snprintf(reply, n, "released=%d", was);
     return 0;
@@ -1442,14 +1456,14 @@ static int test_exec(const char *verb, const char *args, char *reply, size_t n) 
     if (rade_test_arg(args, "wave", v, sizeof v)) {
       int w = atoi(v);
       if (w < 0 || w > 2 || wave_b[w] == NULL) { snprintf(reply, n, "wave must be 0, 1 or 2 (and the RADE window open)"); return -1; }
-      if (radio_is_transmitting()) { snprintf(reply, n, "not while transmitting"); return -1; }
+      if (isTransmitting) { snprintf(reply, n, "not while transmitting"); return -1; }
       wset(wave_b[w], 1);
     }
     if (rade_test_arg(args, "invert", v, sizeof v)) { if (inv_b == NULL) { snprintf(reply, n, "window"); return -1; } wset(inv_b, atoi(v)); }
     if (rade_test_arg(args, "dial", v, sizeof v)) {
       long long d = atoll(v);
       if (d < TEST_MIN_HZ || d > TEST_MAX_HZ) { snprintf(reply, n, "dial outside the 10 m band"); return -1; }
-      if (radio_is_transmitting()) { snprintf(reply, n, "not while transmitting"); return -1; }
+      if (isTransmitting) { snprintf(reply, n, "not while transmitting"); return -1; }
       vfo_id_set_frequency(0, d);
     }
     if (rade_test_arg(args, "drive_db", v, sizeof v)) { double d = atof(v); rade_native_tx_set_drive_db(d); if (drive_scale) { updating = 1; gtk_range_set_value(GTK_RANGE(drive_scale), d < -6.0 ? -6.0 : d); updating = 0; } }
@@ -1499,12 +1513,12 @@ static int test_exec(const char *verb, const char *args, char *reply, size_t n) 
   if (!strcmp(verb, "key")) {
     const char *why = test_refusal();
     if (why) { snprintf(reply, n, "%s", why); return -1; }
-    if (radio_is_transmitting()) { snprintf(reply, n, "already transmitting"); return -1; }
+    if (isTransmitting) { snprintf(reply, n, "already transmitting"); return -1; }
     if (rade_native_tx_inject_state(NULL, NULL, NULL) == 0) { snprintf(reply, n, "nothing injected: use inject first"); return -1; }
     test_keyed = 1;
     test_t_mox_on = test_now();
     test_t_mox_off = 0.0;
-    radio_set_mox(1);
+    radio_set_xmit(1);
     snprintf(reply, n, "keyed=1");
     return 0;
   }

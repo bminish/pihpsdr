@@ -1223,7 +1223,7 @@ void rade_native_tx_block(double *buf, int n, int invert, int transmitting) {
 }
 
 //
-// End of over. radio_set_mox(0) asks; as long as the answer is 1 it keeps
+// End of over. radio_set_xmit(0) asks; as long as the answer is 1 it keeps
 // the transmitter keyed and asks again when rade_native_tx_end_state() is 2.
 //
 int rade_native_tx_end_request(void) {
