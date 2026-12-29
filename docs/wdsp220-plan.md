@@ -2,7 +2,7 @@
 
 Branch `devel/wdsp220`, made 2026-12-16 from `TEST` (`5e7f3194`). Status (2026-12-17):
 **steps 1 to 4 done** (step 1 force-pushed to `origin/TEST` `429229ca`; step 2 `d16e4b70`, `5536fd67`;
-step 3 on `feature/diversity-binaural`, `c3b24101`; step 4 done differently from planned, each
+step 3 on `feature/diversity-binaural`, `864789db`; step 4 done differently from planned, each
 feature branch rebased onto `TEST` on its own, see below). §5b level 2 run on the existing captures,
 floor mode only: [wdsp220-bench.md](wdsp220-bench.md). **Step 5's console built** (LC-083,
 devel only, no plan to ship). **Next:** passband and NNR benchmarks, then on-air tests; the paired
@@ -18,7 +18,6 @@ Old tip: tag `backup/devel-wdsp220-pre-rebase-20261229`. Fixes to WDSP itself si
 [none released, five bugs reported](#wdsp-fixes-since-220-looked-up-2026-12-29).
 Overview of everything since 2.20 arrived, with the operator's test order and blockers:
 [wdsp220-summary.md](wdsp220-summary.md).
-Draft note for dl1ycf, kept for later and NOT SENT: [wdsp220-notes-dl1ycf.md](wdsp220-notes-dl1ycf.md).
 
 ## 1. What upstream did (2026-12-16 fetch)
 
@@ -33,7 +32,10 @@ Draft note for dl1ycf, kept for later and NOT SENT: [wdsp220-notes-dl1ycf.md](wd
 `upstream/master` also moved (TCI, XIT increment, scroll handler, profiles typo, ...). That's normal
 master/TEST divergence and doesn't need action here.
 
-### How dl1ycf's `wdsp/` differs from TAPR 2.2.0
+### How dl1ycf's `wdsp/` differed from TAPR 2.2.0 at the import (2026-12-16)
+
+Both main points have gone since: he added `anull.c` on 2026-12-19 and dropped NR4. How it stands now is under
+[WDSP fixes since 2.2.0](#wdsp-fixes-since-220-looked-up-2026-12-29).
 
 TAPR source: `~/sdr/OpenHPSDR-wdsp/wdsp 2.2.0/Source` (cloned 2026-12-16, HEAD `92e842f`).
 Compared with CR stripped:
@@ -94,7 +96,7 @@ Porting `wcpAGCpair.c`: move `struct _wcpagc` into a private header (`wcpAGC_pri
 of `wcpAGC.c` and keeps the next WDSP update a small merge. The alternative is to put the pair code
 inside `wcpAGC.c`, which makes every later TAPR update conflict there.
 
-**As done (2026-12-17, `c3b24101`): neither.** The pair code stays in its own file, renamed
+**As done (2026-12-17, `864789db`): neither.** The pair code stays in its own file, renamed
 `wcpAGCpair.inc`, and `wcpAGC.c` `#include`s it at its end. A private header would have meant
 moving the struct's ~70 lines out of `wcpAGC.c`, and the pair also calls `tp_peak()`, which is
 `static` there, so it would have to be exposed as well. With the include, `wcpAGC.c` only gains
@@ -147,9 +149,7 @@ file fed faster than the worker loses frames at random. Feed one transform (`inf
 then wait for `info[7]` to count it. `test_anull`'s `feed()` does this. `info[6]` (delay) is in
 seconds: the phase slope in rad/Hz over 2π (TAPR `anull.c:134`, `:2184`).
 
-**Upstream: not now.** It's too early. The finding and its evidence are written up in
-[wdsp220-notes-dl1ycf.md](wdsp220-notes-dl1ycf.md), with a checklist for sending (owner's go-ahead,
-re-check on his tree, Pi/macOS build). We don't push anywhere but `origin`.
+**Upstream: settled.** dl1ycf added the same `anull.c` himself in `0b958653` (2026-12-19). The draft note to him about it was never sent and is deleted.
 
 ### Step 3: port the paired AGC (re-expressed LC-077 to LC-081 WDSP part)
 
@@ -159,23 +159,23 @@ Rebase `feature/diversity-binaural` onto the new base into `devel/wdsp220`. Port
 regenerated deps. Then run **`test/binaural`** (`test_agcpair`), which our memory rule requires
 after any WDSP update, plus the ears suite.
 
-**Done 2026-12-17, on `feature/diversity-binaural` itself** (rebased onto `TEST`, `e3080f64`), not
+**Done 2026-12-17, on `feature/diversity-binaural` itself** (rebased onto `TEST`, `f6678c33`), not
 into `devel/wdsp220`. The branch's final WDSP patch (the WDSP half of `12d020f2`, `1e26005f`,
-`0545b9a0`) went in as one port commit, `c3b24101`, directly on `TEST`; those three commits keep
+`0545b9a0`) went in as one port commit, `864789db`, directly on `TEST`; those three commits keep
 their piHPSDR half, so every commit builds the radio. Include file, not private header (§3).
 - The pair's detect / state / output steps are token for token 2.20's `xwcpagc()` (checked by
   script). 2.20 added a true-peak detector, hang only with a hang time, and fixed-gain mode through
   the delay line; all three are in the copy.
 - `fexchange0_submit` / `_collect` are 2.20's `fexchange0` cut where it starts to wait for output;
   `csEXCH` held between; the overrun error carried from submit to collect.
-- `test/binaural` on 2.20 (after `iob.pd` → `iob.p` in the test, `00838a63`): linked difference 0,
+- `test/binaural` on 2.20 (after `iob.pd` → `iob.p` in the test, `6ce64fd1`): linked difference 0,
   400 blocks in 0.04 s; unlinked ratio 0.94; the same as on 2026-11-21 (0, 0.03 s, 0.94), so
   decision point 2 (§7) did not trigger. Unlink with an ear waiting 0.6 ms, worst 1.4-1.7 ms over
   500 toggles. Diversity suite unchanged (43 PASS, 4 known gaps).
 - **Not checked:** submit / collect are only exercised in the radio (the test drives the AGC
   directly); nothing on air. The ears suite (`ears.py`) needs recordings from the radio, so it waits
   for the on-air run. `test_agcpair` does not build on the commits between its arrival and
-  `00838a63`.
+  `6ce64fd1`.
 
 ### Step 4: bring in the other feature branches
 
@@ -188,13 +188,13 @@ Rebase `feature/rade-native` and `feature/synth-sidetone` onto `devel/wdsp220`. 
 `TEST` on its own, not into `devel/wdsp220`, and pushed to origin and gitea with backup tags.
 `devel/wdsp220` stays the estimator branch. **No integration branch was made, and
 `devtest/everything` is not retired.**
-- `feature/rade-native` → `600aa384`: 147 commits, no conflicts. It is also built against rade_c's
+- `feature/rade-native`: 147 commits, no conflicts. It is also built against rade_c's
   latest, `aae32b9` (Opus 1.6.1; Opus's include folders first). It is the same as `23c3746` on all
   98 RADE captures offline, but untested on air (`28d4483` is the last checked there). It brings in
   four commits that were only on gitea (`28d4483` pin, kiss_fft fix, Reporter version). Details:
   that branch's `docs/rade/signal-paths.md` §9.
-- `feature/synth-sidetone` → `c8c209f0`: 8 commits, no conflicts; sidetone tests pass.
-- `feature/diversity-binaural` → `e3080f64`: step 3 above; `docs/TCI_PROTOCOL.md` keeps TEST's
+- `feature/synth-sidetone`: 8 commits, no conflicts; sidetone tests pass.
+- `feature/diversity-binaural`: step 3 above; `docs/TCI_PROTOCOL.md` keeps TEST's
   findings 9-12 and the branch's section 10.
 
 ### Step 5: expose the estimator (LC-083 on): console built, see "As built"
@@ -375,8 +375,6 @@ Client/server sessions are not tested in this round (deferred).
 5. Step 5, engine first, then the minimal menu → benchmarks 3 and 4, and §5b row 4 (our mixer on
    anull's weights).
 6. On-air A first (if sync fails, nothing else about the null can be trusted), then B to I.
-7. Whether and when to send [wdsp220-notes-dl1ycf.md](wdsp220-notes-dl1ycf.md): owner's call, not before the
-   sending checklist there is complete.
 
 
 ## WDSP fixes since 2.2.0 (looked up 2026-12-29)

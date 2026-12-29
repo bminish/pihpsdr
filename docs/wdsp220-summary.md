@@ -1,22 +1,23 @@
 # Since WDSP 2.20: what was done, and what the operator needs to test
 
-Written 2026-12-18. Covers the work from upstream's WDSP 2.20 import (`c50a2115`, 2026-12-16) to
-now, on every branch, and the on-air tests it leaves, in a suggested order. Detail lives in the
-documents linked from each line; this page is the overview. **Nothing below has been on air yet**
-unless it says so.
+Written 2026-12-18, brought up to date 2026-12-29. Covers the work from upstream's WDSP 2.20 import
+(`c50a2115`, 2026-12-16) on, on every branch, and the on-air tests it leaves, in a suggested order.
+Detail lives in the documents linked from each line; this page is the overview. **Nothing below has
+been on air yet** unless it says so.
 
 ## Where the branches are
 
-All five sit on `TEST` `429229ca` (upstream `c50a2115` + our one tooling commit) and are on origin
-and gitea at the same commit. Each old tip is kept as a `backup/<branch>-…-2026121x` tag on both.
+`TEST` is on upstream `1cd218bd` (2026-12-29), and the branches below are rebased onto it except
+`feature/synth-sidetone`. All are on origin and gitea; old tips are kept as `backup/` tags on both.
 
-| Branch | Tip | What it is |
-|---|---|---|
-| `TEST` | `429229ca` | upstream/TEST with WDSP 2.20, plus our tooling and docs |
-| `devel/wdsp220` | this commit | TEST + TAPR's `anull.c` + the WDSP Null console. **Devel only, no plan to ship** |
-| `feature/rade-native` | `600aa384` | TEST + native RADE V1/V2, built against rade_c `aae32b9` |
-| `feature/synth-sidetone` | `c8c209f0` | TEST + the synthesised CW side tone series |
-| `feature/diversity-binaural` | `e3080f64` | TEST + the ear split, with the paired AGC ported to 2.20; also carries the synth-sidetone series |
+| Branch | What it is |
+|---|---|
+| `TEST` | upstream/TEST with WDSP 2.20, LC-087 to LC-089, plus our tooling and docs |
+| `devel/wdsp220` | TEST + the WDSP Null console and LC-084. **Devel only, no plan to ship** |
+| `feature/rade-native` | TEST + native RADE V1/V2 |
+| `feature/synth-sidetone` | the synthesised CW side tone series, as a review copy; still on the TEST of 2026-12-16 |
+| `feature/diversity-binaural` | TEST + the ear split, with the paired AGC ported to 2.20; also carries the side tone |
+| `devtest/everything` | all of it in one build, the one to test with |
 
 ## What was done
 
@@ -26,8 +27,8 @@ WDSP 2.20 (`c50a2115`), the PureSignal menu's SetPK spin button (`f4272a88`), an
 PASS, the 4 known gaps).
 
 **devel/wdsp220: WDSP 2.20's diversity nulling, exposed for testing.**
-- LC-082: TAPR's `anull.c` (the Adaptive Null Estimator), which dl1ycf's import left out, added
-  unmodified. `test_anull` (LT-041) checks it at 48 to 384 kHz; `wdsp_null_ids.h` is checked
+- LC-082: TAPR's `anull.c` (the Adaptive Null Estimator), which dl1ycf's import left out. He has
+  added the same file since, so ours is dropped. `test_anull` (LT-041) checks it at 48 to 384 kHz; `wdsp_null_ids.h` is checked
   against `anull.h` at compile time (48 constants).
 - Offline comparison with our engine on the existing captures, floor mode only, WDSP defaults
   ([wdsp220-bench.md](wdsp220-bench.md)):
@@ -42,7 +43,6 @@ PASS, the 4 known gaps).
   Diversity menu and the console are separate windows that stay open side by side.
   `test_wdsp_null` (LT-043) checks the mix, the passband mapping in USB and CWU, Copy to manual,
   flushes and re-enable against the real library.
-- The dl1ycf note ([wdsp220-notes-dl1ycf.md](wdsp220-notes-dl1ycf.md)) is still a draft, not sent.
 
 **feature/rade-native.**
 - Rebased onto TEST, 147 commits, no conflicts.
@@ -59,7 +59,7 @@ PASS, the 4 known gaps).
 **feature/diversity-binaural: the paired AGC ported to WDSP 2.20** (plan step 3).
 - 2.20 made the AGC's struct private, added a true-peak detector and rewrote `fexchange0`, so the
   ears' shared-AGC patch was re-derived, not re-applied.
-- It went in as one commit before the series, `c3b24101`: `wcpAGCpair.inc`, included by
+- It went in as one commit before the series, `864789db`: `wcpAGCpair.inc`, included by
   `wcpAGC.c`. The pair's steps match 2.20's AGC loop token for token.
 - `test/binaural` numbers are unchanged from 2026-11-21 (linked difference 0, unlinked ratio 0.94).
   Unlinking with an ear waiting takes 0.6 ms.
@@ -136,10 +136,10 @@ created on first use. So it also serves as the TEST baseline, and no separate TE
 The Pi (plan test D, dropped frames) is **[BLOCKER: offering NNR on the Pi]** only. Desktop work
 does not wait for it.
 
-### 2. feature/rade-native build (`make clean && make -j16 DIVCAP=1`; librade `aae32b9` is already built)
+### 2. feature/rade-native build (`make clean && make -j16 DIVCAP=1`; librade `5f4b682` is already built)
 
-1. **[BLOCKER: rade-native work, and keeping `aae32b9` as the pin] RADE V1 and V2 on air with rade_c
-   `aae32b9`.** Receive (decode, sync, SNR, callsign / EOO), transmit both waveforms, and the
+1. **[BLOCKER: rade-native work, and keeping `5f4b682` as the pin] RADE V1 and V2 on air with rade_c
+   `5f4b682`.** Receive (decode, sync, SNR, callsign / EOO), transmit both waveforms, and the
    Reporter as you use it. If anything is worse than on Dec 15, go back with
    `RADE_REV=28d4483 tools/rade/build_rade.sh`; that version is known good on air.
 2. The V2 tuning indicator (TUNE UP / TUNE DOWN with no lock): built 2026-11-21, never evaluated.
