@@ -349,7 +349,7 @@ on TEST `429229ca`, upstream `c50a2115`, so it takes the changes of 2026-12-22 a
 as already worked out for `devtest/everything`: the end-of-over hold in `radio_set_xmit()`, the keyer's tap handling on
 `isTransmitting`, LC-084 picked ahead of LC-069, upstream's names in the RADE window, no `libspecbleach` in
 `test/rade_native`. LC-085 is not needed (his menu is right again), nor LC-086's guard (the engine does not run in
-Manual, Floor or NNR here). **LC-087 (tracking centre on the dial) is not on this branch or `TEST` yet.**
+Manual, Floor or NNR here). LC-087 (tracking centre on the dial) came in from `devtest/everything` through `TEST` the same day.
 Checked: builds with RADE on (`DIVCAP=1`) and off; `test/diversity` all PASS, `test_rade` included; `test_capture`;
 `test/rade_native` check and engine tests; librade `5f4b682` (`docs/rade/signal-paths.md` §9). Not run: the Reporter and
 log viewer tests (their code did not change), and nothing on a radio.
