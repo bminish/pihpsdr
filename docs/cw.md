@@ -30,7 +30,7 @@ Written 2026-11-09, checked against the code 2026-11-11 (on `devtest/everything`
 | Side tone at the sink, warm, synth path | 5.0 ms at quantum 64, 7.0 at 128, 10.9 at 256 (old path: 8 ms more at each) | cw_sidetone.md |
 | RF carrier, warm | 22.5 to 22.8 ms, independent of audio path and quantum | cw_sidetone-findings.md |
 | First element after a pause (break-in) | RF 43.3 ms, side tone 27.8 ms; PTT mode: no difference from warm | cw_sidetone-findings.md |
-| Cold start, composition | `rxtx()` 18.6 +/- 3.0 ms plus the idle queue 5.4 ms (0 to 44, the source of the spread) | cw_breakin_plan.md section 9 |
+| Cold start, composition | `rxtx()` 18.6 +/- 3.0 ms plus the idle queue 5.4 ms (0 to 44, the source of the spread); measured before WDSP 2.20, which should take about 2 ms off `rxtx()` (bench only) | cw_breakin_plan.md section 9; [cw_sidetone-findings.md](cw_sidetone-findings.md#2026-12-30-what-wdsp-220-changes-for-cw) |
 | Hang time | the radio drops after about 0.56 of the set value (counter runs at twice the rate) | cw_timings.md |
 | Element length error, RF edges | -0.17 ms; 5.0 ms rise and fall | cw_sidetone-findings.md |
 | Taps lost | unchanged keyer: 9 of 120 in the hang test; with LC-065: 0 of 120 (straight key: LC-066) | cw_keyer_first_tap.md |
