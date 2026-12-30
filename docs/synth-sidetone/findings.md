@@ -128,6 +128,33 @@ established from the PipeWire state and the code, so the mechanism is traced but
   PipeWire restarts), or use the synth side tone. Whether piHPSDR should cope with large graph quanta on the old path (a
   FIFO sized from `n_frames`) is open.
 
+## 2026-12-30: what WDSP 2.20 changes for CW
+
+A bench test on the PC and a read of the code. **Nothing here has been measured on a radio.**
+
+* **RX to TX and back should be about 2 ms shorter.** `rxtx()` waits for WDSP to fade a channel out (`SetChannelState(ch, 0, 1)`). Up to 2.11 WDSP
+  polled for the end of that once a millisecond, and the flush at the end waited 1 ms more on an empty semaphore. Since 2.20 the flush signals an event
+  (`Evt_Flushed`, `wait_turnoff()` in `wdsp/channel.c`) and the semaphore is drained without waiting (`wdsp/iobuffs.c`).
+
+| Wait for the channel to shut down (2 runs of 100 each) | WDSP before 2.20 (`f4272a88`) | WDSP 2.2.0 |
+|---|---|---|
+| Receiver (RX to TX), 192 kHz, 1024-sample buffers | 15.7 ms (sd 1.6, 12.6 to 19.1) | 13.9 ms (sd 1.4, 11.1 to 16.7) |
+| Transmitter (TX to RX), 48 kHz, 512-sample buffers | 18.7 and 19.2 ms (12.6 to 24.2) | 16.9 ms (11.1 to 21.8) |
+
+  The receiver figure is the same with 2048 and 8192 filter taps. Most of what is left is the 10 ms fade piHPSDR asks for in `OpenChannel()`, plus buffering.
+  Switching a channel on takes no time with either version.
+* **What to expect on the air (estimate).** The measurements above were made on 2026-11-06, with the older WDSP: 43.4 ms to RF for the first element after
+  a pause. `rxtx()` itself was timed on `devtest/everything` on 2026-11-09 (18.6 ms, `docs/cw_breakin_plan.md` there). With 2.20 about 41 ms and 17 ms
+  are expected. The clipping of a cold straight-key element should shrink
+  by the same 2 ms. The cold start varies by more than that from one element to the next.
+* **No change expected once TX is up.** piHPSDR makes the CW signal and the side tone itself; `fexchange0()` still runs in CW transmit, but its output is
+  replaced. So warm RF latency, the side tone on either path, element lengths and edges should be as measured.
+* **Untouched by WDSP:** the request for TX waiting in GTK's idle queue (0 to 44 ms, the source of the spread), the hang counter that runs at twice the rate,
+  and the stale TX-off timer. All are in piHPSDR.
+* **Method.** A small program linked against each `libwdsp.a` in turn fed one channel with noise from a paced thread, in real time, and timed
+  `SetChannelState(0, 0, 1)` at varying points in the buffer cycle (DSP size 2048). The program is not in the repository.
+* **To confirm:** repeat the cold-start timing with a 2.20 build.
+
 ## Open items
 1. **First tap after PTT always lost; PTT left stuck after PTT-mode runs.** Both only appear when the test sender holds PTT. The operator
    uses MIDI PTT with CW daily without either. Treated as a fault in the test sender (MIDI stream / timing assumptions) to be fixed before
