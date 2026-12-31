@@ -1,7 +1,7 @@
 # Branches
 
 What each branch in this fork (`gitea`, and `origin`, `bminish/pihpsdr`) is for, and
-where old work goes. Written 2026-10-30, updated 2026-12-29. Upstream is `dl1ycf/pihpsdr`;
+where old work goes. Written 2026-10-30, updated 2026-12-31. Upstream is `dl1ycf/pihpsdr`;
 nothing is ever pushed there.
 
 ## Live branches
@@ -17,8 +17,8 @@ nothing is ever pushed there.
 | `fix/keyer-lost-first-tap` | One commit (LC-065): a short paddle tap is no longer lost while the keyer waits for TX. On an older `TEST`, on the remotes only; also carried by `feature/diversity-binaural`. | Patch branch |
 | `feature/cw-synth-sidetone` | The CW working line the side tone and keyer fixes came from (LC-064 to LC-066). Retired, in this clone only; the CW work continues on `devtest/everything`. | Finished |
 | `devel/wdsp220` | `TEST` plus the WDSP Null console (LC-083) and LC-084: WDSP 2.20's Adaptive Null Estimator beside our engine, for comparison. Plan, summary and test order in [wdsp220-plan.md](wdsp220-plan.md) and [wdsp220-summary.md](wdsp220-summary.md). **Devel only, no plan to ship.** | No, development branch |
-| `devtest/everything` | Everything together, for the operator to test from one build: `devel/wdsp220` with `feature/rade-native` and `feature/diversity-binaural` merged in, plus what only this branch has (WDSP as a Mode, the TCI diversity commands, the MIDI virtual-card fix, RADE over the ear split, the CW break-in tooling and CW docs). `feature/synth-sidetone` is not merged: its one extra commit is the quantum-128 setting, and we keep upstream's 256. Rebuilt 2026-12-29: [wdsp220-summary.md](wdsp220-summary.md#the-devtesteverything-build-rebuilt-2026-12-29-on-upstream-test-1cd218bd). Holds the master register, [changes.md](changes.md). | No, working branch |
-| `devtest/Joker` | A joke build of 2026-11-25 (wavelength in the VFO and Reporter). Not maintained; on the remotes only. | No |
+| `devtest/everything` | Everything together, for the operator to test from one build: `devel/wdsp220` with `feature/rade-native` and `feature/diversity-binaural` merged in, plus what only this branch has (WDSP as a Mode, the TCI diversity commands, the MIDI virtual-card fix, RADE over the ear split, the CW break-in tooling and CW docs). `feature/synth-sidetone` is not merged: its one extra commit is the quantum-128 setting, and we keep upstream's 256. Rebuilt 2026-12-29: [wdsp220-summary.md](wdsp220-summary.md#the-devtesteverything-build-rebuilt-2026-12-29-on-upstream-test-1cd218bd). Since 2026-12-31 also LC-090 (merged from `feature/rade-native`) and an interim fix that makes WDSP's Floor and NNR follow the CTUN, RIT and CW offset (`src/receiver.c`; the proper fix is an open item on `devel/wdsp220`). Holds the master register, [changes.md](changes.md). | No, working branch |
+| `devtest/Joker` | `devtest/everything` plus the joke commits of 2026-11-25 (wavelength in the VFO and Reporter) and, since 2026-12-31, a trial tool: the old and new RADE V2 decoder weights (rade_c PR #50, unmerged) side by side, Old / New / Both. In use for on-air tests; fixes made there are brought here, the jokes and the trial stay there. | No |
 | `fix/diversity-flat-weighting-TEST` | PR #149 to upstream, closed unmerged 2026-11-05. | Finished |
 | `fix/p2-unused-adc-bpf-bypass-master` | PR #140 to upstream, closed unmerged 2026-11-16. | Finished |
 
@@ -27,7 +27,7 @@ upstream, not from `origin`.
 
 ## Numbers
 
-LC and LT numbers are shared by all branches. The next free ones are **LC-090** and **LT-046**; the master list is
+LC and LT numbers are shared by all branches. The next free ones are **LC-091** and **LT-047**; the master list is
 [changes.md](changes.md). Test findings T-026 to T-030 were each used twice, by two branches that have since met here;
 the heading of [test-findings.md](test-findings.md) says which is which. They are not renumbered.
 
