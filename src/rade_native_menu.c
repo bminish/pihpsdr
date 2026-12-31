@@ -67,6 +67,8 @@ static GtkWidget *mic_scale = NULL, *mic_agc_b = NULL, *mic_bar = NULL, *mic_tex
 static GtkWidget *mox_b = NULL;         // the transmit button
 static GtkWidget *wave_b[3] = {NULL, NULL, NULL};
 static GtkWidget *inv_b = NULL;
+static GtkWidget *dec_b[3] = {NULL, NULL, NULL};       // V2 decoder heard, by RADE_DEC_*; only with the two-decoder librade
+static const char *dec_name[3] = {"new", "old", "both"};
 static GtkWidget *track_b = NULL;
 static int updating = 0;                // ignore our own changes to the widgets
 static int tx_applied = 0;
@@ -473,6 +475,9 @@ void rade_native_restore_state(void) {
   GetPropI0("rade_native.mic_agc", agc);
   double drive = 0.0;
   GetPropF0("rade_native.drive_db", drive);
+  int dec = RADE_DEC_NEW;
+  GetPropI0("rade_native.v2_decoder", dec);
+  rade_native_set_dec(dec);
   rade_native_tx_set_drive_db(drive);
   rade_native_tx_set_trim_db(trim);
   rade_native_tx_set_agc(agc);
@@ -485,6 +490,7 @@ void rade_native_save_state(void) {
   SetPropS0("rade_native.callsign", rade_native_get_callsign());
   SetPropF0("rade_native.mic_trim_db", rade_native_tx_get_trim_db());
   SetPropI0("rade_native.mic_agc", rade_native_tx_get_agc());
+  if (rade_native_dec_available()) { SetPropI0("rade_native.v2_decoder", rade_native_get_dec()); }
   SetPropF0("rade_native.drive_db", rade_native_tx_get_drive_db() < -6.0 ? -6.0 : rade_native_tx_get_drive_db());   // lower values are the test harness's, not kept
 }
 
@@ -724,13 +730,13 @@ static void state_line(char *buf, size_t len) {
   snprintf(buf, len,
            "f=%lld ctun=%d ctunf=%lld mode=%s filter=%d..%d rade=V%d inv=%d(user %d) "
            "agc=%s gain=%.0f hangthr=%.0f vol=%.1f nb=%d nr=%d snb=%d anf=%d "
-           "adc=%d att=%d preamp=%d div=%d divmode=%s divref=%d divrun=%d",
+           "adc=%d att=%d preamp=%d div=%d divmode=%s divref=%d divrun=%d dec=%s",
            rade_dial(), vfo[0].ctun, vfo[0].ctun_frequency, mode_string[vfo[0].mode],
            rx->filter_low, rx->filter_high, w, inv, rade_native_user_invert(),
            agc_name(rx->agc), rx->agc_gain, rx->agc_hang_threshold, rx->volume,
            rx->nb, rx->nr, rx->snb, rx->anf, rx->adc, adc[rx->adc].attenuation,
            adc[rx->adc].preamp, diversity_enabled, div_mode_name(div_auto_mode),
-           div_auto_ref, div_auto_running);
+           div_auto_ref, div_auto_running, dec_name[rade_native_get_dec()]);
 }
 
 static void meta_text(char *buf, size_t len, const char *what) {
@@ -748,6 +754,7 @@ static void meta_text(char *buf, size_t len, const char *what) {
            "build: %s (%s)\n"
            "rade_waveform: V%d\n"
            "rade_user_invert: %d\n"
+           "rade_v2_decoder: %s\n"
            "rade_effective_invert: %d\n"
            "rade_centre_hz: %.1f\n"
            "rade_passband_wdsp: %.0f..%.0f\n"
@@ -770,7 +777,8 @@ static void meta_text(char *buf, size_t len, const char *what) {
            "files: _tx.wav = float32 stereo, the WDSP TX output block (at the TX IQ rate), _txmic.wav = 16 kHz speech into the vocoder; _rx48.wav = float32 stereo 48 kHz, L=I R=Q as WDSP delivered it "
            "(WDSP sign convention, includes RX volume); _speech.wav = decoded speech as "
            "played; _stats.csv rx48_pos indexes into _rx48.wav\n",
-           what, ts, build_version, build_commit, w, rade_native_user_invert(), inv,
+           what, ts, build_version, build_commit, w, rade_native_user_invert(),
+           rade_native_dec_available() ? dec_name[rade_native_get_dec()] : "single", inv,
            rade_native_centre(w), lo, hi, rade_dial(), vfo[0].ctun, vfo[0].ctun_frequency,
            vfo[0].rit_enabled, vfo[0].rit, mode_string[vfo[0].mode], rx->filter_low,
            rx->filter_high, rx->sample_rate, rx->adc, adc[rx->adc].antenna,
@@ -855,6 +863,7 @@ static void cleanup(void) {
   recv_label = call_e = NULL;
   mox_b = inv_b = track_b = capture_b = status_label = edge_label = NULL;
   wave_b[0] = wave_b[1] = wave_b[2] = NULL;
+  dec_b[0] = dec_b[1] = dec_b[2] = NULL;
   mic_scale = mic_agc_b = mic_bar = mic_text = NULL;
   drive_scale = log_b = test_b = NULL;
   if (dialog != NULL) {
@@ -1120,6 +1129,10 @@ static void invert_cb(GtkWidget *widget, gpointer data) {
   show_edges();
 }
 
+static void dec_cb(GtkWidget *widget, gpointer data) {
+  if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(widget))) { rade_native_set_dec(GPOINTER_TO_INT(data)); }
+}
+
 static int update_cb(gpointer arg) {
   rade_native_status_t st;
   char text[200];
@@ -1154,6 +1167,7 @@ static int update_cb(gpointer arg) {
   // the waveform and the TX processing are not changed in mid-over
   for (int i = 0; i < 3; i++) { gtk_widget_set_sensitive(wave_b[i], !tx); }
   gtk_widget_set_sensitive(inv_b, !tx);
+  for (int i = 0; i < 3; i++) { if (dec_b[i]) { gtk_widget_set_sensitive(dec_b[i], st.waveform == RADE_NATIVE_V2); } }
   updating = 0;
   show_tx_state();
   show_mic();
@@ -1224,6 +1238,29 @@ void rade_native_menu(GtkWidget *parent) {
                                        "an over (no lock for 1.5 s) the RIT goes to zero. Off: the RIT is cleared.");
   g_signal_connect(track_b, "toggled", G_CALLBACK(track_cb), NULL);
   gtk_grid_attach(GTK_GRID(grid), track_b, 5, row++, 1, 1);
+
+  if (rade_native_dec_available()) {
+    // which V2 decoder is heard, for comparing model weights by ear (librade from tools/rade/build_rade_ab.sh)
+    static const struct { int dec; const char *label; } choice[3] = {
+      {RADE_DEC_OLD, "Old"}, {RADE_DEC_NEW, "New"}, {RADE_DEC_BOTH, "Both (L old, R new)"}
+    };
+    GtkWidget *dec_l = gtk_label_new("V2 decoder");
+    gtk_widget_set_halign(dec_l, GTK_ALIGN_END);
+    gtk_grid_attach(GTK_GRID(grid), dec_l, 0, row, 1, 1);
+    GtkWidget *group = NULL;
+    for (int i = 0; i < 3; i++) {
+      GtkWidget *b = gtk_radio_button_new_with_label_from_widget(group ? GTK_RADIO_BUTTON(group) : NULL, choice[i].label);
+      if (group == NULL) { group = b; }
+      dec_b[choice[i].dec] = b;
+      gtk_widget_set_tooltip_text(b, "Old: the V2 decoder weights rade_c ships. New: the ones retrained for longer echoes "
+                                     "(rade_c pull request 50). Both: old in the left ear, new in the right; RX1's audio "
+                                     "channel has to be Stereo. Both decode the same signal off the same lock, so changing over is instant.");
+      gtk_grid_attach(GTK_GRID(grid), b, 1 + i, row, i == 2 ? 3 : 1, 1);
+    }
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(dec_b[rade_native_get_dec()]), TRUE);
+    for (int i = 0; i < 3; i++) { g_signal_connect(dec_b[i], "toggled", G_CALLBACK(dec_cb), GINT_TO_POINTER(i)); }
+    row++;
+  }
 
   GtkWidget *call_l = gtk_label_new("Call");
   gtk_widget_set_halign(call_l, GTK_ALIGN_END);
@@ -1423,12 +1460,12 @@ static void test_status(char *r, size_t n) {
     snprintf(why, sizeof why, "%s", test_refusal());
     for (char *c = why; *c; c++) { if (*c == ' ') { *c = '_'; } }
   }
-  snprintf(r, n, "armed=%d wave=%d dial=%lld mode=%s invert=%d user_invert=%d drive_db=%.1f trim_db=%.1f agc=%d agc_db=%.2f "
+  snprintf(r, n, "armed=%d wave=%d dial=%lld mode=%s invert=%d user_invert=%d dec=%s drive_db=%.1f trim_db=%.1f agc=%d agc_db=%.2f "
                  "rade_tx=%d tx=%d tx_drive_pct=%d capture=%d log=%d sync=%d snr=%.1f foff=%.1f mic_lufs=%.1f mic_peak_dbfs=%.1f "
                  "inj=%d inj_frac=%.3f t0=%.6f t1=%.6f can_key=%d refusal=%s ev_key=%.6f ev_end_req=%.6f ev_eoo_gen=%.6f ev_eoo_out=%.6f "
                  "ev_done=%.6f ev_unkey=%.6f ev_out0=%.6f t_mox_on=%.6f t_mox_off=%.6f",
            test_armed, rade_native_waveform(), rade_dial(), mode_string[vfo[0].mode], rade_native_get_invert(),
-           rade_native_user_invert(), rade_native_tx_get_drive_db(), rade_native_tx_get_trim_db(), rade_native_tx_get_agc(),
+           rade_native_user_invert(), dec_name[rade_native_get_dec()], rade_native_tx_get_drive_db(), rade_native_tx_get_trim_db(), rade_native_tx_get_agc(),
            lv.agc_gain_db, rade_native_tx_enabled(), isTransmitting ? 1 : 0,
            transmitter ? transmitter->drive : -1, rade_native_capture_active(), rade_log_active(), st.sync, st.snr_db,
            st.foff_hz, lv.valid ? lv.loud_avg : -99.0, lv.peak_dbfs, inj, fr, t0, t1, why[0] == 0,
@@ -1467,6 +1504,13 @@ static int test_exec(const char *verb, const char *args, char *reply, size_t n) 
       wset(wave_b[w], 1);
     }
     if (rade_test_arg(args, "invert", v, sizeof v)) { if (inv_b == NULL) { snprintf(reply, n, "window"); return -1; } wset(inv_b, atoi(v)); }
+    if (rade_test_arg(args, "dec", v, sizeof v)) {
+      int d = 0;
+      while (d < 3 && strcmp(v, dec_name[d]) != 0) { d++; }
+      if (d == 3) { snprintf(reply, n, "dec must be old, new or both"); return -1; }
+      if (dec_b[d] == NULL) { snprintf(reply, n, "this librade has one V2 decoder, or the RADE window is closed"); return -1; }
+      wset(dec_b[d], 1);
+    }
     if (rade_test_arg(args, "dial", v, sizeof v)) {
       long long d = atoll(v);
       if (d < TEST_MIN_HZ || d > TEST_MAX_HZ) { snprintf(reply, n, "dial outside the 10 m band"); return -1; }

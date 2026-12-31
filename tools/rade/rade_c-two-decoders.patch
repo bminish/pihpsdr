@@ -1,0 +1,162 @@
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 8c3f4d7..5cd1e73 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -31,6 +31,7 @@ set(RADE_V2_ML_SOURCES
+     rade_sync.c
+     rade_enc_v2_data.c
+     rade_dec_v2_data.c
++    rade_dec_v2_old_data.c
+     rade_sync_data.c
+ )
+ 
+diff --git a/src/rade_api.c b/src/rade_api.c
+index f5845b8..eafa057 100644
+--- a/src/rade_api.c
++++ b/src/rade_api.c
+@@ -294,3 +294,12 @@ float rade_rx_get_data_symbol(struct rade *r) {
+     if (r->flags & RADE_MODE_V2) return rade_rx_v2_get_data_symbol(&r->rx_v2);
+     return 0.0f;
+ }
++
++int rade_rx_get_v2_old(struct rade *r, float features_out[], float *data_symbol) {
++    assert(r != NULL);
++    assert(features_out != NULL);
++    if (!(r->flags & RADE_MODE_V2)) return 0;
++    memcpy(features_out, r->rx_v2.features_old, sizeof(r->rx_v2.features_old));
++    if (data_symbol) *data_symbol = r->rx_v2.data_symbol_old;
++    return rade_rx_v2_n_features_out();
++}
+diff --git a/src/rade_api.h b/src/rade_api.h
+index 8abaea1..85bf399 100644
+--- a/src/rade_api.h
++++ b/src/rade_api.h
+@@ -197,6 +197,13 @@ RADE_EXPORT void rade_tx_set_data_symbol(struct rade *r, float symbol);
+ // V2 only (aux text channel): get last received BPSK data symbol (soft decision, valid after rade_rx() returns > 0)
+ RADE_EXPORT float rade_rx_get_data_symbol(struct rade *r);
+ 
++// A/B build (not upstream): the V2 receiver runs two decoders on the same latents, so with the same sync
++// and timing: the retrained weights (what rade_rx() returns) and the weights shipped before them. After
++// rade_rx() returns > 0, this gives the old decoder's features for the same frame (rade_n_features_in_out()
++// floats) and its data symbol (may be NULL). Returns the number of floats written, 0 for V1.
++#define RADE_HAVE_V2_OLD_DECODER 1
++RADE_EXPORT int rade_rx_get_v2_old(struct rade *r, float features_out[], float *data_symbol);
++
+ // V2 only: enable/disable input AGC (on by default). AGC normalises the RMS
+ // level of incoming rx samples to compensate for TX/RX gain-staging
+ // mismatches; without it, decode quality is sensitive to input level.
+diff --git a/src/rade_rx_v2.c b/src/rade_rx_v2.c
+index 07ed54c..6dfdec8 100644
+--- a/src/rade_rx_v2.c
++++ b/src/rade_rx_v2.c
+@@ -110,12 +110,15 @@ int rade_rx_v2_init(rade_rx_v2_state *rx, int bpf_en) {
+     /* Load ML model weights */
+     if (init_radedecv2(&rx->dec_model, radedecv2_arrays) != 0)
+         return -1;
++    if (init_radedecv2(&rx->dec_model_old, radedecv2_old_arrays) != 0)
++        return -1;
+     if (init_radesync(&rx->sync_model, radesync_arrays) != 0)
+         return -1;
+ 
+     /* Initialise sub-components */
+     rade_v2_ofdm_init(&rx->ofdm);
+     rade_init_decoder_v2(&rx->dec_state);
++    rade_init_decoder_v2(&rx->dec_state_old);
+ 
+     rx->timing_adj = 1;
+     rx->timing_pi  = 1;
+@@ -402,6 +405,32 @@ static void extract_symbol(rade_rx_v2_state *rx) {
+                            FRAME SYNC + DECODE
+ \*---------------------------------------------------------------------------*/
+ 
++/* Decode the latest latents with one set of weights: features_out as rade_rx()
++   returns them, and the data symbol. */
++static void decode_latents(rade_rx_v2_state *rx, RADEDecV2State *state,
++                           const RADEDecV2 *model, float *features_out,
++                           float *data_symbol, int arch) {
++    int frames   = RADE_V2_FRAMES_PER_STEP;
++    int num_feat = RADE_V2_NUM_FEATURES;       /* 21 including auxdata */
++    int num_used = RADE_V2_NUM_USED_FEATURES;  /* 20 */
++    int nb_total = RADE_V2_NB_TOTAL_FEATURES;  /* 36 */
++
++    float dec_features[RADE_V2_FRAMES_PER_STEP * RADE_V2_NUM_FEATURES];
++    rade_core_decoder_v2(state, model, dec_features, rx->az_hat, arch);
++
++    memset(features_out, 0, sizeof(float) * RADE_V2_FEATURES_OUT);
++    for (int f = 0; f < frames; f++) {
++        float *dst = &features_out[f * nb_total];
++        float *src = &dec_features[f * num_feat];
++        if (src[18] < -1.4f) src[18] = -1.4f;   /* limit_pitch, matches radae_v2.py default */
++        for (int j = 0; j < num_used; j++)
++            dst[j] = src[j];
++    }
++
++    /* Data symbol from first frame (soft decision +/-1) */
++    *data_symbol = dec_features[0 * num_feat + num_used];
++}
++
+ /* Run FrameSyncNet, update even/odd accumulators.
+    If the winning parity symbol, run the decoder and write features_out.
+    Returns 1 if features_out was written. */
+@@ -422,26 +451,11 @@ static int update_frame_sync_decode(rade_rx_v2_state *rx,
+     if (!winning)
+         return 0;
+ 
+-    /* Decode latents -> features */
+-    int frames   = RADE_V2_FRAMES_PER_STEP;
+-    int num_feat = RADE_V2_NUM_FEATURES;       /* 21 including auxdata */
+-    int num_used = RADE_V2_NUM_USED_FEATURES;  /* 20 */
+-    int nb_total = RADE_V2_NB_TOTAL_FEATURES;  /* 36 */
+-
+-    float dec_features[RADE_V2_FRAMES_PER_STEP * RADE_V2_NUM_FEATURES];
+-    rade_core_decoder_v2(&rx->dec_state, &rx->dec_model, dec_features, rx->az_hat, arch);
+-
+-    memset(features_out, 0, sizeof(float) * RADE_V2_FEATURES_OUT);
+-    for (int f = 0; f < frames; f++) {
+-        float *dst = &features_out[f * nb_total];
+-        float *src = &dec_features[f * num_feat];
+-        if (src[18] < -1.4f) src[18] = -1.4f;   /* limit_pitch, matches radae_v2.py default */
+-        for (int j = 0; j < num_used; j++)
+-            dst[j] = src[j];
+-    }
+-
+-    /* Store data symbol from first frame (soft decision ±1) */
+-    rx->data_symbol = dec_features[0 * num_feat + num_used];
++    /* Decode latents -> features, with both sets of weights */
++    decode_latents(rx, &rx->dec_state, &rx->dec_model, features_out,
++                   &rx->data_symbol, arch);
++    decode_latents(rx, &rx->dec_state_old, &rx->dec_model_old, rx->features_old,
++                   &rx->data_symbol_old, arch);
+ 
+     return 1;
+ }
+diff --git a/src/rade_rx_v2.h b/src/rade_rx_v2.h
+index fa169b1..42a8be8 100644
+--- a/src/rade_rx_v2.h
++++ b/src/rade_rx_v2.h
+@@ -87,6 +87,13 @@ typedef struct {
+     /* V2 ML models */
+     RADEDecV2      dec_model;
+     RADEDecV2State dec_state;
++
++    /* A/B: the decoder weights shipped before the echo retrain, run on the same
++       latents. Nothing in the receiver depends on what it produces. */
++    RADEDecV2      dec_model_old;
++    RADEDecV2State dec_state_old;
++    float          features_old[RADE_V2_FEATURES_OUT];
++    float          data_symbol_old;
+     RADESync       sync_model;
+ 
+     /* State machine */
+diff --git a/src/rade_v2_core.h b/src/rade_v2_core.h
+index 67f6899..4731421 100644
+--- a/src/rade_v2_core.h
++++ b/src/rade_v2_core.h
+@@ -51,6 +51,7 @@ float rade_frame_sync(const RADESync *model, const float *latents, int arch);
+ 
+ extern const WeightArray radeencv2_arrays[];
+ extern const WeightArray radedecv2_arrays[];
++extern const WeightArray radedecv2_old_arrays[];
+ extern const WeightArray radesync_arrays[];
+ 
+ #endif /* RADE_V2_CORE_H */

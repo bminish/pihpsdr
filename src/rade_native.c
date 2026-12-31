@@ -180,7 +180,8 @@ static struct {
   pthread_mutex_t mx;
   pthread_cond_t cv;
   RADE_COMP *in_ring;
-  float *out_ring;
+  float *out_ring;                       // speech from the decoder in librade (the retrained weights, "new")
+  float *old_ring;                       // the same frames from the old weights, NULL when there is no second decoder
   long in_w, in_r, out_w, out_r;         // counts, never wrapped
   int playing;
   long prebuffer;
@@ -189,9 +190,10 @@ static struct {
   double hist_i[DEC_TAPS], hist_q[DEC_TAPS];
   int hist_pos, dec_phase;
   double pwr;                            // smoothed power at 8 kHz
-  double ihist[INT_TAPS / INT];
+  double ihist[2][INT_TAPS / INT];       // left, right
   int ihist_pos, int_phase;
-  double ybuf[INT];
+  double ybuf[2][INT];
+  double old_mix[2];                     // how much of each ear is the old decoder, 0 .. 1, ramped to avoid a click
   // status
   rade_native_status_t st;
   float snr_ema, foff_last;              // last in-sync values, for the call log
@@ -204,6 +206,26 @@ static struct {
 } E = { .mx = PTHREAD_MUTEX_INITIALIZER, .cv = PTHREAD_COND_INITIALIZER };
 
 static void cap_row(long consumed, int nout);
+
+// Which V2 decoder is heard (RADE_DEC_*). Both run all the time, on the same latents, so a change is heard at once.
+static int v2_dec = RADE_DEC_NEW;
+
+int rade_native_dec_available(void) {
+#ifdef RADE_HAVE_V2_OLD_DECODER
+  return 1;
+#else
+  return 0;
+#endif
+}
+
+int rade_native_get_dec(void) { return v2_dec; }
+
+void rade_native_set_dec(int dec) {
+  if (dec < RADE_DEC_NEW || dec > RADE_DEC_BOTH || !rade_native_dec_available()) { dec = RADE_DEC_NEW; }
+  pthread_mutex_lock(&E.mx);
+  v2_dec = dec;
+  pthread_mutex_unlock(&E.mx);
+}
 
 static void design_filters(void) {
   // Windowed-sinc low-pass filters. Decimator: cutoff 3.2 kHz at 48 kHz;
@@ -224,6 +246,42 @@ static void design_filters(void) {
   }
 }
 
+// One FARGAN vocoder, primed with the first five feature frames.
+typedef struct {
+  FARGANState fargan;
+  float cont[5 * NB_TOTAL_FEATURES];
+  int cont_n, ready;
+} vocoder_t;
+
+static void vocoder_init(vocoder_t *v) {
+  memset(v, 0, sizeof *v);
+  fargan_init(&v->fargan);
+}
+
+// nout feature values in, 16 kHz speech out; returns the samples written, at most max
+static int vocoder_run(vocoder_t *v, float *feat, int nout, float *pcm, int max) {
+  int npcm = 0;
+  for (int fi = 0; fi < nout / NB_TOTAL_FEATURES && npcm + LPCNET_FRAME_SIZE <= max; fi++) {
+    float *f = &feat[fi * NB_TOTAL_FEATURES];
+    if (!v->ready) {
+      memcpy(&v->cont[v->cont_n * NB_TOTAL_FEATURES], f, sizeof(float) * NB_TOTAL_FEATURES);
+      if (++v->cont_n >= 5) {
+        float packed[5 * NB_FEATURES], zeros[FARGAN_CONT_SAMPLES];
+        for (int i = 0; i < 5; i++) {
+          memcpy(&packed[i * NB_FEATURES], &v->cont[i * NB_TOTAL_FEATURES], sizeof(float) * NB_FEATURES);
+        }
+        memset(zeros, 0, sizeof zeros);
+        fargan_cont(&v->fargan, zeros, packed);
+        v->ready = 1;
+      }
+      continue;
+    }
+    fargan_synthesize(&v->fargan, &pcm[npcm], f);
+    npcm += LPCNET_FRAME_SIZE;
+  }
+  return npcm;
+}
+
 //
 // The worker: librade at 8 kHz in, FARGAN speech at 16 kHz out.
 //
@@ -234,10 +292,13 @@ static void *worker(void *arg) {
   float *feat = malloc(sizeof(float) * nfeat);
   float *eoo = malloc(sizeof(float) * (neoo > 0 ? neoo : 1));
   long consumed = 0;
-  FARGANState fargan;
-  float cont[5 * NB_TOTAL_FEATURES];
-  int cont_n = 0, ready = 0;
-  fargan_init(&fargan);
+  // the second vocoder gets a frame whenever the first does, so the two outputs are always the same length and in step
+  vocoder_t *voc = malloc(sizeof *voc), *voc_old = E.old_ring ? malloc(sizeof *voc_old) : NULL;
+  vocoder_init(voc);
+  if (voc_old) { vocoder_init(voc_old); }
+#ifdef RADE_HAVE_V2_OLD_DECODER
+  float *feat_old = malloc(sizeof(float) * nfeat);
+#endif
   rade_v2_text_rx_t *vrx = E.waveform == RADE_NATIVE_V2 ? malloc(sizeof *vrx) : NULL;   // the V2 callsign decoder
   if (vrx) { rade_v2_text_rx_init(vrx); }
   char v2_cur[40] = "";                                          // the call of the reception in progress
@@ -255,6 +316,14 @@ static void *worker(void *arg) {
     pthread_mutex_unlock(&E.mx);
     int has_eoo = 0;
     int nout = rade_rx(r, feat, &has_eoo, neoo > 0 ? eoo : NULL, blk);
+    float data_symbol = rade_rx_get_data_symbol(r);
+#ifdef RADE_HAVE_V2_OLD_DECODER
+    if (voc_old && nout > 0) {
+      float old_symbol = 0.0f;
+      rade_rx_get_v2_old(r, feat_old, &old_symbol);
+      if (v2_dec == RADE_DEC_OLD) { data_symbol = old_symbol; }   // the callsign too comes from the decoder in use (Both: the new one)
+    }
+#endif
     char v2_call[RADE_V2_TEXT_MAXCHARS + 1];
     int v2_got = 0;
     if (vrx && nout > 0 && rade_sync(r)) {                     // one data symbol per modem frame, only with lock
@@ -263,30 +332,17 @@ static void *worker(void *arg) {
       long gap = v2_last_pos >= 0 ? lround((double)(consumed - v2_last_pos) / 320.0) - 1 : 0;
       v2_last_pos = consumed;
       int resets = vrx->resets;
-      v2_got = rade_v2_text_rx_feed(vrx, rade_rx_get_data_symbol(r), gap > 0 ? (int)gap : 0, v2_call);
+      v2_got = rade_v2_text_rx_feed(vrx, data_symbol, gap > 0 ? (int)gap : 0, v2_call);
       if (vrx->resets != resets) { E.last_call[0] = 0; v2_cur[0] = 0; }   // a new reception: its call is reported again
       if (v2_got) { snprintf(v2_cur, sizeof v2_cur, "%s", v2_call); }
     }
     float pcm[LPCNET_FRAME_SIZE * 16];
-    int npcm = 0;
-    for (int fi = 0; fi < nout / NB_TOTAL_FEATURES && npcm + LPCNET_FRAME_SIZE <= (int)(sizeof pcm / sizeof pcm[0]); fi++) {
-      float *f = &feat[fi * NB_TOTAL_FEATURES];
-      if (!ready) {
-        memcpy(&cont[cont_n * NB_TOTAL_FEATURES], f, sizeof(float) * NB_TOTAL_FEATURES);
-        if (++cont_n >= 5) {
-          float packed[5 * NB_FEATURES], zeros[FARGAN_CONT_SAMPLES];
-          for (int i = 0; i < 5; i++) {
-            memcpy(&packed[i * NB_FEATURES], &cont[i * NB_TOTAL_FEATURES], sizeof(float) * NB_FEATURES);
-          }
-          memset(zeros, 0, sizeof zeros);
-          fargan_cont(&fargan, zeros, packed);
-          ready = 1;
-        }
-        continue;
-      }
-      fargan_synthesize(&fargan, &pcm[npcm], f);
-      npcm += LPCNET_FRAME_SIZE;
-    }
+    const int max = (int)(sizeof pcm / sizeof pcm[0]);
+    int npcm = vocoder_run(voc, feat, nout, pcm, max);
+#ifdef RADE_HAVE_V2_OLD_DECODER
+    float pcm_old[LPCNET_FRAME_SIZE * 16];
+    if (voc_old) { vocoder_run(voc_old, feat_old, nout, pcm_old, max); }
+#endif
     pthread_mutex_lock(&E.mx);
     E.st.blocks++;
     E.st.sync = rade_sync(r);
@@ -357,10 +413,16 @@ static void *worker(void *arg) {
       rade_log_rx(&lr);
     }
     for (int i = 0; i < npcm; i++) { E.out_ring[(E.out_w + i) % OUT_RING] = pcm[i]; }
+#ifdef RADE_HAVE_V2_OLD_DECODER
+    if (voc_old) { for (int i = 0; i < npcm; i++) { E.old_ring[(E.out_w + i) % OUT_RING] = pcm_old[i]; } }
+#endif
     E.out_w += npcm;
   }
   pthread_mutex_unlock(&E.mx);
-  free(blk); free(feat); free(eoo); free(vrx);
+  free(blk); free(feat); free(eoo); free(vrx); free(voc); free(voc_old);
+#ifdef RADE_HAVE_V2_OLD_DECODER
+  free(feat_old);
+#endif
   return NULL;
 }
 
@@ -415,7 +477,7 @@ static void cap_push_speech(const double *buf, int n) {
   for (int done = 0; done < n; done += 1024) {
     int m = n - done < 1024 ? n - done : 1024;
     for (int k = 0; k < m; k++) {
-      double v = buf[2 * (done + k)] * 32768.0;
+      double v = buf[2 * (done + k) + 1] * 32768.0;     // the right ear: with Both that is the new decoder
       s[k] = (int16_t)(v > 32767.0 ? 32767 : v < -32767.0 ? -32767 : v);
     }
     ring_put(C.sp_ring, CAP_SP_RING, &C.sp_w, C.sp_r, s, m * 2);
@@ -661,6 +723,7 @@ static void engine_stop(void) {
   if (E.r) { rade_close(E.r); E.r = NULL; }
   free(E.in_ring); E.in_ring = NULL;
   free(E.out_ring); E.out_ring = NULL;
+  free(E.old_ring); E.old_ring = NULL;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -1305,6 +1368,8 @@ void rade_native_configure(int waveform, int user_invert) {
   E.nfeat = rade_n_features_in_out(E.r);
   E.in_ring = calloc(IN_RING, sizeof(RADE_COMP));
   E.out_ring = calloc(OUT_RING, sizeof(float));
+  if (waveform == RADE_NATIVE_V2 && rade_native_dec_available()) { E.old_ring = calloc(OUT_RING, sizeof(float)); }
+  E.old_mix[0] = E.old_mix[1] = 0.0;
   E.in_w = E.in_r = E.out_w = E.out_r = 0;
   E.playing = 0;
   E.prebuffer = waveform == RADE_NATIVE_V2 ? PREBUFFER_V2 : PREBUFFER_V1;
@@ -1387,28 +1452,40 @@ void rade_native_rx_block(double *buf, int n, int invert, double gain) {
   if (avail > E.prebuffer + MAX_EXTRA) { E.out_r = E.out_w - E.prebuffer; }
   for (int i = 0; i < n; i++) {
     if (E.int_phase == 0) {
-      double s = 0.0;
+      double s[2] = {0.0, 0.0};
       if (E.playing && E.out_r < E.out_w) {
-        s = E.out_ring[E.out_r % OUT_RING];
+        s[0] = s[1] = E.out_ring[E.out_r % OUT_RING];
+        if (E.old_ring) {
+          const double old = E.old_ring[E.out_r % OUT_RING];
+          const double want[2] = { v2_dec != RADE_DEC_NEW, v2_dec == RADE_DEC_OLD };   // Both: old left, new right
+          for (int ch = 0; ch < 2; ch++) {
+            const double step = 1.0 / 160.0;                    // 10 ms from one to the other
+            double d = want[ch] - E.old_mix[ch];
+            E.old_mix[ch] = fabs(d) <= step ? want[ch] : E.old_mix[ch] + (d > 0 ? step : -step);
+            s[ch] += E.old_mix[ch] * (old - s[ch]);
+          }
+        }
         E.out_r++;
       } else if (E.playing) {
         E.st.underruns++;
         E.playing = 0;            // re-buffer
       }
-      E.ihist[E.ihist_pos] = s;
+      E.ihist[0][E.ihist_pos] = s[0];
+      E.ihist[1][E.ihist_pos] = s[1];
       E.ihist_pos = (E.ihist_pos + 1) % (INT_TAPS / INT);
       for (int ph = 0; ph < INT; ph++) {
-        double y = 0.0;
+        double yl = 0.0, yr = 0.0;
         for (int k = 0; k < INT_TAPS / INT; k++) {
           int idx = (E.ihist_pos - 1 - k + 2 * (INT_TAPS / INT)) % (INT_TAPS / INT);
-          y += E.int_h[ph + INT * k] * E.ihist[idx];
+          yl += E.int_h[ph + INT * k] * E.ihist[0][idx];
+          yr += E.int_h[ph + INT * k] * E.ihist[1][idx];
         }
-        E.ybuf[ph] = y;
+        E.ybuf[0][ph] = yl;
+        E.ybuf[1][ph] = yr;
       }
     }
-    double y = gain * E.ybuf[E.int_phase];
-    buf[2 * i] = y;
-    buf[2 * i + 1] = y;
+    buf[2 * i] = gain * E.ybuf[0][E.int_phase];
+    buf[2 * i + 1] = gain * E.ybuf[1][E.int_phase];
     E.int_phase = (E.int_phase + 1) % INT;
   }
   if (C.active) { cap_push_speech(buf, n); }

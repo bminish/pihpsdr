@@ -40,6 +40,11 @@ rade_c's latest, **`5f4b682`** (2026-12-28; aligned network weights, block-wise 
 to `aae32b9` and `9d7a950` on all 98 RADE captures (offline, `librade_ab.py`; see `docs/rade/signal-paths.md` §9) but has
 **not been on air**; `28d4483` is the last one recorded as checked there.
 
+**Comparing V2 decoder weights by ear.** `tools/rade/build_rade_ab.sh` builds rade_c's latest with pull request 50 (V2 decoder
+retrained for longer echoes) on top and keeps the weights it replaces beside it, both run on the same signal and lock. After
+`make clean; make` the RADE window has a **V2 decoder** choice: *Old*, *New*, or *Both* (old in the left ear, new in the right; RX1's
+audio channel has to be Stereo). The test harness takes `set dec=old|new|both`. `tools/rade/build_rade.sh` goes back to plain rade_c.
+
 To try a new rade_c before switching to it, build it beside the one in use and compare decodes on the captures:
 
 ```

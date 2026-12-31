@@ -47,7 +47,7 @@ RADE_NATIVE_LIBS=-L$(RADE_BLD)/src -lrade -Wl,-rpath,$(abspath $(RADE_BLD)/src) 
 RADE_NATIVE_OBJS = src/rade_native.o src/rade_native_menu.o src/rade_eoo_text.o src/rade_v2_text.o \
 	src/rade_launch.o src/rade_native_log.o src/rade_native_test.o src/rade_native_track.o
 
-src/rade_native.o: src/rade_native.h src/rade_eoo_text.h src/rade_v2_text.h src/rade_native_log.h
+src/rade_native.o: $(RADE_SRC)/rade_api.h src/rade_native.h src/rade_eoo_text.h src/rade_v2_text.h src/rade_native_log.h
 src/rade_native_log.o: src/rade_native_log.h
 src/rade_native_test.o: src/rade_native_test.h
 src/rade_eoo_text.o: src/rade_eoo_text.h src/rade_eoo_text_hra.h

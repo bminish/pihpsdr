@@ -112,7 +112,7 @@ int rade_native_conjugate(int invert);
 // binaural mode, delivers complex baseband at 48 kHz in the audio buffer
 // (left = I, right = Q). rade_native_rx_block() takes that block, hands
 // the signal to librade on a worker thread, and replaces the block with
-// the decoded speech (left = right) at 48 kHz.
+// the decoded speech at 48 kHz (left = right, but see RADE_DEC_BOTH).
 //
 // waveform 0 switches the engine off. Changing the waveform closes and
 // reopens the decoder, so call it from the menu thread, not the receiver
@@ -127,6 +127,22 @@ void rade_native_configure(int waveform, int user_invert);
 // gain: the RX volume as an amplitude.
 //
 void rade_native_rx_block(double *buf, int n, int invert, double gain);
+
+//
+// V2 decoder comparison. When librade was built with tools/rade/build_rade_ab.sh, every V2 frame is decoded twice, off one
+// sync: with the weights of the pull request ("new") and those they replace ("old"). This chooses what is
+// heard: new, old, or both, old in the left ear and new in the right. The callsign on the data channel comes from the
+// decoder in use (Both: new), and _speech.wav is the right ear. With a plain librade there is one decoder: not available, always
+// RADE_DEC_NEW. No effect on V1.
+//
+enum {
+  RADE_DEC_NEW = 0,
+  RADE_DEC_OLD = 1,
+  RADE_DEC_BOTH = 2
+};
+int  rade_native_dec_available(void);
+int  rade_native_get_dec(void);
+void rade_native_set_dec(int dec);
 
 typedef struct {
   int           waveform;

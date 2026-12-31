@@ -3,6 +3,7 @@
 
   rade_ctl.py status
   rade_ctl.py set wave=1 dial=28645000 drive_db=-3
+  rade_ctl.py set dec=old|new|both      which V2 decoder is heard (two-decoder librade only)
   rade_ctl.py capture on | off          rade_ctl.py log on | off
   rade_ctl.py play file.wav [gain_db=0]
   rade_ctl.py abort
