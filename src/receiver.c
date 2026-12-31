@@ -1984,11 +1984,29 @@ void rx_set_average(const RECEIVER *rx) {
   SetDisplayAverageMode(rx->id, 0, wdspmode);
 }
 
+//
+// The passband of WDSP's adaptive null estimator 0 (the Floor and NNR
+// diversity modes). It sees the antennas before the receiver's frequency
+// shift, so its passband is the RX filter moved by that shift: the CTUN and
+// RIT offset, and the sidetone in CW. A change of either has to hand it
+// over again. RX1 only: RX2 has a filter and an offset of its own that are
+// none of this estimator's business.
+// wdsp_null.c, rx_band() does the same for estimator 1.
+//
+static long long anull_shift = 0;      // as last given to RX1 by rx_set_offset()
+
+static void rx_set_anull_band(const RECEIVER *rx) {
+  if (rx->id != 0) { return; }
+
+  SetEXTANULLPassband(0, (double)(rx->filter_low + anull_shift), (double)(rx->filter_high + anull_shift));
+  SetEXTANULLEstBand(0, 500.0, 20000.0);
+  SetEXTANULLShift(0, (double)anull_shift);
+}
+
 void rx_set_bandpass(const RECEIVER *rx) {
   ASSERT_SERVER();
   RXASetPassband(rx->id, (double)rx->filter_low, (double)rx->filter_high);
-  SetEXTANULLPassband(0, rx->filter_low, rx->filter_high);
-  SetEXTANULLEstBand(0, 500.0, 20000.0);
+  rx_set_anull_band(rx);
 }
 
 void rx_set_cw_peak(const RECEIVER *rx, int apf, double freq) {
@@ -2367,7 +2385,11 @@ void rx_set_offset(const RECEIVER *rx) {
     RXANBPSetShiftFrequency(rx->id, (double)offset);
     SetRXAShiftRun(rx->id, 1);
   }
-  SetEXTANULLShift(0, offset);
+
+  if (rx->id == 0) {
+    anull_shift = offset;
+    rx_set_anull_band(rx);
+  }
 }
 
 void rx_set_squelch(const RECEIVER *rx) {
