@@ -183,7 +183,7 @@ def cross_est(y0, y1, gates, win=50, wave=V2):
             s = R[i:i + win].sum(0)
             return s[g] - s[off].mean()
         th = np.angle(pk(R00))
-        x = pk(R10) * np.exp(-1j * th) + np.conj(pk(R01) * np.exp(1j * th))
+        x = pk(R10) * np.exp(-1j * th) + np.conj(pk(R01) * np.exp(-1j * th))
         sl = slice(i * P, (i + win) * P)
         out.append((np.angle(x), np.angle(np.sum(y1[sl] * np.conj(y0[sl])))))
     return np.array(out)

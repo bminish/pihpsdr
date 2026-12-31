@@ -436,6 +436,34 @@ summed a dead arm into the good one on the one 80 m capture that never locked (T
 `TEST` the replay-tool files (`cp_replay.c`, `test_cp_replay.py`) go under LT-038 (rule 8).
 
 
+<a id="lc-090"></a>
+
+## LC-090 — RADE V2: the weight's phase turned with the station's frequency offset
+
+**Problem.** `weight()` adds two cross terms, `x10` (h1 conj(h0)) and `x01` (its conjugate), after taking the carrier offset's
+phase over the lag out of each. Both carry that phase the same way round, but it was taken out of `x01` with the opposite sign,
+so there it was doubled. The sum, and the weight, came out wrong by 5.8 degrees per Hz of offset, plus a fixed 7
+degrees because the mix to 1470 Hz is not on the 62.5 Hz grid. In LC-072 since it was written; `py/cp_probe.py` had the same
+sign, so holding the C to it could not show it.
+
+**Change.** One sign, in `src/rade_v2_correlator.c` and in `py/cp_probe.py`. The gain, the lock, the hold and the settings are untouched.
+
+**Checks.**
+- `test/diversity/test_rade_v2` (LT-046), synthetic signals of known phase: without the fix up to 70 degrees out and most
+  cases fail; with it within 4 degrees from -10 to +10 Hz on both banks.
+- Replay of 16 V2 captures, output SNR from the cyclic prefix, without the engine's slew: under 1.2 Hz (21 overs) no change;
+  1.2 to 3 Hz (5 overs) +0.38 dB, better on all 5; about 6 Hz, +1.0 dB on one over of 37 s and -0.1 dB on a weak one of 6 s.
+- `make -C test/diversity run` exits 0.
+
+**Size, honestly.** Nothing for a station on frequency, a few tenths of a dB at 2 Hz, about 1 dB at 6 Hz on the one good over there.
+Not run on the radio. It does not touch the shared-noise problem: V2 Sum still takes the two antennas' noise as independent.
+Earlier V2 results on stations off frequency (T-027) have the fault in them.
+
+**Where it has to go (2026-12-31).** The V2 correlator is on `feature/rade-native` and the `devtest` branches only.
+`TEST`, `devel/wdsp220`, `upstream/TEST` and `upstream/master` (checked today) have no `rade_v2_correlator.c`, so they do not have
+the fault and need nothing now. When the V2 series is cut for `TEST` and offered to dl1ycf, this is folded into LC-072. If V2 reaches
+`devel/wdsp220` first, it goes with it. `devtest/everything` and `devtest/Joker` get it by merging this branch.
+
 <a id="lc-070"></a>
 ## LC-070 — RADE and the operator's controls: leave on a mode request, follow the waveform, close on a second call
 

@@ -23,7 +23,7 @@ LIBS    = `pkg-config --libs gtk+-3.0 fftw3f` -lm
 SRC     = $(TOP)/src/diversity_auto.c $(TOP)/src/rade_correlator.c $(TOP)/src/rade_v2_correlator.c \
           menu_stubs.c   # diversity_menu.c is not linked: the engine's calls into it
 
-all: test_modes_live test_window test_rade test_digital test_props test_modal test_cw test_rates bench_cpu bench_nf
+all: test_modes_live test_window test_rade test_digital test_props test_modal test_cw test_rates test_rade_v2 bench_cpu bench_nf
 
 test_modes_live: test_modes_live.c $(SRC)
 	$(CC) $(CFLAGS) -o $@ $< $(SRC) $(LIBS)
@@ -33,6 +33,10 @@ test_window: test_window.c $(SRC)
 
 test_rade: test_rade.c $(SRC)
 	$(CC) $(CFLAGS) -o $@ $< $(SRC) $(LIBS)
+
+# The V2 correlator alone: it needs nothing of the rest of piHPSDR.
+test_rade_v2: test_rade_v2.c $(TOP)/src/rade_v2_correlator.c $(TOP)/src/rade_v2_correlator.h
+	$(CC) -O2 -Wall -I$(TOP)/src -o $@ $< $(TOP)/src/rade_v2_correlator.c -lm
 
 test_digital: test_digital.c $(SRC)
 	$(CC) $(CFLAGS) -o $@ $< $(SRC) $(LIBS)
@@ -100,7 +104,7 @@ pi5-bench.tar.gz: bench_cpu.c pi_bench_standalone.c pi5/run_pi5.sh pi5/compare_p
 	tar czf $@ pi5-bench
 	rm -rf pi5-bench
 
-run: test_modes_live test_window test_rade test_digital test_props test_modal test_cw test_rates
+run: test_modes_live test_window test_rade test_digital test_props test_modal test_cw test_rates test_rade_v2
 	./test_props
 	@echo
 	./test_modal
@@ -116,10 +120,12 @@ run: test_modes_live test_window test_rade test_digital test_props test_modal te
 	./test_cw
 	@echo
 	./test_rates
+	@echo
+	./test_rade_v2
 
 bench: bench_cpu bench_nf
 	./bench_cpu
 	./bench_nf
 
 clean:
-	rm -f test_modes_live test_window test_rade test_digital test_props test_modal test_cw test_rates bench_cpu bench_nf nf_select.inc pi_bench_standalone.c pi5-bench.tar.gz
+	rm -f test_modes_live test_window test_rade test_digital test_props test_modal test_cw test_rates test_rade_v2 bench_cpu bench_nf nf_select.inc pi_bench_standalone.c pi5-bench.tar.gz

@@ -8,6 +8,7 @@ test_props
 test_modal
 test_cw
 test_rates
+test_rade_v2
 devtools/build/
 devtools/replay_rade
 devtools/run_ref
