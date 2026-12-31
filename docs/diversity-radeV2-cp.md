@@ -125,7 +125,8 @@ two cross terms):
 
 - `theta = arg(ry0)` is the carrier offset's phase over the lag, from arm 0's own
   correlation (channel-independent);
-- `X = x10*e^(-j theta) + conj(x01*e^(+j theta))` is twice `h1*conj(h0)*S*W`; `r = X /
+- `X = x10*e^(-j theta) + conj(x01*e^(-j theta))` (both cross terms carry the offset the same way round; the second
+  had the wrong sign until LC-090) is twice `h1*conj(h0)*S*W`; `r = X /
   (2|ry0|)` is `h1/h0`;
 - each arm's noise is its power less its prefix-correlated part: `N_k = b_k/(2W) -
   |ry_k|/W`, floored at 2% of the arm's power;
@@ -190,7 +191,8 @@ tidy; this shows the mechanism, it does not size the effect on air.
 
 `py/test_cp_replay.py`: T-008 locks at 5 s on bank 1; the SSB and V1 captures never lock;
 once locked, the weight's phase agrees with the reference's inter-arm phase to a median of
-7 degrees over 35 seconds. The carrier-offset readout is within +/-2 Hz of the carrier
+7 degrees over 35 seconds. (Both had the same wrong sign in the cross term, so this could not show it: LC-090. The known-truth
+check is `test/diversity/test_rade_v2`.) The carrier-offset readout is within +/-2 Hz of the carrier
 grid on T-008. (The readout was off by 30 Hz at first, because the 1470 Hz mix is not on the
 62.5 Hz grid; fixed.)
 

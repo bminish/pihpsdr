@@ -424,10 +424,11 @@ static inline cplx rget(const float *r, int64_t a) {
 //
 //   ry0, ry1   arm k's own prefix correlation   |h_k|^2 S W, phase -theta
 //   x10, x01   y1[n]*conj(y0[n+128]) and the other way round:
-//              h1*conj(h0) S W, with +/-theta
+//              h1*conj(h0) S W and its conjugate, both with phase -theta
 //
-// theta is the carrier offset's phase over the lag and comes off arm 0's
-// ry0, so the cross term is X = x10*e^(-j theta) + conj(x01*e^(j theta)),
+// theta is the carrier offset's phase over the lag. It is on both cross terms
+// alike, and comes off with arm 0's: with th = arg(ry0) = -theta the cross
+// term is X = x10*e^(-j th) + conj(x01*e^(-j th)),
 // twice h1*conj(h0) S W, whose phase is that of h1/h0; |h1/h0|^2 is |ry1|/|ry0|.
 // The noise of each arm is what is left of its power after the prefix-correlated part: |ry_k|/W is
 // that arm's S, b_k/2W its total. The weight issued is the maximal-ratio
@@ -459,7 +460,7 @@ static void weight(ctx_t *c) {
   if (m0 <= 0.0) { return; }
 
   const double th = carg(ry0);
-  const cplx X = x10 * cexp(-I * th) + conj(x01 * cexp(I * th));
+  const cplx X = x10 * cexp(-I * th) + conj(x01 * cexp(-I * th));
   //
   // The phase is the cross term's. Its magnitude is not used: averaged over
   // a window in which the inter-arm phase moves, |X| shrinks, and the gain
