@@ -8,7 +8,7 @@ here are numbered T-001 onwards so the two never collide.
 **Numbers used twice.** Two branches kept counting from the same `TEST`, so here T-026 to T-030 each mean two things: the captures of 2026-10-05
 on 7.0879 and 1.984 MHz (T-024 to T-035, from `feature/diversity-binaural`), and the entries with a heading of their own (T-026 from `TEST`, T-027
 to T-030 from `feature/rade-native`). Elsewhere a plain "T-027" to "T-030" is the RADE V2 one. They are not renumbered, because commit messages and
-other documents cite them. T-036 on is one sequence; the next free number is T-039.
+other documents cite them. T-036 on is one sequence; the next free number is T-040.
 
 ## T-001: two RADE V1 stations on 20 m, the weak one out of any combiner's reach
 
@@ -1862,3 +1862,53 @@ may have fallen outside these minutes or be too short to show; nothing explains 
 **Not covered:** WDSP Null's live weights and states; whether the live chain matches the replay; the echo; why the
 held weight went wrong after 40 s (what changed in the passband); a capture with a known broadband local noise
 source (plan §6 test B), where Floor mode should act.
+
+## T-039: WDSP Null on 20 m with a real shared noise: it finds it, and Combine beats V2 Sum (2026-12-31)
+
+Three captures from `devtest/Joker` (`f4e3ae77`, with local changes), 192 kHz, no attenuation, ADC1 arm 0, ADC2 arm 1, WDSP Null in Floor
+mode at its defaults (0.2 s, threshold 0.25, guard 1500 Hz, half-width 60 kHz). This is the broadband local noise
+T-036 to T-038 lacked.
+
+| Capture | What |
+|---|---|
+| `captures/divcap-20261231-174333.divc`, 19.8 s | 14.2547 MHz USB, 150 to 3450 Hz, Combine on. No station found: the passband is at the noise floor throughout |
+| `captures/divcap-20261231-174949.divc`, 32.9 s | 14.236 MHz DIGU, N3WT on RADE V2 to 25 s, then noise. Null only |
+| `captures/divcap-20261231-175043.divc`, 60.0 s | 14.236 MHz DIGU, N3WT on RADE V2 throughout. Combine on |
+
+Live weights are from `captures/wdsp-null-*.csv`; the `.divc` holds the Manual setting, which was not in use. A replay
+(`anull_ref`, same settings) gives the live null's weight to within 0.1 dB and 0.1 deg on 174949.
+
+**1. The null is the right one.** Null alone, live: -4.7 dB, +133 deg, steady to 0.1 dB and 0.7 deg. Best from the raw
+I/Q in the passband with no signal: -4.0 to -4.3 dB, +134 to +135 deg. It removes 2.4 dB of the 2.4 to 2.5 dB possible: one
+weight can take out about 40 % of ADC1's noise here, the rest is not shared. No dropped frames, no sync events. The source is not identified.
+
+**2. It helped the station.** Output SNR of the V2 signal, from the cyclic prefix, dB:
+
+| Over | ADC1 | ADC2 | null | null + Combine | V2 Sum (replay) |
+|---|---|---|---|---|---|
+| 174949, 1 to 10 s | 6.8 | 1.6 | 8.0 (live) | 8.1 (replay) | 4.4 |
+| 174949, 10 to 24 s | 6.5 | 2.8 | 7.6 (live) | 7.8 (replay) | 5.9 |
+| 175043 | 10.0 | 5.2 | 11.0 (replay) | 11.2 (live) | 9.0 |
+
+In 28 pieces of 3 s, all by replay: null over ADC1 +1.1 +/- 0.1 dB (27 better), Combine over the null +0.24 +/- 0.05 dB (25 better),
+Combine over V2 Sum +2.5 +/- 0.4 dB (28 better). V2 Sum is below ADC1 alone: its weight takes the two antennas' noise as
+independent. Its replay has no engine slew, 1.2 s averaging. N3WT was about 1 Hz off, so the sign fault in the V2
+tracker's `weight()` (`tools/rade2-diverse/CHANNELS.md` on `devel/rade2-diverse`) plays no part. The decoder's own log for the 175043 over:
+10.7 dB mean, never under 3 dB.
+
+**3. Combine triggers on noise alone.** On 174333 it was combining 14 % of the time (31 episodes) with the passband no
+stronger than when it was not. It cost under 0.1 dB of the noise reduction.
+
+**4. Settings**, one changed at a time, replayed over all three:
+
+| Setting | Tried | Result |
+|---|---|---|
+| Time constant | 0.064 to 5 s | 0.1 to 5 s within about 0.1 dB; 0.064 s loses up to 0.2 dB with Combine |
+| Threshold | 0.35, 0.40, 0.45 | the live coherence is 0.36 to 0.42: 0.35 starts to drop out, 0.40 was nulling 13 to 15 % of the time on 14.236 MHz and 73 % on 14.2547, 0.45 never |
+| Guard | 300 to 6000 Hz | no difference |
+| Half-width | 5 to 90 kHz | 90 no better than 60; narrower wanders more, and with Combine on noise alone combines 45 % of the time at 5 kHz, 26 % at 10 kHz |
+
+The defaults stand.
+
+**Not covered:** other bands, stations or noise sources; Passband and NNR modes; what the noise is; a station whose phase is
+close to the noise's, which the null would take down with it.
