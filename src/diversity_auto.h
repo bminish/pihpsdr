@@ -178,7 +178,8 @@ extern int    div_auto_running;
 
 
 //
-// +1 if the RADE modem was found above the tuned carrier, -1 below.
+// +1 if the RADE modem is above the tuned carrier, -1 below: the side RX1's
+// passband is on, whether or not our engine is running.
 //
 extern int  div_rade_side_get(void);
 

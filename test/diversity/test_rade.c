@@ -801,6 +801,35 @@ int main(int argc, char **argv) {
   // div_rade_side_expected(), whether or not it has locked - so the check
   // moved to V1 rather than being dropped with the mode.
   //
+  // And with our engine not running at all: in WDSP's modes and with the
+  // engine stopped nothing is measured, but the overlay is still drawn. It
+  // stayed on the side the engine last had, USB from the start, so an
+  // inverted RADE passband (V1 below 10 MHz) was shaded across the dial.
+  //
+  printf("\n");
+  {
+    const int modes[] = { DIV_WDSP_FLOOR, DIV_WDSP_NNR };
+    const int refs[] = { DIV_REF_RADE_V1, DIV_REF_RADE_V2 };
+
+    for (unsigned m = 0; m < sizeof(modes) / sizeof(modes[0]); m++) {
+      for (unsigned r = 0; r < sizeof(refs) / sizeof(refs[0]); r++) {
+        for (int side = -1; side <= 1; side += 2) {
+          rx0.filter_low  = (side < 0) ? -2300 : 700;
+          rx0.filter_high = (side < 0) ? -700 : 2300;
+          vfo[0].mode = (side < 0) ? modeDIGL : modeDIGU;
+          div_auto_ref = refs[r];
+          div_auto_mode = modes[m];
+          diversity_auto_start();         // does nothing in these modes
+          const int got = div_rade_side_get();
+          printf("  side   engine off, mode %d, V%u, %s passband -> %s   %s\n", modes[m], r + 1,
+                 (side < 0) ? "LSB" : "USB", (got < 0) ? "below" : "above",
+                 (got == side) ? "OK" : "WRONG SIDE");
+
+          if (got != side) { ok = 0; }
+        }
+      }
+    }
+  }
   printf("\n");
   {
     struct { const char *name; int side; int sig; } wb[] = {
