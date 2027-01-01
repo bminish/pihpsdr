@@ -18,10 +18,10 @@ Outstanding work comes first (as of 2026-12-29), then what is closed. Nothing he
 - [ ] The 0.5 s default averaging.
 - [ ] The Carrier tooltip.
 
-**WDSP's Floor and NNR rows (estimator 0): to fix here when work on this branch resumes** (found 2026-12-31, by reading; not tested on air)
+**WDSP's Floor and NNR rows (estimator 0)** (found 2026-12-31, by reading; not tested on air). The interim fix is here since 2027-01-01 (`1aef5647`); the proper fix is still to do
 
-- [ ] **The passband ignores the frequency shift.** `rx_set_bandpass()` gives `SetEXTANULLPassband(0, ...)` the RX filter alone, but the estimator sees the antennas before the receiver's shift, so with CTUN or RIT, and in CW (the sidetone), its passband is not where the receiver listens. It has to be the filter plus `rx_set_offset()`'s shift, given again when either changes, as `rx_band()` in `wdsp_null.c` does for estimator 1. This branch still has the fault. An interim fix is on `devtest/Joker` (`f4e3ae77`, `rx_set_anull_band()` in `src/receiver.c`).
-- [ ] **RX2 overwrites RX1's.** `rx_set_bandpass()` and `rx_set_offset()` write to estimator 0 for any receiver; only RX1's belong there. Also in the interim fix.
+- [x] **The passband ignored the frequency shift** (interim fix). `rx_set_bandpass()` gave `SetEXTANULLPassband(0, ...)` the RX filter alone, but the estimator sees the antennas before the receiver's shift, so with CTUN or RIT, and in CW (the sidetone), its passband was not where the receiver listens. It is now the filter plus `rx_set_offset()`'s shift, given again when either changes, as `rx_band()` in `wdsp_null.c` does for estimator 1. `rx_set_anull_band()` in `src/receiver.c`.
+- [x] **RX2 overwrote RX1's** (interim fix). `rx_set_bandpass()` and `rx_set_offset()` wrote to estimator 0 for any receiver; only RX1's belong there.
 - [ ] **The sample rate is never updated.** Estimator 0 is created at RX1's rate, and nothing calls `SetEXTANULLSamplerate(0, ...)` when it changes (`rx_change_sample_rate()`), so after a change its bins are at the wrong frequencies until a restart. Not in the interim fix.
 - [ ] **What a proper fix has to settle:** one place that follows the receiver for both estimators (`follow()` in `wdsp_null.c` already does rate, band, attenuator, passband and shift for estimator 1) rather than two; what a stream of small RIT steps does, since every new passband drops the estimate in force (`bins_changed` in `wdsp/anull.c`), and RADE's RIT tracking makes such steps; a test like `test_wdsp_null`'s passband check for estimator 0. The code is upstream's, so report it to dl1ycf.
 
