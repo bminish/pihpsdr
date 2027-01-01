@@ -22,8 +22,7 @@
 //
 // The front end of librade's two-receiver RADE V2 decoder (rade_rx_diversity()): two coherent signals in, both at 8 kHz out, treated
 // exactly alike: shifted (raw samples only), decimated, limited to the V2 band and set to one level together. That
-// keeps the level between the antennas as it came in, which is for the receivers' AGCs or the operator (Balance ATT, Link AGC)
-// to get right; the decoder is trained for antennas within a few dB of each other.
+// keeps the level between the antennas as it came in; librade then levels each antenna itself (+-20 dB).
 //
 // It knows nothing of librade or the rest of piHPSDR, so tools/rade/score uses the very same code.
 //

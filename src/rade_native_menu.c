@@ -1352,7 +1352,7 @@ void rade_native_menu(GtkWidget *parent) {
       dec_b[RADE_LISTEN_DUAL] = gtk_radio_button_new_with_label_from_widget(GTK_RADIO_BUTTON(dec_b[RADE_LISTEN_SINGLE]), "Dual");
       gtk_widget_set_tooltip_text(dec_b[RADE_LISTEN_DUAL],
                                   "Both antennas, uncombined, into the decoder trained for two. Needs Diversity on and RX2 closed; it switches Audio to "
-                                  "Antenna per ear. Level the antennas first: a slow AGC with Link AGC off, or Balance ATT with Link AGC on.");
+                                  "Antenna per ear. It levels and weighs each antenna itself.");
       gtk_grid_attach(GTK_GRID(grid), dec_b[RADE_LISTEN_DUAL], col++, row, 1, 1);
       dec_b[RADE_LISTEN_BOTH] = gtk_radio_button_new_with_label_from_widget(GTK_RADIO_BUTTON(dec_b[RADE_LISTEN_SINGLE]), "Both (L single, R dual)");
       gtk_widget_set_tooltip_text(dec_b[RADE_LISTEN_BOTH], "Single in the left ear, Dual in the right, lined up in time.");

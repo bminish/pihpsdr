@@ -34,7 +34,7 @@
 //   meta.txt     settings at the start; at the end the number of dropped rows
 // Two receivers can run at once (V2's single and dual, see rade_native.h). Then each has its own rows, told apart by the last column of
 // rx.csv and overs.csv and the 14th of rx_full.csv, "dual": 1 from the two-antenna receiver. Their SNRs cannot be compared with one another:
-// the dual's is an average of the antennas', never above the better one. Compare the data symbols (rade-logview's logdata.py, chain_overs()).
+// the dual's is a weighted average of the antennas', never above the better one. Compare the data symbols (rade-logview's logdata.py, chain_overs()).
 //
 //   rx.csv       only while in sync, 2 rows a second, means over the half second:
 //                  t, snr_mean, snr_min, foff_mean, n  (and for V2 the means of librade's delta_hat, gain, snr_est, est_foff)
@@ -43,7 +43,9 @@
 //                then dual; sym, sym_old (V2: the data symbol, +1 or -1 if decoded perfectly, on the calls that gave a frame; sym_old is
 //                the single receiver's other weights); and for the dual with an antenna on each input: lvl1_db, lvl2_db (level of each as
 //                WDSP delivered it, in the V2 band), ant1_snr, ant2_snr (each antenna's own SNR), agc1_db, agc2_db (the WDSP AGCs' gains),
-//                diff (rms difference of the two receivers' cepstra; small: they sound the same). Blank where there is none.
+//                diff (rms difference of the two receivers' cepstra; small: they sound the same); div_w2, mvdr1, mvdr2, gain2 (the dual's own: antenna 2's share, 0 to 1, in lock and timing, antenna 1 has
+//                the rest; the size of each antenna's weight in the combiner; librade's gain for antenna 2, "gain" being antenna 1's).
+//                Blank where there is none. Runs without the last four are from the first two-antenna receiver (rade_c bb8078a).
 //   tx.csv       only while keyed, 2 rows a second: t, loud_lufs, peak_dbfs, agc_db, limiting_pct, out_fill_min
 //   events.csv   on change: t, kind, value. Kinds: wave dial mode invert tx_enabled drive trim agc (the settings, at the start and
 //                when they change), key_down key_up sync_on sync_off (overs), call (value: CALL snr=x), eoo, underrun overrun
@@ -69,6 +71,7 @@ typedef struct {
   unsigned long underruns, overruns;
   int    dual, second;                     // from the two-antenna receiver; not the one the status and the callsign come from
   float  sym, sym_old, lvl[2], ant_snr[2], diff;   // see rx_full.csv above; NaN where there is none
+  float  div[4];                           // div_w2, mvdr1, mvdr2, gain2; written only for the dual
 } rade_log_rx_t;
 
 typedef struct {

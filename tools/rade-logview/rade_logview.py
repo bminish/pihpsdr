@@ -33,6 +33,8 @@ PARAMS = [
     ("V2 antenna SNR (dB)", "ant", [("ant1_snr", "antenna 1", "-"), ("ant2_snr", "antenna 2", ":")]),
     ("V2 antenna level (dB)", "ant", [("lvl1_db", "antenna 1", "-"), ("lvl2_db", "antenna 2", ":")]),
     ("V2 antenna AGC gain (dB)", "ant", [("agc1_db", "antenna 1", "-"), ("agc2_db", "antenna 2", ":")]),
+    ("V2 antenna weight in Dual", "ant", [("mvdr1", "antenna 1", "-"), ("mvdr2", "antenna 2", ":")]),
+    ("V2 antenna 2's share of lock", "ant", [("div_w2", "share", "-")]),
     ("V2 receivers differ (cepstrum)", "ant", [("diff", "rms", "-")]),
     ("V2 SNR estimate (dB)", "rx", [("snr_est", "snr_est", "-")]),
     ("V2 gain", "rx", [("gain", "gain", "-")]),

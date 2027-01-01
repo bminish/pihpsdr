@@ -1,6 +1,6 @@
 """Comparing the two RADE V2 receivers of one run: the single decoder and the two-antenna (dual) one. No GUI here.
 
-Which figure to trust. librade's SNR is not one of them: the dual's is the average of the two antennas', so it is never above the
+Which figure to trust. librade's SNR is not one of them: the dual's is a weighted average of the two antennas', so it is never above the
 better antenna's and drops when one antenna has no signal, however well it decodes. What both receivers can be held to is the data
 symbol: one bit in every 40 ms frame, +1 or -1, decoded by the same network and from the same signal as the speech. Once either receiver
 has the callsign (checked by its CRC) every bit that was sent is known (the call_bits event), so each receiver's errors can be counted.
@@ -214,7 +214,7 @@ def _chain_over(run, a, b, bits, cs):
             o[n]["marks"] = (syms[n].t, r)
             o[n]["good"] = float(np.clip(r.sum() / max(1.0, (b - a) * FPS), 0.0, 1.0))
     d = cs["dual"]
-    for k, c in (("lvl1", "lvl1_db"), ("lvl2", "lvl2_db"), ("ant1", "ant1_snr"), ("ant2", "ant2_snr")):
+    for k, c in (("lvl1", "lvl1_db"), ("lvl2", "lvl2_db"), ("ant1", "ant1_snr"), ("ant2", "ant2_snr"), ("w2", "div_w2")):
         v = d[c][in_it["dual"]] if "dual" in in_it and c in d else np.array([])
         v = v[~np.isnan(v)]
         o[k] = float(np.median(v)) if len(v) else math.nan
@@ -265,7 +265,16 @@ def reasons(run, o):
         return ["the dual had one antenna only (given to it twice)"]
     weak, strong = (1, 2) if d_snr > 0 else (2, 1)
     rel = d_lvl if weak == 2 else -d_lvl                           # level of the one with the poorer SNR against the other
-    if abs(d_snr) >= 3.0 and rel > -6.0:
+    if not math.isnan(o["w2"]):                                    # the receiver that levels and weighs each antenna itself
+        share = o["w2"] if weak == 2 else 1.0 - o["w2"]
+        if abs(d_snr) >= 3.0 and share > 0.3:
+            out.append("antenna %d has %.0f dB less SNR and still has %.0f %% of the say in the dual's lock and timing" % (weak, abs(d_snr), 100 * share))
+        elif abs(d_snr) >= 6.0:
+            out.append("antenna %d has %.0f dB less SNR: there is little for the dual to gain from it" % (weak, abs(d_snr)))
+        if abs(d_lvl) >= 20.0:
+            out.append("antenna 2 is %+.0f dB against antenna 1: more than librade's own levelling can take out" % d_lvl)
+        return out
+    if abs(d_snr) >= 3.0 and rel > -6.0:                           # the first two-antenna receiver (rade_c bb8078a)
         out.append("antenna %d has %.0f dB less SNR at %+.0f dB level: librade's lock test averages the two, so it costs the dual lock" % (weak, abs(d_snr), rel))
     if abs(d_lvl) >= 6.0 and not (abs(d_snr) >= 3.0 and rel < 0):
         out.append("antenna 2 is %+.0f dB against antenna 1: more than the dual decoder is trained for (AGC link %s, ATT %s / %s)" % (

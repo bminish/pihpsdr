@@ -548,9 +548,16 @@ static void *worker(void *arg) {
       const int dual = p == &E.p[PATH_DUAL];
       rade_log_rx_t lr = { .rx_pos = consumed, .sync = p->sync, .eoo = has_eoo != 0, .nout = nout, .snr_db = p->snr_db,
                            .foff_hz = foff, .dual = dual, .second = !is_primary, .sym = sym, .sym_old = sym_old,
-                           .lvl = { NAN, NAN }, .ant_snr = { ant_snr[0], ant_snr[1] }, .diff = dual ? path_diff() : NAN, .delta_hat = rs.delta_hat, .est_foff = rs.freq_offset,
+                           .lvl = { NAN, NAN }, .ant_snr = { ant_snr[0], ant_snr[1] }, .diff = dual ? path_diff() : NAN, .div = { NAN, NAN, NAN, NAN }, .delta_hat = rs.delta_hat, .est_foff = rs.freq_offset,
                            .gain = rs.gain, .snr_est = rs.snr_est, .in_fill = p->in_w - p->in_r,
                            .out_fill = p->out_w - p->out_r, .underruns = E.st.underruns, .overruns = E.st.overruns };
+#ifdef RADE_HAVE_V2_DIV_STATS
+      if (dual) {
+        struct rade_diversity_stats ds;
+        rade_get_diversity_stats(r, &ds);
+        lr.div[0] = ds.div_w2; lr.div[1] = ds.mvdr_mag1; lr.div[2] = ds.mvdr_mag2; lr.div[3] = ds.gain2;
+      }
+#endif
       if (dual && E.ears_up && E.ears) { rade_pair_levels(E.ears, lr.lvl); } else { lr.ant_snr[0] = lr.ant_snr[1] = NAN; }
       rade_log_rx(&lr);
     }

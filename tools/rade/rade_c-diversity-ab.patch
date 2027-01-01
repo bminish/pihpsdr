@@ -11,10 +11,10 @@ index 822810a..cc0df61 100644
  )
  
 diff --git a/src/rade_api.c b/src/rade_api.c
-index 11bf3fb..fc0d209 100644
+index a3461ea..1ab90d0 100644
 --- a/src/rade_api.c
 +++ b/src/rade_api.c
-@@ -311,3 +311,28 @@ float rade_rx_get_data_symbol(struct rade *r) {
+@@ -328,3 +328,28 @@ float rade_rx_get_data_symbol(struct rade *r) {
      if (r->flags & RADE_MODE_V2) return rade_rx_v2_get_data_symbol(&r->rx_v2);
      return 0.0f;
  }
@@ -44,10 +44,10 @@ index 11bf3fb..fc0d209 100644
 +    return rade_rx_v2_ant_snr(&r->rx_v2, rho, snr_db);
 +}
 diff --git a/src/rade_api.h b/src/rade_api.h
-index 0c1b31b..22b1882 100644
+index 8770e0c..8288cc6 100644
 --- a/src/rade_api.h
 +++ b/src/rade_api.h
-@@ -204,6 +204,28 @@ RADE_EXPORT void rade_tx_set_data_symbol(struct rade *r, float symbol);
+@@ -216,6 +216,30 @@ RADE_EXPORT void rade_tx_set_data_symbol(struct rade *r, float symbol);
  // V2 only (aux text channel): get last received BPSK data symbol (soft decision, valid after rade_rx() returns > 0)
  RADE_EXPORT float rade_rx_get_data_symbol(struct rade *r);
  
@@ -67,17 +67,19 @@ index 0c1b31b..22b1882 100644
 +
 +// Comparison build: the SNR of each antenna on its own, on the scale of rade_snrdB_3k_est(), with the timing and
 +// frequency the two-antenna receiver is using. Its own estimate is the average of the two antennas' CP
-+// correlations (weighted by power), so it says neither which antenna has the signal nor what combining gains. Call once after
++// correlations (the better one counting for more), so it says neither which antenna has the signal nor what combining gains. Call once after
 +// each rade_rx_diversity(); rho[2] is the caller's smoothing state, {-1, -1} to start afresh. Returns 1 with snr_db filled
 +// in, 0 without a lock or without RADE_RX_DIVERSITY. Changes nothing in the receiver.
 +#define RADE_HAVE_V2_ANT_SNR 1
++// rade_get_diversity_stats() is there (the receiver with an AGC per antenna, quality weights and the MVDR combiner)
++#define RADE_HAVE_V2_DIV_STATS 1
 +RADE_EXPORT int rade_rx_get_ant_snr(struct rade *r, float rho[2], float snr_db[2]);
 +
  // V2 only: enable/disable input AGC (on by default). AGC normalises the RMS
  // level of incoming rx samples to compensate for TX/RX gain-staging
  // mismatches; without it, decode quality is sensitive to input level.
 diff --git a/src/rade_rx_v2.c b/src/rade_rx_v2.c
-index 3ae9c06..d99ab56 100644
+index ecddd5c..76db6e1 100644
 --- a/src/rade_rx_v2.c
 +++ b/src/rade_rx_v2.c
 @@ -112,6 +112,8 @@ int rade_rx_v2_init(rade_rx_v2_state *rx, int bpf_en) {
@@ -97,7 +99,7 @@ index 3ae9c06..d99ab56 100644
  
      rx->timing_adj = 1;
      rx->timing_pi  = 1;
-@@ -407,6 +410,32 @@ static void extract_symbol(rade_rx_v2_state *rx) {
+@@ -414,6 +417,32 @@ static void extract_symbol(rade_rx_v2_state *rx) {
                             FRAME SYNC + DECODE
  \*---------------------------------------------------------------------------*/
  
@@ -130,7 +132,7 @@ index 3ae9c06..d99ab56 100644
  /* Run FrameSyncNet, update even/odd accumulators.
     If the winning parity symbol, run the decoder and write features_out.
     Returns 1 if features_out was written. */
-@@ -427,26 +456,11 @@ static int update_frame_sync_decode(rade_rx_v2_state *rx,
+@@ -434,26 +463,11 @@ static int update_frame_sync_decode(rade_rx_v2_state *rx,
      if (!winning)
          return 0;
  
@@ -162,7 +164,7 @@ index 3ae9c06..d99ab56 100644
  
      return 1;
  }
-@@ -1173,3 +1187,35 @@ int rade_rx_v2_process_diversity(rade_rx_v2_state *rx, float *features_out,
+@@ -1484,3 +1498,35 @@ int rade_rx_v2_process_diversity(rade_rx_v2_state *rx, float *features_out,
  
      return (valid_output ? 0x1 : 0) | (eoo_flag ? 0x2 : 0);
  }
@@ -199,7 +201,7 @@ index 3ae9c06..d99ab56 100644
 +    return 1;
 +}
 diff --git a/src/rade_rx_v2.h b/src/rade_rx_v2.h
-index 7c5c006..fb74d6d 100644
+index f7628e3..46f7ab4 100644
 --- a/src/rade_rx_v2.h
 +++ b/src/rade_rx_v2.h
 @@ -95,6 +95,13 @@ typedef struct {
@@ -216,7 +218,7 @@ index 7c5c006..fb74d6d 100644
      /* State machine */
      int   state;          /* RADE_RX_V2_IDLE or RADE_RX_V2_SYNC */
      int   count;          /* Signal detection counter (idle) or hangover (sync) */
-@@ -243,6 +250,9 @@ int rade_rx_v2_mistune(const rade_rx_v2_state *rx);
+@@ -261,6 +268,9 @@ int rade_rx_v2_mistune(const rade_rx_v2_state *rx);
     rade_rx_v2_process returns with bit 0 set). */
  float rade_rx_v2_get_data_symbol(const rade_rx_v2_state *rx);
  

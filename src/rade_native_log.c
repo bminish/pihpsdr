@@ -268,9 +268,10 @@ static void rx_item(const item_t *it) {
     for (int k = 0; k < 2; k++) { num(f_rxf, "%.1f", r->ant_snr[k]); }
     for (int k = 0; k < 2; k++) { num(f_rxf, "%.1f", ears ? agc[k] : NAN); }
     num(f_rxf, "%.2f", r->diff);
+    for (int k = 0; k < 4; k++) { num(f_rxf, "%.3f", r->dual ? r->div[k] : NAN); }
     fputc('\n', f_rxf);
   } else {
-    fputs(",,,,,0,,,,,,,,,\n", f_rxf);
+    fputs(",,,,,0,,,,,,,,,,,,,\n", f_rxf);
   }
   if (!r->sync) { return; }                           // no lock: nothing for the table
   rxa_t *a = &rxas[r->dual];
@@ -487,7 +488,7 @@ int rade_log_start(const char *meta) {
   f_rx = open_table("rx.csv", "t,snr_mean,snr_min,foff_mean,n,delta_hat,gain,snr_est,est_foff,dual\n");
   f_tx = open_table("tx.csv", "t,loud_lufs,peak_dbfs,agc_db,limiting_pct,out_fill_min\n");
   f_rxf = open_table("rx_full.csv", "t,rx_pos,sync,eoo,snr_db,foff_hz,nout,in_fill,out_fill,delta_hat,est_foff,gain,snr_est,"
-                     "dual,sym,sym_old,lvl1_db,lvl2_db,ant1_snr,ant2_snr,agc1_db,agc2_db,diff\n");
+                     "dual,sym,sym_old,lvl1_db,lvl2_db,ant1_snr,ant2_snr,agc1_db,agc2_db,diff,div_w2,mvdr1,mvdr2,gain2\n");
   f_ev = open_table("events.csv", "t,kind,value\n");
   f_overs = open_table("overs.csv", "utc_start,t_start,t_end,dial_hz,mode,wave,invert,snr_mean,snr_min,snr_max,foff_mean,foff_sd,sync_pct,eoo,call,call_snr,dual\n");
   f_txo = open_table("tx_overs.csv", "utc_start,t_start,t_end,dial_hz,wave,drive_db,trim_db,agc_db_end,loud_mean,peak_max,limiting_pct,underruns,hold_ms\n");

@@ -64,7 +64,7 @@ int main(void) {
     rade_log_rx_t s = { .rx_pos = 320 * i, .sync = 1, .nout = 144, .snr_db = 3, .dual = 0, .second = 1, .sym = 0.9f, .sym_old = -0.8f,
                         .lvl = { NAN, NAN }, .ant_snr = { NAN, NAN }, .diff = NAN };
     rade_log_rx_t d = { .rx_pos = 320 * i, .sync = i < 50, .nout = 144, .snr_db = 1, .dual = 1, .sym = 1.0f, .sym_old = NAN,
-                        .lvl = { -20, -23 }, .ant_snr = { 4, -12 }, .diff = 0.25f };
+                        .lvl = { -20, -23 }, .ant_snr = { 4, -12 }, .diff = 0.25f, .div = { 0.1f, 0.9f, 0.2f, 1.5f } };
     rade_log_rx(&s); rade_log_rx(&d);
     if (i == 30) { rade_log_event("call EI6IZ snr=1.0"); rade_log_event("single_call G4ABC snr=3.0"); }
     usleep(40000);

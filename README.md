@@ -50,9 +50,10 @@ top, and keeps the weights that replaces beside it. After `make clean; make` the
   receivers, so it switches the Diversity menu's Audio to *Antenna per ear*; without them it gets one antenna twice, and the row says so.
 - *Both*: Single in the left ear, Dual in the right, lined up in time.
 
-**The antennas' levels matter to Dual, and it does nothing about them itself.** Either untick Link AGC, so that each antenna's own AGC
-(a slow one) evens them out, or even them with Balance ATT and leave Link AGC on. Scored on the simulated channel with one antenna 12 dB down
-(signal and noise alike) and nothing done about it, Dual was worse than the better single antenna; evened out, clearly better.
+**Levels.** Since rade_c `35461ec` (Run 2B weights) librade levels each antenna itself, over +-20 dB, and weighs them by what they receive, so a dead
+or noisy antenna no longer costs Dual its lock. Matching the antennas matters much less than it did; leave Link AGC on. The first version
+(Run 1, rade_c `bb8078a`) needs its own receiver as well as its weights: to go back, check out commit `815be3ca` here and run
+`RADE_DIV_REV=bb8078a tools/rade/build_rade_div.sh`.
 
 The test harness takes `set dec=single|dual|both` and `set single=old|pr50`. A Capture with an antenna per ear also writes `_ears48.wav`
 (both antennas as Dual got them) and `_comb8.wav` (the combined signal as Single got it). `tools/rade/build_rade.sh` goes back to
@@ -63,11 +64,10 @@ plain rade_c.
 lock, where to listen, and what may explain a poor Dual. See [docs/rade/logging.md](docs/rade/logging.md) section 10.
 
 **Scoring V2 decoders.** `tools/rade/score/score_v2.py` puts the same signals through the old weights, PR #50, the two-antenna decoder in
-librade and any training run's checkpoint (needs rade_c's training environment, which it only reads):
+librade and any training run's checkpoint (needs rade_c's training environment, which it only reads). A checkpoint must be trained for the receiver librade was built with: Run 1's and 2A's are not:
 
 ```
-C=../rade_c/build
-tools/rade/score/score_v2.py sim --dual run1=$C/diversity_run1/checkpoint_best.pth    # simulated channel: WER, ESTOI, feature loss
+tools/rade/score/score_v2.py sim --dual NAME=CHECKPOINT.pth                           # simulated channel: WER, ESTOI, feature loss
 tools/rade/score/score_v2.py sim --gain2 -12 [--level equal]                          # antenna gains nobody matched [or two slow AGCs]
 tools/rade/score/score_v2.py air rade-captures/*_ears48.wav                           # off the air: sync, callsign, Whisper's confidence
 tools/rade/score/score_v2.py air --level equal captures/*.divc                        # raw recordings, which had no AGC

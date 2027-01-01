@@ -152,6 +152,11 @@ cut.rxf["lvl1_db"][cut.rxf["t"] < T0 + 26] = np.nan
 co = ch.chain_overs(cut)
 check("pair: the dual is judged only for the time it was running, and apart for the time it had one antenna", [x["pair"] for x in co] == [False, True, True]
       and all(x["dual"]["good"] > 0.98 for x in co[1:]) and [math.isnan(x["lvl1"]) for x in co[1:]] == [True, False], [(x["pair"], round(x["t_start"] - T0, 1)) for x in co])
+for w2, says in ((0.02, "little for the dual to gain"), (0.5, "50 % of the say")):
+    new = ld.load_run(pd)                                        # the same over from the receiver that weighs the antennas itself
+    new.rxf["div_w2"] = np.where(new.rxf["dual"] == 1, w2, np.nan)
+    why = " ".join(ch.reasons(new, ch.chain_overs(new)[0]))
+    check("pair: the newer receiver's reasons go by the weight it gave (%.2f)" % w2, says in why and "averages" not in why, why)
 pr.events = [e for e in pr.events if e[1] != "call_bits"]; pr.chain_cache = {}
 check("pair: no call, no figure, but the lock times", ch.chain_overs(pr)[0]["dual"]["good"] is None and abs(ch.chain_overs(pr)[0]["single"]["lock"] - 29.98) < 0.1)
 

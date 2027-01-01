@@ -31,7 +31,7 @@ check(a != b and all(os.path.exists(os.path.join(work, x + ".tar.gz")) for x in 
 print("run 1 (V2: 6 s in sync, a call at -3.5 dB, 4 s with no lock, 2 s keyed)")
 rx = table(a, "rx.csv")
 rf = table(a, "rx_full.csv")
-check(len(rf) > 10 * len(rx) and any(x["sync"] == "0" for x in rf) and all(len(x) == 23 and None not in x and None not in x.values() for x in rf), "rx_full.csv: every call, in sync or not (%d rows, %d in rx.csv)" % (len(rf), len(rx)))
+check(len(rf) > 10 * len(rx) and any(x["sync"] == "0" for x in rf) and all(len(x) == 27 and None not in x and None not in x.values() for x in rf), "rx_full.csv: every call, in sync or not (%d rows, %d in rx.csv)" % (len(rf), len(rx)))
 check(all(x["delta_hat"] != "" for x in rf), "...with the V2 statistics for a V2 run")
 check(10 <= len(rx) <= 14, "receive samples: %d rows for 6 s in sync (2 a second)" % len(rx))
 check(all(abs(float(x["t"]) - float(y["t"]) - 0.5) < 0.2 for x, y in zip(rx[1:], rx)), "...half a second apart")
@@ -64,14 +64,14 @@ check(len(ov) == 1 and ov[0]["call"] == "G4ABC" and ov[0]["call_snr"] == "" and 
 rx = table(b, "rx.csv")
 check(rx and all(x["delta_hat"] == "" and x["gain"] == "" for x in rx), "V1 rows have no V2 columns")
 check(not table(b, "tx.csv") and not table(b, "tx_overs.csv"), "no transmit rows when nothing was keyed")
-check(all(len(x) == 23 and None not in x and None not in x.values() for x in table(b, "rx_full.csv")), "V1 rows of rx_full.csv have every column, the V2 ones blank")
+check(all(len(x) == 27 and None not in x and None not in x.values() for x in table(b, "rx_full.csv")), "V1 rows of rx_full.csv have every column, the V2 ones blank")
 c = out["third"]
 print("run 3 (V2, both receivers: the single in lock for 4 s, the dual for 2 s)")
 rf = table(c, "rx_full.csv")
 s, d = [x for x in rf if x["dual"] == "0"], [x for x in rf if x["dual"] == "1"]
 check(len(s) == 100 and len(d) == 100, "rx_full.csv: a row from each, told apart (%d, %d)" % (len(s), len(d)))
-check(s[0]["sym"] == "0.90" and s[0]["sym_old"] == "-0.80" and s[0]["lvl1_db"] == "" and s[0]["agc1_db"] == "" and s[0]["diff"] == "", "the single's: both sets of weights' symbols, nothing about the antennas")
-check([d[0][k] for k in ("sym", "sym_old", "lvl1_db", "lvl2_db", "ant1_snr", "ant2_snr", "agc1_db", "agc2_db", "diff")] == ["1.00", "", "-20.0", "-23.0", "4.0", "-12.0", "31.0", "45.0", "0.25"], "the dual's: levels, SNRs and AGC gains of both antennas")
+check(s[0]["sym"] == "0.90" and s[0]["sym_old"] == "-0.80" and s[0]["lvl1_db"] == "" and s[0]["agc1_db"] == "" and s[0]["diff"] == "" and s[0]["div_w2"] == "", "the single's: both sets of weights' symbols, nothing about the antennas")
+check([d[0][k] for k in ("sym", "sym_old", "lvl1_db", "lvl2_db", "ant1_snr", "ant2_snr", "agc1_db", "agc2_db", "diff", "div_w2", "mvdr1", "mvdr2", "gain2")] == ["1.00", "", "-20.0", "-23.0", "4.0", "-12.0", "31.0", "45.0", "0.25", "0.100", "0.900", "0.200", "1.500"], "the dual's: levels, SNRs and AGC gains of both antennas, and its own weights")
 rx = table(c, "rx.csv")
 n = [sum(x["dual"] == k for x in rx) for k in "01"]
 check(7 <= n[0] <= 9 and 4 <= n[1] <= 5 and all(abs(float(x["snr_mean"]) - (1 if x["dual"] == "1" else 3)) < 0.01 for x in rx), "rx.csv: each receiver averaged on its own (%d, %d rows)" % tuple(n))
