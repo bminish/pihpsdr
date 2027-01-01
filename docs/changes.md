@@ -44,6 +44,7 @@ Numbering is shared across the branches (see above). None of these commits carri
 | LC-080 | Fix | The split's teardown switches the second ear off while it is still fed (no more 100 ms WDSP timeouts, ~215 ms GTK stall, unflushed channel); diversity off takes the split down first | `aaa8e246` | [binaural/README.md](binaural/README.md) | Not checked on the radio |
 | LC-081 | Fix | Unlinking the AGCs lets a waiting ear go instead of stalling for the rendezvous timeout; both ears submitted before either spectrum is drawn | `0f85d95a` | [binaural/README.md](binaural/README.md) | Unlink measured on the radio (debug build); `test/binaural` |
 | LC-086 (part) | Fix | Our engine applies its weight only in Sum, Null and Best; run in Manual, Floor or NNR for Balance ATT or a capture it no longer overwrites the weight in use. The guard only: LC-086's WDSP mode and panel stay on `devtest/everything` | `697aed9f` | [binaural/README.md](binaural/README.md) | `test_modes_live`. Not run on the radio |
+| [LC-091](changes/lc-rade.md#lc-091) | Fix | The RADE window on the panadapter (and LSB/USB in the menu) follows RX1's passband when our engine is not running: in WDSP's Floor and NNR it stayed on the USB side of an inverted RADE passband. Display only | this commit, from `0aba9f54` on `devel/wdsp220` | [lc-rade.md](changes/lc-rade.md#lc-091) | `test_rade`. Not run on the radio |
 
 ### Deferred and dropped
 
