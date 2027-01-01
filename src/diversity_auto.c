@@ -1003,8 +1003,30 @@ void diversity_auto_set_hold(int on) {
   //
 }
 
+//
+// Which side of the tuned carrier a passband is on: +1 above, -1 below, 0
+// when it straddles it (AM, SAM, FM, DSB) and says nothing.
+//
+static int div_passband_side(int low, int high) {
+  const double mid = 0.5 * ((double)low + (double)high);
+
+  if (mid >  0.5 * RADE_CORR_FLO) { return  1; }
+
+  if (mid < -0.5 * RADE_CORR_FLO) { return -1; }
+
+  return 0;
+}
+
+//
+// Taken from the passband as it is now, not from div_rade_side: only our
+// engine updates that, and in WDSP's modes it does not run, so the overlay
+// stayed on the USB side of an inverted RADE passband. The engine's answer
+// is for a passband that does not say.
+//
 int div_rade_side_get(void) {
-  return div_rade_side;
+  const RECEIVER *rx = receiver[0];
+  const int side = (rx != NULL) ? div_passband_side(rx->filter_low, rx->filter_high) : 0;
+  return (side != 0) ? side : div_rade_side;
 }
 
 static void div_reset_stats(void) {
@@ -1350,13 +1372,7 @@ static void div_manual_window(const struct div_context *ctx, double *lo, double 
 // called.
 //
 static int div_rade_side_expected(const struct div_context *ctx) {
-  const double mid = 0.5 * ((double)ctx->filter_low + (double)ctx->filter_high);
-
-  if (mid >  0.5 * RADE_CORR_FLO) { return  1; }
-
-  if (mid < -0.5 * RADE_CORR_FLO) { return -1; }
-
-  return 0;
+  return div_passband_side(ctx->filter_low, ctx->filter_high);
 }
 
 //
@@ -4503,7 +4519,7 @@ void diversity_auto_get_status(DIV_STATUS *st) {
   st->occ_valid       = div_auto_occ_valid;
   st->rade_locked     = rade_corr_locked;
   st->rade_confirming = rade_corr_confirming;
-  st->rade_side       = div_rade_side;
+  st->rade_side       = div_rade_side_get();
   st->binhz           = div_auto_binhz;
   st->coherence       = div_auto_coherence;
   st->carrier         = div_auto_carrier;

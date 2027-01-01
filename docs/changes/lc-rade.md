@@ -281,3 +281,26 @@ stock 2.0k preset is left as shipped. A reshaped 2.0k was tried and
 dropped because its button would still read "2.0k": the title is
 compiled in and is also the props key. The 1.5k preset (750 to 2250 Hz)
 cuts the lowest carrier at its centre.
+
+<a id="lc-091"></a>
+
+## LC-091 — The RADE window was drawn on the wrong side of the dial when our engine was not running
+
+**Problem.** Reported 2026-12-31: in RADE the shaded window was on the wrong side for V1, and for V2 only with Invert ticked.
+The overlay takes its side from `div_rade_side`, which only our engine's thread writes. In WDSP's modes (Floor, NNR, and
+WDSP on the `devtest` branches) that thread does not run, so the value stayed where it was last, USB from the start. V1 is
+inverted below 10 MHz and V2 is not, hence the pattern. It dates from our engine no longer running in those modes, not from
+the filter-edge fixes.
+
+**Change.** `div_rade_side_get()` works the side out from RX1's passband as it is now. The engine's own value is used only
+when the passband straddles the dial (AM, SAM, FM, DSB). The menu's LSB/USB text and the status sent to a client use the same
+function. Display only: the correlators already took their side from the passband.
+
+**Checks.** `test/diversity/test_rade` sets each WDSP mode, V1 (and V2 on `feature/rade-native`), on both sides, with the engine off: wrong side without
+the change, right with it. Not run on the radio.
+
+**Not changed.** In WDSP's modes the overlay still shades the RADE band, though WDSP ignores our reference and works from the
+RX filter.
+
+**On this branch.** From `feature/rade-native` (`9c990b05`), without the RADE V2 cases: there is no V2 reference here. `TEST`
+and dl1ycf still have the fault, for V1 in Floor and NNR.
