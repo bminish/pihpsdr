@@ -138,6 +138,9 @@ one bit in each 40 ms frame, out of the same network and the same signal as the 
 (`call_bits` event), and each receiver's errors can be counted: *frames right* = (right - wrong) / sent, over all the time either had the signal. 1 is perfect, lost lock is 0, guessing about 0.15.
 It needs a station that sends its call and a stretch of 4.5 s or more; otherwise there is only the time in lock. It measures decoding, not sound: **how well it follows what the ear says has not been checked**.
 
+**Dual's SNR** changed with rade_c `7df95c0` (built here 2027-01-01, 23:08 UTC): it is now that of the best of antenna 1, antenna 2 and both, 0.7 to 1 dB higher on the same recordings. Do not
+compare it with older logs.
+
 **The dual's own weights** (from rade_c `35461ec`, 2027-01-01): `div_w2` is antenna 2's share, 0 to 1, in lock and timing (antenna 1 has the rest); `mvdr1`, `mvdr2` the size of each antenna's
 weight in the combiner; `gain2` librade's gain for antenna 2 (`gain` is antenna 1's). A run without these columns is from the first two-antenna receiver (`bb8078a`, Run 1 weights).
 

@@ -68,7 +68,7 @@ So Dual decoded less with both antennas than with the better one alone. Fed the 
 decoder's weights. librade weighs the antennas by quality when it looks for a signal, but an antenna with only noise still gets a share; that this is the cause is likely, not shown.
 Its confidence on those frames stays lower than Single's (0.57 against 0.68) even then.
 
-## Results (rade_c `35461ec`)
+## Results (rade_c `35461ec`, before the fixes below)
 
 The two-antenna decoder (Run 2B) against the single one (PR #50) on the two antennas added with one weight, as Diversity Sum does in principle. ESTOI is intelligibility, 0 to 1.
 +1 dB with 2 voices, -2 dB with one:
@@ -92,7 +92,76 @@ Word errors show no sure difference in any of the four runs. So:
 
 The single decoder's signal here comes from a stand-in, not from our Diversity engine, and the noise is white and separate on each antenna.
 
+## Later the same night: 1892 kHz, stations at 109 and 568 km
+
+`hf-20270101-night.npz`: 33 overs of 7 s or more, 13 minutes, from 20:47 to 22:55 UTC (5 recordings). A test set like the other; do not train on it.
+
+In the two recordings from 22:43 (values are means over time):
+
+| | 109 km, 10 overs | 568 km, 12 overs |
+|---|---|---|
+| Spread | 0.94 ms | 1.05 ms |
+| Fades alike on both antennas | 0.30 | 0.53 |
+| Antennas' phase differs over the band by | 33 deg | 21 deg |
+| Deep fade: one weight / a weight per carrier | 5.1 % / 2.3 % | 4.9 % / 2.4 % |
+
+**The near station is a likely NVIS path.** On nearly every over antenna 2 has a weaker arrival (6 to 19 %) 2.2 to 2.5 ms *before* the strongest, and another 2.6 to 2.9 ms after it.
+Ground wave, one hop and two hops at 109 km from a virtual height of 390 to 430 km would be 2.3 to 2.5 and 2.6 to 2.9 ms apart. The far station mostly has two
+arrivals, 2.5 to 2.8 ms apart; one and two hops at 568 km give 2.3 to 2.6 ms from the same height. Two geometries agree on one height; the ionosphere was not measured.
+The antennas fade least alike on the near station, which is where a second antenna should help most.
+
+### Candidate for later: a change of transmit antenna
+
+`20270101-225553_1892kHz_RADE-V2` (22:55:53 UTC, 9.6 minutes, the same two stations, decoder Dual; `_ears48` and `_comb8` are there). **Not scored and in no set yet.** The operator of the far
+station changed transmit antenna part way. Level at the receiver before the AGC, from the log (relative dB, antenna 1, 10 s medians):
+
+| | to 289 s | 336 to 347 s | from 408 s |
+|---|---|---|---|
+| Far station | -71 to -78 | -78 | -83 to -88 |
+| Near station | -81 to -86 | | -76 to -86 |
+
+The far station is about 12 dB down from 408 s and the near one is not, so it is the antenna and not the band. The change is between 289 and 408 s; on which side of it the short over at 336 s lies cannot be told.
+The second arrival is as strong as the first in the last long over (506 s: 43 % and 45 %, against 64 to 85 % for the first before), but the share of late energy varied from 5 to 54 %
+within the earlier overs too, so a change of multipath is suggested, not shown. Fading is no clearer. Useful later as one path at two levels.
+
+## The newer rade_c (`7df95c0`) against `35461ec`
+
+Two fixes to the receiver: for long echoes (`ede18cb`, both decoders; see [librade-long-echo-sync.md](librade-long-echo-sync.md)) and for a weak second antenna (`91c1ca1`, Dual).
+
+| | Old | New |
+|---|---|---|
+| Gaps of under 3 s in the speech, 21 recordings: Single | 118 | 84 |
+| the same, Dual | 124 | 96 |
+| Speech decoded, Dual | 3468 s | 3514 s |
+| Threshold station of 20:10, Dual (Single: 135 s) | 98 s | 124 s |
+| Simulated, -5 dB and antenna 2 7 dB worse: Dual in sync (Single: 79 %) | 67 % | 76 % |
+| False locks in an hour of noise | 0 | 0 |
+
+ESTOI, new less old, same voices and paths [95 %]:
+
+| | Dual | Single |
+|---|---|---|
+| +1 dB, `hf-20270101` (86 trials) | 0.000 [-0.003, +0.002] | 0.000 |
+| +1 dB, 11 overs of tonight (44) | **-0.011 [-0.024, -0.001]** | +0.008 [0.000, +0.021] |
+| -2 dB, antenna 2 7 dB worse (43) | +0.006 [-0.006, +0.022] | +0.001 |
+| -5 dB, antenna 2 7 dB worse (43) | +0.040 [-0.001, +0.083] | +0.003 |
+
+So it holds lock better and the speech is otherwise the same, but for one small loss for Dual on tonight's paths, just outside chance and not explained. With a much poorer second antenna Dual is still
+worse than Single (-0.024 at -2 dB, -0.052 at -5 dB): the lost sync is mostly cured, the decoding is not.
+
+**Turn-arounds.** Bad seconds in the first 3 s of an over, 36 starts in three recordings of 1892 kHz:
+
+| | Old | New |
+|---|---|---|
+| Dual, end-of-over frame received (27) | 0.47 | 0.46 |
+| Dual, not received (9) | 0.34 | 0.67 |
+| Single, received (24) | 0.23 | 0.31 |
+| Single, not received (12) | 0.28 | 0.23 |
+
+The end-of-over frame resets the receiver, so on good signals the fix's longer hold (1.2 s) costs nothing. Without it Dual may start 0.3 s later; 9 starts are too few to be sure.
+
 ## Open
 
-1. Dual's loss of sync on a weak signal with a poor second antenna: reproduce it at lower SNR, then try leaving a hopeless antenna out of the search (in rade_c).
+1. Dual with a weak signal and a much poorer second antenna: still worse than Single after `91c1ca1`, now in the decoding and not in the sync. For training.
 2. A further training run: unequal antennas at low SNR, and echoes of 1.2 to 2 ms spread, out to 8 ms. Test on this set, train on others.
+3. The recording with the change of transmit antenna, above: to be taken in.

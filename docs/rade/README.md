@@ -115,6 +115,7 @@ Keeping these small and rebasing onto upstream: [upstreaming.md](upstreaming.md)
 | [findings.md](findings.md) | measured results, thresholds, open items |
 | [upstreaming.md](upstreaming.md) | patch layers and the upstream check |
 | [paths.md](paths.md) | the echoes in a V2 recording, measured on each antenna; the set of measured paths to test decoders on |
+| [librade-long-echo-sync.md](librade-long-echo-sync.md) | review of rade_c's fix for lost sync on long echoes |
 | [logging.md](logging.md) | what the parameter log holds |
 | [librade-frame-sync.md](librade-frame-sync.md) | for rade_c: V2 stays on the wrong half of the symbol pair for many seconds after lost samples; measurements and a proposed change |
 | [filtering.md](filtering.md), [filter-lab.md](filter-lab.md) | passband and WDSP filter measurements |
