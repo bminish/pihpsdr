@@ -377,11 +377,11 @@ Client/server sessions are not tested in this round (deferred).
 6. On-air A first (if sync fails, nothing else about the null can be trusted), then B to I.
 
 
-## WDSP fixes since 2.2.0 (looked up 2026-12-29)
+## WDSP fixes since 2.2.0 (looked up 2026-12-29, again 2027-01-01: nothing new released)
 
 **None released.** TAPR's repository is still at `92e842f` (2.2.0, 2026-12-15), the version we have.
 Compared file by file (whitespace ignored, the generated tables included), `wdsp/` differed from it only by
-dl1ycf's two build helpers, now that NR4 is gone; LC-089 is now the one other difference. Thetis'
+dl1ycf's two build helpers, now that NR4 is gone; LC-089 and LC-092 are now the other differences. Thetis'
 development branch took 2.2.0 on 2026-12-23 and has not changed WDSP since; its copy is the same.
 
 Five 2.2.0 bugs were reported to TAPR on 2026-12-24 from another program (AetherSDR), each with a small
@@ -391,7 +391,7 @@ suggested patch; none is answered or taken by TAPR yet
 | Issue | Fault | Here |
 |---|---|---|
 | **11** | An equaliser point at 0 Hz makes `eq_impulse()` divide 0 by 0: every output sample is NaN | **Reachable, reproduced against our `libwdsp.a`, RX and TX; fixed here, LC-089** (below) |
-| **12** | ANF or ANR already on when a channel starts with a Low Latency (minimum-phase) filter: the filter diverges | **Reproduced, as bad as reported**: about 11 times the normal output in the first second at 2048 taps (6 times at 8192), and ANF still lets most of the tone through after 26 s (2.8 against 0.5 when it works; 3.5 with ANF off). ANR recovers. Not with Linear Phase, and not when ANF / ANR is switched on while receiving. In piHPSDR that is a start with ANF or ANR saved on and Low Latency chosen; other channel restarts were not tried. AGC was off in this test. Not fixed; the report has a one-line suggestion for each, not tried here |
+| **12** | **Fixed here 2027-01-01, [LC-092](changes/lc-engine.md#lc-092).** ANF or ANR already on when a channel starts with a Low Latency (minimum-phase) filter: the filter diverges | **Reproduced, as bad as reported**: about 11 times the normal output in the first second at 2048 taps (6 times at 8192), and ANF still lets most of the tone through after 26 s (2.8 against 0.5 when it works; 3.5 with ANF off). ANR recovers. Not with Linear Phase, and not when ANF / ANR is switched on while receiving. In piHPSDR that is a start with ANF or ANR saved on and Low Latency chosen; other channel restarts were not tried. AGC was off in this test. The report's one-line suggestion for each is what LC-092 applies |
 | 14 | Restarting a channel that is no longer fed waits 100 ms | Known here; LC-080 (`feature/diversity-binaural`) avoids it for the ear split. The patch adds an option we would have to call |
 | 15 | Every filter keeps a minimum-phase workspace, used or not (13.6 MB each at 8192 taps), planned slowly without wisdom | Memory and first-start time only; of interest on a Pi. Not measured here |
 | 13 | A PureSignal thread still busy 5 s into closing the TX channel uses freed memory | Only at exit, with a stalled disk. Ignore |

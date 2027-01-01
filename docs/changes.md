@@ -38,8 +38,9 @@ On `devel/wdsp220` (WDSP 2.20 work, plan in [wdsp220-plan.md](wdsp220-plan.md)):
 | LC-077 | Fix | CW filter edits (cut, IF shift, IF width) no longer add the side tone offset again on every step, which moved the passband away from the signal whichever way the encoder was turned | `c8d87024`, from `24411c1e` on `feature/rade-native` | The filter part only; the rest of LC-077 is for the ear split, which is not here | Checked on the radio on `devtest/everything` (2026-11-11), not on this branch |
 | (no number) | Fix | WDSP's Floor and NNR: estimator 0's passband is RX1's filter plus the CTUN, RIT and CW offset, and RX2 no longer overwrites it. Interim: [open-items.md](changes/open-items.md) has what is left | `1aef5647`, from `83699623` on `devtest/everything` | The code is upstream's, so for dl1ycf too | Builds; no test covers it. Not run on the radio |
 | [LC-091](changes/lc-rade.md#lc-091) | Fix | The RADE window on the panadapter (and LSB/USB in the menu) follows RX1's passband when our engine is not running: in WDSP's Floor and NNR it stayed on the USB side of an inverted RADE passband. Display only | `0aba9f54`, from `9c990b05` on `feature/rade-native` | Still to go to `TEST` and dl1ycf | `test_rade`. Not run on the radio |
+| [LC-092](changes/lc-engine.md#lc-092) | Fix | WDSP: ANF or ANR already on when a channel starts with a Low Latency filter no longer gives a loud burst, and ANF notches afterwards | `978ec0f3` | From TAPR issue 12; drop it when a WDSP release has a fix. `TEST` and dl1ycf have the fault | `test_lms_start` (LT-047). Not run on the radio |
 
-The next change takes **LC-092**, the next tooling entry **LT-047** (numbering is shared with the experimental branches, see above).
+The next change takes **LC-093**, the next tooling entry **LT-048** (numbering is shared with the experimental branches, see above).
 
 ### Deferred and dropped
 
