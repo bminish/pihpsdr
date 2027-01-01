@@ -130,7 +130,8 @@ void xanr (ANR a, int position)
 				y += a->w[j] * a->d[idx];
 				sigma += a->d[idx] * a->d[idx];
 			}
-			inv_sigp = 1.0 / (sigma + 1e-30);
+			// the current sample bounds the first steps after a start, when the window is still empty (TAPR issue 12)
+			inv_sigp = 1.0 / (sigma + a->d[a->in_idx] * a->d[a->in_idx] + 1e-30);
 			error = a->d[a->in_idx] - y;
 
 			a->out_buff[2 * i + 0] = y;
