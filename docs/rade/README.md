@@ -115,6 +115,7 @@ Keeping these small and rebasing onto upstream: [upstreaming.md](upstreaming.md)
 | [findings.md](findings.md) | measured results, thresholds, open items |
 | [upstreaming.md](upstreaming.md) | patch layers and the upstream check |
 | [logging.md](logging.md) | what the parameter log holds |
+| [librade-frame-sync.md](librade-frame-sync.md) | for rade_c: V2 stays on the wrong half of the symbol pair for many seconds after lost samples; measurements and a proposed change |
 | [filtering.md](filtering.md), [filter-lab.md](filter-lab.md) | passband and WDSP filter measurements |
 | [v2-test-report-review.md](v2-test-report-review.md) | David Rowe's V2 test report (2026-11-21) against our measurements: where we match, what to revisit (latency, TX level, PA, V2 AGC, verification) |
 | [wdsp-review.md](wdsp-review.md) | how we use WDSP checked against its guide (2.1.1, updated for 2.2.0): `dsp_size`, the single RX filter, AGC, TX chain |

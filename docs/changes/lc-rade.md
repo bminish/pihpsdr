@@ -487,6 +487,35 @@ RX filter.
 **Where it has to go.** V1's overlay is older than this branch, so `TEST`, `devel/wdsp220` and dl1ycf have it for V1 in Floor
 and NNR. `devtest/everything` and `devtest/Joker` get it by merging this branch.
 
+<a id="lc-092"></a>
+
+## LC-092 — RADE V2: garbage speech for seconds after the ear split went up or down
+
+**Problem.** Seen on 40 m, 2027-01-01 17:40:55: after changing from Dual to Single, Single stayed in lock at about 10 dB and gave garbage for
+10 s, on a signal a fresh decoder read perfectly. A V2 frame is a pair of OFDM symbols. Changing between the WDSP receiver's
+output, the combined signal and the two antennas loses some samples; librade stays in lock over the gap, and if an odd number of symbols
+went it is then on the wrong half of every pair, which it takes many seconds to notice ([librade-frame-sync.md](../rade/librade-frame-sync.md)). 3 of that
+day's 12 changes had a long bad spell (5, 8 and 10 s). It also made a switch to Single an unfair comparison. The SNR cannot show it: it is measured before the decoder.
+
+**Change.** `src/rade_native.c`: `push_in()` is told where the samples come from; when that changes, the path's worker opens librade afresh from
+that place (`path_fresh()`) and finds its lock again. Both decoders; the vocoder and the callsign decoder carry on. Between Dual and Both
+nothing changes source, so nothing restarts. In the RADE window the SYNC line now begins with *Single* or *Dual*, the decoder its figures
+belong to (Dual in Both); only with the two-antenna librade and V2.
+
+**Checks.** `test_rx_engine --pair --single-at T --lose N` (LT-047) on `20270101-173327`, four places, seconds of bad symbols in the 23 s after the change:
+
+| Lost (OFDM symbols) | Before | After |
+|---|---|---|
+| 0 | 1.0, 0.5, 0.5, 0.5 | 0.5, 0.5, 0.5, 0.5 |
+| 1 | 15.5, 1.0, 0.5, 9.5 | 1.0, 0.5, 0.5, 0.5 |
+| 2 | 1.0, 0.5, 0.5, 0.5 | 0.5, 0.5, 0.5, 0.5 |
+| 3 | 15.0, 1.0, 0.5, 10.0 | 0.5, 0.5, 0.5, 0.5 |
+
+Without a change of source the speech is bit-identical to before (30 s, Dual and Both). Valgrind clean over a change. **Not run on the radio; the
+label not looked at on screen.**
+
+**Not covered.** Samples lost without a change of source (network loss, a sample-rate change): that is librade's to mend.
+
 <a id="lc-070"></a>
 ## LC-070 — RADE and the operator's controls: leave on a mode request, follow the waveform, close on a second call
 

@@ -11,6 +11,8 @@
  *
  * --pair: the input has both antennas (float32 I Q I Q, a capture's _ears48.wav) and goes in as with an antenna per ear, the
  * single decoder getting the two added together. Out: left ear, right ear.
+ * --single-at T: with --pair, at T s the operator goes to Single and the ear split comes down: the two antennas' sum from there on, by
+ * rade_native_rx_block(). --lose N: N samples (48 kHz) are lost doing it; 960 is one OFDM symbol, half a V2 frame.
  * --log: writes the parameter log, as the program does, to rade-logs/ in the current directory (rows carry the clock: use --speed 1).
  */
 #include <stdio.h>
@@ -54,6 +56,8 @@ int main(int argc, char **argv) {
   int wf = RADE_NATIVE_V1, invert = 0, i = 1;
   double speed = 8.0;
   const char *capdir = NULL;
+  double single_at = -1.0;
+  long lose = 0;
   for (; i < argc && argv[i][0] == '-'; i++) {
     if (!strcmp(argv[i], "--v2")) wf = RADE_NATIVE_V2;
     else if (!strcmp(argv[i], "--invert")) invert = 1;
@@ -70,6 +74,8 @@ int main(int argc, char **argv) {
       if (rade_native_get_listen() != want) { fprintf(stderr, "this librade has no two-antenna decoder\n"); return 1; }
       chans = 2;
     } else if (!strcmp(argv[i], "--log")) { logging = 1; }
+    else if (!strcmp(argv[i], "--single-at")) { single_at = atof(argv[++i]); }
+    else if (!strcmp(argv[i], "--lose")) { lose = atol(argv[++i]); }
     else if (!strcmp(argv[i], "--pair")) { pair = 1; chans = 2; }
   }
   if (argc - i != 2) { fprintf(stderr, "usage: test_rx_engine [opts] in.f32 out.wav\n"); return 1; }
@@ -109,9 +115,20 @@ int main(int argc, char **argv) {
       for (int c = 0; c < 4; c++) { e[c / 2][2 * k + c % 2] = in[4 * (p + k) + c]; }
       for (int c = 0; c < 2; c++) { comb[2 * k + c] = e[0][2 * k + c] + e[1][2 * k + c]; }
     }
-    rade_native_rx_combined(comb, 1024, 48000, 0.0, invert);
-    for (int c = 0; c < 2; c++) { rade_native_rx_ear(c, e[c], 1024, invert, 1.0); }
-    for (int k = 0; k < 1024; k++) { buf[2 * k] = e[0][2 * k]; buf[2 * k + 1] = e[1][2 * k]; }
+    if (single_at >= 0.0 && p >= single_at * 48000.0) {
+      if (rade_native_get_listen() != RADE_LISTEN_SINGLE) {
+        rade_native_set_listen(RADE_LISTEN_SINGLE);
+        printf("single from %.2f s, %ld samples lost\n", p / 48000.0, lose);
+        p += lose - 1024;                                // the loop adds 1024
+        continue;
+      }
+      memcpy(buf, comb, sizeof buf);
+      rade_native_rx_block(buf, 1024, invert, 1.0);
+    } else {
+      rade_native_rx_combined(comb, 1024, 48000, 0.0, invert);
+      for (int c = 0; c < 2; c++) { rade_native_rx_ear(c, e[c], 1024, invert, 1.0); }
+      for (int k = 0; k < 1024; k++) { buf[2 * k] = e[0][2 * k]; buf[2 * k + 1] = e[1][2 * k]; }
+    }
     PUT();
     if (p % (1024 * 12) == 0) { calls(); }
     usleep((useconds_t)(1024.0 / 48000.0 * 1e6 / speed));

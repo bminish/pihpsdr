@@ -1228,13 +1228,15 @@ static int update_cb(gpointer arg) {
     // V2's tuning indicator (librade's rade_mistune()): a signal 31 to about 94 Hz off is seen but cannot be locked; the
     // offset field says which way to move the dial. Its sign is the offset's, so it maps to the dial as Track's does.
     int tune = st.sync ? 0 : st.mistune * vfo_mode_sign();
+    // with two receivers to choose from, whose figures these are: the dual's in Dual and in Both
+    const char *who = st.waveform != RADE_NATIVE_V2 || !rade_native_dual_available() ? "" : st.dual ? "Dual    " : "Single  ";
     if (st.sync) {
-      snprintf(text, sizeof text, "SYNC    %6.1f dB %+7.1f Hz  u%-3lu o%-3lu", st.snr_db, st.foff_hz, st.underruns, st.overruns);
+      snprintf(text, sizeof text, "%sSYNC    %6.1f dB %+7.1f Hz  u%-3lu o%-3lu", who, st.snr_db, st.foff_hz, st.underruns, st.overruns);
     } else if (tune != 0) {
-      snprintf(text, sizeof text, "NO SYNC    --.- dB  %s  u%-3lu o%-3lu", tune > 0 ? "TUNE UP  " : "TUNE DOWN", st.underruns,
+      snprintf(text, sizeof text, "%sNO SYNC    --.- dB  %s  u%-3lu o%-3lu", who, tune > 0 ? "TUNE UP  " : "TUNE DOWN", st.underruns,
                st.overruns);
     } else {
-      snprintf(text, sizeof text, "NO SYNC    --.- dB    --.- Hz  u%-3lu o%-3lu", st.underruns, st.overruns);
+      snprintf(text, sizeof text, "%sNO SYNC    --.- dB    --.- Hz  u%-3lu o%-3lu", who, st.underruns, st.overruns);
     }
   }
   gtk_label_set_text(GTK_LABEL(status_label), text);
@@ -1311,8 +1313,8 @@ void rade_native_menu(GtkWidget *parent) {
   gtk_grid_attach(GTK_GRID(grid), edge_label, 0, row++, 6, 1);
   status_label = gtk_label_new("-");
   gtk_widget_set_halign(status_label, GTK_ALIGN_START);
-  fixed_label(status_label, 48, 1);
-  gtk_widget_set_tooltip_text(status_label, "Lock, SNR (dB in 3 kHz) and frequency offset; u and o count speech underruns and input overruns.\n"
+  fixed_label(status_label, 52, 1);
+  gtk_widget_set_tooltip_text(status_label, "Lock, SNR (dB in 3 kHz) and frequency offset, of the V2 decoder named (Dual in Both); u and o count speech underruns and input overruns.\n"
                                             "V2 only: TUNE UP or TUNE DOWN in place of the offset means a RADE V2 signal is there but "
                                             "too far off frequency to lock (roughly 31 to 94 Hz): move the dial that way.");
   gtk_grid_attach(GTK_GRID(grid), status_label, 0, row, 5, 1);

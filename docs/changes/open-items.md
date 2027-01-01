@@ -2,7 +2,7 @@
 
 Part of the local-change register: [changes.md](../changes.md).
 
-Outstanding work comes first (as of 2026-12-29), then what is closed. Nothing here is a local change waiting to be written: LC-059 to LC-063 are in `upstream/TEST` (`30b327e2`); what is left is decisions that are the owner's, work to port or measure, and the client/server faults we are not touching yet.
+Outstanding work comes first (as of 2027-01-01), then what is closed. Nothing here is a local change waiting to be written: LC-059 to LC-063 are in `upstream/TEST` (`30b327e2`); what is left is decisions that are the owner's, work to port or measure, and the client/server faults we are not touching yet.
 
 ## Outstanding
 
@@ -36,6 +36,10 @@ Outstanding work comes first (as of 2026-12-29), then what is closed. Nothing he
   - The lock rule misses 3 weak captures and locks on 2 AM-broadcast recordings; time to lock is 17 to 23 s on the weak ones.
   - Not measured: detection with a strong tone inside a V2 signal, real EMC, the Pi's CPU, the V2 menu row and overlay on screen, the log lines' text.
   - Auto-detecting V1 against V2: Stage 0 is done (the prefix detectors do not cross-lock; the V1 pilot locks late on 2 of 23 V2 captures; 3 of 102 non-RADE captures lock for the V1 pilot or V2 prefix); switching is untested. Plan and results in [diversity-rade-auto.md](../diversity-rade-auto.md). Stage 1 comes after the on-air V2 evaluation.
+- [ ] Ear split with Link AGC on: an occasional slow key-down (found 2027-01-01, transmit review of the RADE V2 dual decoder). Normally 20 to 50 ms; 5 of about 370 keyings took 110 to 140 ms against `hpsdrsim` (Protocol 2), so the over starts about 0.1 s late. None in about 100 keyings in Single or about 150 with Link AGC off. Seen with RADE off too (1 in 250), so it belongs to the split, not to RADE; RADE in Dual or Both now has the split up and can meet it. The transmitted signal is not affected. Cause not found; suspected: one of the two linked channels misses its flush and `wait_turnoff()` (`wdsp/channel.c`) runs into its 100 ms timeout.
+- [ ] LC-092 (V2 decoder restarted when the ear split goes up or down) to be tried on the radio: change between Dual and Single on a steady signal; the speech should be back within about a second.
+- [ ] librade's V2 frame sync takes up to 26 s to notice that it is on the wrong half of the symbol pair: written up with measurements and a proposed change for rade_c in [librade-frame-sync.md](../rade/librade-frame-sync.md). To be taken to rade_c; nothing changed there.
+- [ ] RADE V2 Dual or Both with duplex on Protocol 2 (2027-01-01, from reading the code, **not tested**): receive is expected to be silent while transmitting, because only RX1 is fed then and the paired feeding waits for RX2. Single is not affected.
 - [ ] Open from the 24 Hz tier (T-019/T-020): Carrier (six AM captures only), fast fades, Null against a real interferer, 96, 384 and 768 kHz, finer bins for narrow-tone digital modes.
 - [ ] Pi: run the functional suite on the CM5 (needs `libopus-dev`, now in the bundle's check).
 - [ ] Pi, only if wanted: vectorise RADE V1's decimator (3.0x faster, 0.7 % of a core at 192 kHz); FFTW wisdom for dl1ycf.

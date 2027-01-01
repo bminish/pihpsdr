@@ -191,6 +191,7 @@ static const struct { const char *name; int ch, rate; long ring; } XCAP[2] = {
 
 typedef struct {
   struct rade *r;                        // NULL: not running
+  int flags;                             // what it was opened with
   pthread_t thread;
   int run;
   RADE_COMP *in_ring, *in2_ring;         // in2: the second antenna, dual only
@@ -208,7 +209,19 @@ typedef struct {
   char last_call[40];
   int log_was;                           // the parameter log: in sync at the last row, -1 no row yet
   long log_next;
+  int src;                               // where the input comes from (SRC_*), 0: nothing yet
+  int fresh;                             // the input was broken off at fresh_at: start librade afresh from there
+  long fresh_at;
 } path_t;
+
+//
+// Where a path's input comes from. Going from one to another (the ear split up or down) loses some samples. A V2 frame is a pair of OFDM
+// symbols, and librade, which stays in lock over so short a gap, takes many seconds to notice that it is now on the wrong half of the
+// pair: good SNR, and garbage for speech. So it is started afresh instead and finds its lock again.
+//
+#define SRC_BLOCK      1                 // rade_native_rx_block()
+#define SRC_COMBINED   2                 // rade_native_rx_combined()
+#define SRC_EARS       3                 // rade_native_rx_ear()
 
 static struct {
   int waveform, user_invert;
@@ -416,6 +429,28 @@ static void store_speech(path_t *p, const float *pcm, const float *pcm_old, int 
 }
 
 //
+// Start p's librade afresh at the place where its input was broken off. Returns the samples left out. Called from p's own worker with E.mx
+// held; let go while librade is opened, so that the receiver thread does not wait for it. The vocoder and the callsign decoder carry on.
+//
+static long path_fresh(path_t *p) {
+  p->fresh = 0;
+  const int flags = p->flags;
+  pthread_mutex_unlock(&E.mx);
+  struct rade *r = rade_open("", flags);
+  pthread_mutex_lock(&E.mx);
+  if (!r) { return 0; }                  // as before, then: it finds its way in time
+  struct rade *old = p->r;
+  p->r = r;
+  rade_close(old);
+  const long skip = p->fresh_at > p->in_r ? p->fresh_at - p->in_r : 0;
+  p->in_r += skip;
+  p->sync = 0;
+  if (p == primary()) { E.st.sync = 0; E.st.mistune = 0; }
+  E.lag_ok = E.lag_n = 0;
+  return skip;
+}
+
+//
 // The worker, one for each path: librade at 8 kHz in, FARGAN speech at 16 kHz out.
 //
 static void *worker(void *arg) {
@@ -442,6 +477,11 @@ static void *worker(void *arg) {
   long v2_last_pos = -1;                                         // input position of the last symbol fed
   pthread_mutex_lock(&E.mx);
   while (p->run) {
+    if (p->fresh) {
+      consumed += path_fresh(p);
+      r = p->r;
+      continue;
+    }
     int nin = rade_nin(r);
     if (p->in_w - p->in_r < nin) {
       pthread_cond_wait(&E.cv, &E.mx);
@@ -916,6 +956,7 @@ static int path_start(int which) {
   if (which == PATH_DUAL) { q.in2_ring = calloc(IN_RING, sizeof(RADE_COMP)); }
   else if (E.waveform == RADE_NATIVE_V2 && rade_native_dec_available()) { q.old_ring = calloc(OUT_RING, sizeof(float)); }
   if (E.waveform == RADE_NATIVE_V2 && rade_native_dual_available()) { q.feat = calloc(FEAT_RING, sizeof *q.feat); }
+  q.flags = flags;
   q.run = 1;
   q.log_was = -1;
   pthread_mutex_lock(&E.mx);
@@ -1626,9 +1667,13 @@ void rade_native_get_status(rade_native_status_t *st) {
   pthread_mutex_unlock(&E.mx);
 }
 
-// Queue 8 kHz samples for a path (b: the second antenna). Called with E.mx held.
-static void push_in(path_t *p, const RADE_COMP *a, const RADE_COMP *b, int n) {
+// Queue 8 kHz samples from src for a path (b: the second antenna). Called with E.mx held.
+static void push_in(path_t *p, int src, const RADE_COMP *a, const RADE_COMP *b, int n) {
   if (!p->r) { return; }
+  if (src != p->src) {
+    if (p->src != 0) { p->fresh = 1; p->fresh_at = p->in_w; }
+    p->src = src;
+  }
   if (p->in_w - p->in_r + n > IN_RING) {
     if (p == primary()) { E.st.overruns += n; }
     return;
@@ -1742,8 +1787,8 @@ void rade_native_rx_block(double *buf, int n, int invert, double gain) {
       n8++;
     }
   }
-  push_in(&E.p[PATH_SINGLE], out8, NULL, n8);
-  push_in(&E.p[PATH_DUAL], out8, out8, n8);       // no second antenna just now: the dual decoder gets this one twice
+  push_in(&E.p[PATH_SINGLE], SRC_BLOCK, out8, NULL, n8);
+  push_in(&E.p[PATH_DUAL], SRC_BLOCK, out8, out8, n8);       // no second antenna just now: the dual decoder gets this one twice
   // 2. speech out
   speech_out(buf, n, gain);
   if (C.active) { cap_push_speech(buf, n); }
@@ -1780,7 +1825,7 @@ void rade_native_rx_ear(int ear, double *buf, int n, int invert, double gain) {
       RADE_COMP a[1024 / DEC + 2], b[1024 / DEC + 2];
       if (E.ears) {
         const int n8 = rade_pair_process(E.ears, E.ear0, buf, n, 0.0, rade_native_conjugate(invert), (rade_pair_c *)a, (rade_pair_c *)b);
-        push_in(&E.p[PATH_DUAL], a, b, n8);
+        push_in(&E.p[PATH_DUAL], SRC_EARS, a, b, n8);
       }
       if (C.active) {
         float f[4 * 1024];
@@ -1813,7 +1858,7 @@ void rade_native_rx_combined(const double *iq, int n, int rate, double offset, i
     RADE_COMP a[n / DEC + 2], b[n / DEC + 2];
     if (E.comb) {
       const int n8 = rade_pair_process(E.comb, iq, NULL, n, offset, rade_native_conjugate(invert), (rade_pair_c *)a, (rade_pair_c *)b);
-      push_in(&E.p[PATH_SINGLE], a, NULL, n8);
+      push_in(&E.p[PATH_SINGLE], SRC_COMBINED, a, NULL, n8);
       if (C.active) { ring_put(C.x[CAP_COMB].ring, XCAP[CAP_COMB].ring, &C.x[CAP_COMB].w, C.x[CAP_COMB].r, a, 8L * n8); }
     }
   }
