@@ -36,6 +36,7 @@
 #include "rade_eoo_text.h"
 #include "rade_v2_text.h"
 #include "rade_native.h"
+#include "rade_pair.h"
 #include "rade_native_log.h"
 
 double rade_native_centre(int waveform) {
@@ -169,22 +170,61 @@ static struct {
   long dropped;                          // bytes lost to a full ring
   double t0;
   pthread_t thread;
+  struct { FILE *f; uint8_t *ring; long w, r; uint32_t bytes; } x[2];   // CAP_EARS, CAP_COMB: opened by the writer when data comes
 } C;
+
+#define CAP_EARS 0                         // both antennas as the dual decoder's front end gets them: float32, 4 channels (I Q I Q), 48 kHz
+#define CAP_COMB 1                         // the combined signal as the single decoder got it meanwhile: float32 I Q, 8 kHz
+static const struct { const char *name; int ch, rate; long ring; } XCAP[2] = {
+  { "ears48", 4, 48000, 1 << 23 }, { "comb8", 2, 8000, 1 << 20 }
+};
+
+//
+// One receiver: its own librade, input and speech queues and worker thread. The single one takes one signal and decodes it with one
+// or two sets of weights; the dual one takes both antennas (rade_rx_diversity()).
+//
+#define PATH_SINGLE    0
+#define PATH_DUAL      1
+#define FRAME          160               // 16 kHz samples of speech per feature frame (LPCNET_FRAME_SIZE)
+#define FEAT_RING      256               // feature frames kept to line the two paths up
+#define FEAT_CMP       18                // the cepstrum: what is compared
+
+typedef struct {
+  struct rade *r;                        // NULL: not running
+  pthread_t thread;
+  int run;
+  RADE_COMP *in_ring, *in2_ring;         // in2: the second antenna, dual only
+  float *out_ring;                       // speech; for the single from the weights in librade
+  float *old_ring;                       // the same frames from the old weights, NULL when there is no second decoder
+  float (*feat)[FEAT_CMP];               // by speech frame number (out_w / FRAME)
+  long in_w, in_r, out_w, out_r;         // counts, never wrapped
+  int playing;
+  int sync;
+  float snr_db;
+  float snr_ema, foff_last;              // last in-sync values, for the call log
+  int snr_n;                             // in-sync SNR estimates behind snr_ema (0: none, the value means nothing)
+  long nosync;                           // 8 kHz samples since sync was last seen
+  double last_call_t;
+  char last_call[40];
+  int log_was;                           // the parameter log: in sync at the last row, -1 no row yet
+  long log_next;
+} path_t;
 
 static struct {
   int waveform, user_invert;
-  struct rade *r;
-  int nin_max, nfeat;
-  pthread_t thread;
+  path_t p[2];                           // PATH_SINGLE, PATH_DUAL
   int running;
   pthread_mutex_t mx;
   pthread_cond_t cv;
-  RADE_COMP *in_ring;
-  float *out_ring;                       // speech from the decoder in librade (the retrained weights, "new")
-  float *old_ring;                       // the same frames from the old weights, NULL when there is no second decoder
-  long in_w, in_r, out_w, out_r;         // counts, never wrapped
-  int playing;
   long prebuffer;
+  // the antenna-per-ear feed (rade_native_rx_ear(), rade_native_rx_combined())
+  rade_pair_t *ears, *comb;
+  int comb_rate, ears_up;
+  double ear0[2 * 1024], right[1024];    // the first ear's block, and the speech for the second ear, held for its pass
+  int ear0_n, right_n;
+  // the two paths' speech lined up: frame f of the single is frame f + lag of the dual
+  long lag, lag_cand;
+  int lag_ok, lag_n;
   // receiver-thread DSP state
   double dec_h[DEC_TAPS], int_h[INT_TAPS];
   double hist_i[DEC_TAPS], hist_q[DEC_TAPS];
@@ -193,22 +233,19 @@ static struct {
   double ihist[2][INT_TAPS / INT];       // left, right
   int ihist_pos, int_phase;
   double ybuf[2][INT];
-  double old_mix[2];                     // how much of each ear is the old decoder, 0 .. 1, ramped to avoid a click
+  double dual_mix[2], old_mix;           // how much of each ear is the dual decoder, and of the single the old weights: 0 .. 1, ramped to avoid a click
   // status
   rade_native_status_t st;
-  float snr_ema, foff_last;              // last in-sync values, for the call log
-  int snr_n;                             // in-sync SNR estimates behind snr_ema (0: none, the value means nothing)
-  long nosync;                           // 8 kHz samples since sync was last seen
-  rade_native_call_t calls[16];
-  int ncalls;
-  double last_call_t;
-  char last_call[40];
+  rade_native_call_t calls[2][16];       // the primary's; the single's while the dual is primary
+  int ncalls[2];
 } E = { .mx = PTHREAD_MUTEX_INITIALIZER, .cv = PTHREAD_COND_INITIALIZER };
 
-static void cap_row(long consumed, int nout);
+static void cap_row(const path_t *p, long consumed, int nout);
 
-// Which V2 decoder is heard (RADE_DEC_*). Both run all the time, on the same latents, so a change is heard at once.
-static int v2_dec = RADE_DEC_NEW;
+// What is heard (RADE_LISTEN_*), and which weights the single decoder's speech comes from (RADE_SINGLE_*). Both sets run all the time, on the
+// same latents, so that change is heard at once.
+static int listen = RADE_LISTEN_SINGLE;
+static int single = RADE_SINGLE_NEW;
 
 int rade_native_dec_available(void) {
 #ifdef RADE_HAVE_V2_OLD_DECODER
@@ -218,13 +255,32 @@ int rade_native_dec_available(void) {
 #endif
 }
 
-int rade_native_get_dec(void) { return v2_dec; }
+int rade_native_dual_available(void) {
+#ifdef RADE_RX_DIVERSITY
+  return 1;
+#else
+  return 0;
+#endif
+}
 
-void rade_native_set_dec(int dec) {
-  if (dec < RADE_DEC_NEW || dec > RADE_DEC_BOTH || !rade_native_dec_available()) { dec = RADE_DEC_NEW; }
+int rade_native_get_single(void) { return single; }
+
+void rade_native_set_single(int which) {
+  if (which != RADE_SINGLE_OLD || !rade_native_dec_available()) { which = RADE_SINGLE_NEW; }
   pthread_mutex_lock(&E.mx);
-  v2_dec = dec;
+  single = which;
   pthread_mutex_unlock(&E.mx);
+}
+
+int rade_native_get_listen(void) { return listen; }
+
+int rade_native_wants_ears(void) {
+  return E.waveform == RADE_NATIVE_V2 && listen != RADE_LISTEN_SINGLE;
+}
+
+// The path the status, the callsign, the log and the capture's statistics come from
+static path_t *primary(void) {
+  return &E.p[E.p[PATH_DUAL].r != NULL ? PATH_DUAL : PATH_SINGLE];
 }
 
 static void design_filters(void) {
@@ -283,17 +339,95 @@ static int vocoder_run(vocoder_t *v, float *feat, int nout, float *pcm, int max)
 }
 
 //
-// The worker: librade at 8 kHz in, FARGAN speech at 16 kHz out.
+// Line the two paths up. They decode the same transmitted frames, but each finds its lock in its own time and their signals come through
+// different filters, so the same speech is at different places in their queues, always a whole number of modem frames (four feature
+// frames) apart. The lag is the one at which the features agree over the last second and a half or so; it has to stand clear of the other lags (it does not in a
+// pause) and be found three times running. Called with E.mx held, after either path has written.
+//
+static void find_lag(void) {
+  const path_t *a = &E.p[PATH_SINGLE], *b = &E.p[PATH_DUAL];
+  enum { SPAN = 24, WIN = 120 };
+  if (!a->feat || !b->feat || !a->sync || !b->sync) { E.lag_n = 0; return; }
+  const long aw = a->out_w / FRAME, bw = b->out_w / FRAME;
+  double err[2 * SPAN + 1], sum = 0.0;
+  int best = -1;
+  for (int k = 0; k <= 2 * SPAN; k++) {
+    const long lag = bw - aw + 4 * (k - SPAN);
+    const long end = aw < bw - lag ? aw : bw - lag;
+    const long lo = aw > bw - lag ? aw - FEAT_RING : bw - lag - FEAT_RING;     // the oldest frame both rings still hold
+    if (end - WIN < 0 || end - WIN + lag < 0 || end - WIN < lo) { E.lag_n = 0; return; }
+    double e = 0.0;
+    for (long f = end - WIN; f < end; f++) {
+      const float *x = a->feat[f % FEAT_RING], *y = b->feat[(f + lag) % FEAT_RING];
+      for (int i = 0; i < FEAT_CMP; i++) { e += (x[i] - y[i]) * (x[i] - y[i]); }
+    }
+    err[k] = e;
+    sum += e;
+    if (best < 0 || e < err[best]) { best = k; }
+  }
+  if (err[best] > 0.5 * sum / (2 * SPAN + 1)) { E.lag_n = 0; return; }
+  const long lag = bw - aw + 4 * (best - SPAN);
+  E.lag_n = lag == E.lag_cand ? E.lag_n + 1 : 1;
+  E.lag_cand = lag;
+  if (E.lag_n >= 3) { E.lag = lag; E.lag_ok = 1; }
+}
+
+//
+// How far apart the two paths' speech is just now: rms difference of the cepstra over the last modem frame both have, NaN when they are not
+// known to be lined up (one has no lock, or a pause). Near 0 they sound the same. It does not say which is right. Called with E.mx held.
+//
+static float path_diff(void) {
+  const path_t *a = &E.p[PATH_SINGLE], *b = &E.p[PATH_DUAL];
+  if (!a->feat || !b->feat || E.lag_n < 3) { return NAN; }
+  const long aw = a->out_w / FRAME, bw = b->out_w / FRAME - E.lag, end = aw < bw ? aw : bw;
+  double e = 0.0;
+  for (long f = end - 4; f < end; f++) {
+    const float *x = a->feat[f % FEAT_RING], *y = b->feat[(f + E.lag) % FEAT_RING];
+    for (int i = 0; i < FEAT_CMP; i++) { e += (x[i] - y[i]) * (x[i] - y[i]); }
+  }
+  return (float)sqrt(e / (4 * FEAT_CMP));
+}
+
+// A call decoded by p, for the caller to take. Called with E.mx held.
+static void put_call(const path_t *p, const char *call, double t) {
+  const int q = p == primary() ? 0 : 1;
+  if (E.ncalls[q] >= 16) { return; }
+  rade_native_call_t *c = &E.calls[q][E.ncalls[q]++];
+  snprintf(c->call, sizeof c->call, "%s", call);
+  c->t_unix = t;
+  c->snr_db = p->snr_ema;
+  c->snr_valid = p->snr_n > 0;
+  c->foff_hz = p->foff_last;
+  c->waveform = E.waveform;
+  c->dual = p == &E.p[PATH_DUAL];
+}
+
+// Queue npcm samples of speech, made from the last npcm / FRAME of the feature frames. Called with E.mx held.
+static void store_speech(path_t *p, const float *pcm, const float *pcm_old, int npcm, const float *feat, int nout) {
+  if (npcm <= 0) { return; }
+  const int nf = npcm / FRAME, skip = nout / NB_TOTAL_FEATURES - nf;
+  for (int i = 0; p->feat && i < nf; i++) {
+    memcpy(p->feat[(p->out_w / FRAME + i) % FEAT_RING], &feat[(skip + i) * NB_TOTAL_FEATURES], sizeof(float) * FEAT_CMP);
+  }
+  for (int i = 0; i < npcm; i++) { p->out_ring[(p->out_w + i) % OUT_RING] = pcm[i]; }
+  if (p->old_ring && pcm_old) { for (int i = 0; i < npcm; i++) { p->old_ring[(p->out_w + i) % OUT_RING] = pcm_old[i]; } }
+  p->out_w += npcm;
+  if (p->feat) { find_lag(); }
+}
+
+//
+// The worker, one for each path: librade at 8 kHz in, FARGAN speech at 16 kHz out.
 //
 static void *worker(void *arg) {
-  struct rade *r = E.r;
-  int nmax = E.nin_max, nfeat = E.nfeat, neoo = rade_n_eoo_bits(r);
-  RADE_COMP *blk = malloc(sizeof(RADE_COMP) * nmax);
+  path_t *p = arg;
+  struct rade *r = p->r;
+  int nmax = rade_nin_max(r), nfeat = rade_n_features_in_out(r), neoo = rade_n_eoo_bits(r);
+  RADE_COMP *blk = malloc(sizeof(RADE_COMP) * nmax), *blk2 = malloc(sizeof(RADE_COMP) * nmax);
   float *feat = malloc(sizeof(float) * nfeat);
   float *eoo = malloc(sizeof(float) * (neoo > 0 ? neoo : 1));
   long consumed = 0;
   // the second vocoder gets a frame whenever the first does, so the two outputs are always the same length and in step
-  vocoder_t *voc = malloc(sizeof *voc), *voc_old = E.old_ring ? malloc(sizeof *voc_old) : NULL;
+  vocoder_t *voc = malloc(sizeof *voc), *voc_old = p->old_ring ? malloc(sizeof *voc_old) : NULL;
   vocoder_init(voc);
   if (voc_old) { vocoder_init(voc_old); }
 #ifdef RADE_HAVE_V2_OLD_DECODER
@@ -301,28 +435,43 @@ static void *worker(void *arg) {
 #endif
   rade_v2_text_rx_t *vrx = E.waveform == RADE_NATIVE_V2 ? malloc(sizeof *vrx) : NULL;   // the V2 callsign decoder
   if (vrx) { rade_v2_text_rx_init(vrx); }
+#ifdef RADE_HAVE_V2_ANT_SNR
+  float rho[2] = { -1.0f, -1.0f };
+#endif
   char v2_cur[40] = "";                                          // the call of the reception in progress
   long v2_last_pos = -1;                                         // input position of the last symbol fed
   pthread_mutex_lock(&E.mx);
-  while (E.running) {
+  while (p->run) {
     int nin = rade_nin(r);
-    if (E.in_w - E.in_r < nin) {
+    if (p->in_w - p->in_r < nin) {
       pthread_cond_wait(&E.cv, &E.mx);
       continue;
     }
-    for (int i = 0; i < nin; i++) { blk[i] = E.in_ring[(E.in_r + i) % IN_RING]; }
-    E.in_r += nin;
+    for (int i = 0; i < nin; i++) { blk[i] = p->in_ring[(p->in_r + i) % IN_RING]; }
+    if (p->in2_ring) { for (int i = 0; i < nin; i++) { blk2[i] = p->in2_ring[(p->in_r + i) % IN_RING]; } }
+    p->in_r += nin;
     consumed += nin;
     pthread_mutex_unlock(&E.mx);
     int has_eoo = 0;
+#ifdef RADE_RX_DIVERSITY
+    int nout = p->in2_ring ? rade_rx_diversity(r, feat, &has_eoo, NULL, blk, blk2) : rade_rx(r, feat, &has_eoo, neoo > 0 ? eoo : NULL, blk);
+#else
     int nout = rade_rx(r, feat, &has_eoo, neoo > 0 ? eoo : NULL, blk);
+#endif
     float data_symbol = rade_rx_get_data_symbol(r);
+    const float sym = nout > 0 && vrx ? data_symbol : NAN;
+    float sym_old = NAN;
 #ifdef RADE_HAVE_V2_OLD_DECODER
     if (voc_old && nout > 0) {
       float old_symbol = 0.0f;
       rade_rx_get_v2_old(r, feat_old, &old_symbol);
-      if (v2_dec == RADE_DEC_OLD) { data_symbol = old_symbol; }   // the callsign too comes from the decoder in use (Both: the new one)
+      sym_old = old_symbol;
+      if (single == RADE_SINGLE_OLD) { data_symbol = old_symbol; }   // the callsign too comes from the weights in use
     }
+#endif
+    float ant_snr[2] = { NAN, NAN };
+#ifdef RADE_HAVE_V2_ANT_SNR
+    if (p->in2_ring && !rade_rx_get_ant_snr(r, rho, ant_snr)) { rho[0] = rho[1] = -1.0f; }
 #endif
     char v2_call[RADE_V2_TEXT_MAXCHARS + 1];
     int v2_got = 0;
@@ -333,44 +482,45 @@ static void *worker(void *arg) {
       v2_last_pos = consumed;
       int resets = vrx->resets;
       v2_got = rade_v2_text_rx_feed(vrx, data_symbol, gap > 0 ? (int)gap : 0, v2_call);
-      if (vrx->resets != resets) { E.last_call[0] = 0; v2_cur[0] = 0; }   // a new reception: its call is reported again
+      if (vrx->resets != resets) { p->last_call[0] = 0; v2_cur[0] = 0; }   // a new reception: its call is reported again
       if (v2_got) { snprintf(v2_cur, sizeof v2_cur, "%s", v2_call); }
     }
     float pcm[LPCNET_FRAME_SIZE * 16];
     const int max = (int)(sizeof pcm / sizeof pcm[0]);
     int npcm = vocoder_run(voc, feat, nout, pcm, max);
-#ifdef RADE_HAVE_V2_OLD_DECODER
     float pcm_old[LPCNET_FRAME_SIZE * 16];
+#ifdef RADE_HAVE_V2_OLD_DECODER
     if (voc_old) { vocoder_run(voc_old, feat_old, nout, pcm_old, max); }
 #endif
     pthread_mutex_lock(&E.mx);
-    E.st.blocks++;
-    E.st.sync = rade_sync(r);
-    if (vrx) { snprintf(E.st.rx_call, sizeof E.st.rx_call, "%s", vrx->holding ? "" : v2_cur); }
-    E.st.snr_db = rade_snrdB_3k_est(r);
-    E.st.foff_hz = rade_freq_offset(r);
-    E.st.mistune = rade_mistune(r);
-    if (E.st.sync) {
-      // a new reception (sync back after 1.5 s without) starts the average afresh; an estimate with no lock is never used
-      E.snr_ema = E.snr_n == 0 ? E.st.snr_db : 0.9f * E.snr_ema + 0.1f * E.st.snr_db;
-      if (E.snr_n < 1000000) { E.snr_n++; }
-      E.foff_last = E.st.foff_hz;
-      E.nosync = 0;
-    } else {
-      E.nosync += nin;
-      if (E.nosync > 12000) { E.snr_n = 0; }
+    p->sync = rade_sync(r);
+    p->snr_db = rade_snrdB_3k_est(r);
+    store_speech(p, pcm, voc_old ? pcm_old : NULL, npcm, feat, nout);
+    const float foff = rade_freq_offset(r);
+    const int is_primary = p == primary();
+    if (is_primary) {
+      E.st.blocks++;
+      E.st.sync = p->sync;
+      if (vrx) { snprintf(E.st.rx_call, sizeof E.st.rx_call, "%s", vrx->holding ? "" : v2_cur); }
+      E.st.snr_db = p->snr_db;
+      E.st.foff_hz = foff;
+      E.st.mistune = rade_mistune(r);
     }
-    if (v2_got && E.st.sync) {
+    if (p->sync) {
+      // a new reception (sync back after 1.5 s without) starts the average afresh; an estimate with no lock is never used
+      p->snr_ema = p->snr_n == 0 ? p->snr_db : 0.9f * p->snr_ema + 0.1f * p->snr_db;
+      if (p->snr_n < 1000000) { p->snr_n++; }
+      p->foff_last = foff;
+      p->nosync = 0;
+    } else {
+      p->nosync += nin;
+      if (p->nosync > 12000) { p->snr_n = 0; }
+    }
+    if (v2_got && p->sync) {
       // the call arrives once per pass through the sender's cycle; it is passed on when it is new in this reception
-      if (strcmp(v2_call, E.last_call) != 0 && E.ncalls < 16) {
-        rade_native_call_t *c = &E.calls[E.ncalls++];
-        snprintf(c->call, sizeof c->call, "%s", v2_call);
-        c->t_unix = (double)time(NULL);
-        c->snr_db = E.snr_ema;
-        c->snr_valid = E.snr_n > 0;
-        c->foff_hz = E.foff_last;
-        c->waveform = E.waveform;
-        snprintf(E.last_call, sizeof E.last_call, "%s", v2_call);
+      if (strcmp(v2_call, p->last_call) != 0) {
+        put_call(p, v2_call, (double)time(NULL));
+        snprintf(p->last_call, sizeof p->last_call, "%s", v2_call);
       }
     }
     if (has_eoo && neoo > 0) {
@@ -379,47 +529,34 @@ static void *worker(void *arg) {
         double t = (double)time(NULL);
         // every call decoded is passed on, even the same one again; only the same frame flagged twice
         // within a second is taken for one
-        if (strcmp(call, E.last_call) != 0 || t - E.last_call_t >= 1.0) {
-          if (E.ncalls < 16) {
-            rade_native_call_t *c = &E.calls[E.ncalls++];
-            snprintf(c->call, sizeof c->call, "%s", call);
-            c->t_unix = t;
-            c->snr_db = E.snr_ema;
-            c->snr_valid = E.snr_n > 0;
-            c->foff_hz = E.foff_last;
-            c->waveform = E.waveform;
-          }
-          snprintf(E.last_call, sizeof E.last_call, "%s", call);
+        if (strcmp(call, p->last_call) != 0 || t - p->last_call_t >= 1.0) {
+          put_call(p, call, t);
+          snprintf(p->last_call, sizeof p->last_call, "%s", call);
         }
-        E.last_call_t = t;
+        p->last_call_t = t;
       }
     }
-    if (C.active) { cap_row(consumed, nout); }
-    // Parameter log: with a lock every call is logged; without one, the change to it and then one row a second (nothing happens in
+    if (C.active && is_primary) { cap_row(p, consumed, nout); }
+    // Parameter log, a row from each receiver that is running: with a lock every call is logged; without one, the change to it and then one row a second (nothing happens in
     // between that is worth a row: the SNR and offset are not measurements without a lock)
-    static int log_prev_sync = -1;
-    static long log_nosync_next = 0;
-    int log_it = 1;
-    if (!E.st.sync && log_prev_sync == 0 && consumed < log_nosync_next) { log_it = 0; }
-    if (!E.st.sync && (log_prev_sync != 0 || consumed >= log_nosync_next)) { log_nosync_next = consumed + 8000; }
-    log_prev_sync = E.st.sync ? 1 : 0;
+    const int log_it = p->sync || p->log_was != 0 || consumed >= p->log_next;
+    if (!p->sync && log_it) { p->log_next = consumed + 8000; }
+    p->log_was = p->sync ? 1 : 0;
     if (log_it && rade_log_active()) {
       struct rade_stats rs;
       rade_get_stats(r, &rs);
-      rade_log_rx_t lr = { .rx_pos = consumed, .sync = E.st.sync, .eoo = has_eoo != 0, .nout = nout, .snr_db = E.st.snr_db,
-                           .foff_hz = E.st.foff_hz, .delta_hat = rs.delta_hat, .est_foff = rs.freq_offset,
-                           .gain = rs.gain, .snr_est = rs.snr_est, .in_fill = E.in_w - E.in_r,
-                           .out_fill = E.out_w - E.out_r, .underruns = E.st.underruns, .overruns = E.st.overruns };
+      const int dual = p == &E.p[PATH_DUAL];
+      rade_log_rx_t lr = { .rx_pos = consumed, .sync = p->sync, .eoo = has_eoo != 0, .nout = nout, .snr_db = p->snr_db,
+                           .foff_hz = foff, .dual = dual, .second = !is_primary, .sym = sym, .sym_old = sym_old,
+                           .lvl = { NAN, NAN }, .ant_snr = { ant_snr[0], ant_snr[1] }, .diff = dual ? path_diff() : NAN, .delta_hat = rs.delta_hat, .est_foff = rs.freq_offset,
+                           .gain = rs.gain, .snr_est = rs.snr_est, .in_fill = p->in_w - p->in_r,
+                           .out_fill = p->out_w - p->out_r, .underruns = E.st.underruns, .overruns = E.st.overruns };
+      if (dual && E.ears_up && E.ears) { rade_pair_levels(E.ears, lr.lvl); } else { lr.ant_snr[0] = lr.ant_snr[1] = NAN; }
       rade_log_rx(&lr);
     }
-    for (int i = 0; i < npcm; i++) { E.out_ring[(E.out_w + i) % OUT_RING] = pcm[i]; }
-#ifdef RADE_HAVE_V2_OLD_DECODER
-    if (voc_old) { for (int i = 0; i < npcm; i++) { E.old_ring[(E.out_w + i) % OUT_RING] = pcm_old[i]; } }
-#endif
-    E.out_w += npcm;
   }
   pthread_mutex_unlock(&E.mx);
-  free(blk); free(feat); free(eoo); free(vrx); free(voc); free(voc_old);
+  free(blk); free(blk2); free(feat); free(eoo); free(vrx); free(voc); free(voc_old);
 #ifdef RADE_HAVE_V2_OLD_DECODER
   free(feat_old);
 #endif
@@ -485,12 +622,12 @@ static void cap_push_speech(const double *buf, int n) {
 }
 
 // called with E.mx held, from the worker
-static void cap_row(long consumed, int nout) {
+static void cap_row(const path_t *p, long consumed, int nout) {
   struct rade_stats rs;
-  rade_get_stats(E.r, &rs);
+  rade_get_stats(p->r, &rs);
   fprintf(C.csv, "%.4f,%ld,%d,%.2f,%.2f,%d,%ld,%ld,%lu,%lu,%.2f,%.2f,%.2f,%.2f\n",
           consumed / 8000.0, C.pos48, E.st.sync, E.st.snr_db, E.st.foff_hz, nout,
-          E.in_w - E.in_r, E.out_w - E.out_r, E.st.underruns, E.st.overruns,
+          p->in_w - p->in_r, p->out_w - p->out_r, E.st.underruns, E.st.overruns,
           rs.delta_hat, rs.freq_offset, rs.gain, rs.snr_est);
 }
 
@@ -563,8 +700,29 @@ static void drain_tx(void) {
   if (C.micf) { wav_header(C.micf, 1, 1, 16000, 16, C.mic_bytes); fflush(C.micf); }
 }
 
+static void drain_extra(void) {
+  static uint8_t tmp[1 << 16];
+  for (int k = 0; k < 2; k++) {
+    for (;;) {
+      pthread_mutex_lock(&E.mx);
+      long n = take(C.x[k].ring, XCAP[k].ring, &C.x[k].r, C.x[k].w, tmp, sizeof tmp);
+      pthread_mutex_unlock(&E.mx);
+      if (n > 0 && !C.x[k].f) {
+        char path[1024];
+        snprintf(path, sizeof path, "%s_%s.wav", C.stem, XCAP[k].name);
+        C.x[k].f = fopen(path, "wb");
+        if (C.x[k].f) { wav_header(C.x[k].f, 3, XCAP[k].ch, XCAP[k].rate, 32, 0); }
+      }
+      if (n > 0 && C.x[k].f) { fwrite(tmp, 1, n, C.x[k].f); C.x[k].bytes += n; }
+      if (n < (long)sizeof tmp) { break; }
+    }
+    if (C.x[k].f) { wav_header(C.x[k].f, 3, XCAP[k].ch, XCAP[k].rate, 32, C.x[k].bytes); fflush(C.x[k].f); }
+  }
+}
+
 static void drain(int final) {
   drain_tx();
+  drain_extra();
   static uint8_t tmp[1 << 16];
   for (;;) {
     long n;
@@ -645,6 +803,12 @@ int rade_native_capture_start(const char *dir, const char *stem, const char *met
   C.txt_idx = malloc(sizeof(long) * CAP_TXT_MAX);
   C.txt_n = C.txt_samples = 0;
   C.txf = C.micf = NULL;
+  for (int k = 0; k < 2; k++) {
+    C.x[k].f = NULL;
+    C.x[k].ring = malloc(XCAP[k].ring);
+    C.x[k].w = C.x[k].r = 0;
+    C.x[k].bytes = 0;
+  }
   C.pos48 = 0; C.dropped = 0;
   C.t0 = now_sec();
   C.run = 1;
@@ -691,6 +855,11 @@ void rade_native_capture_stop(const char *end_meta) {
   if (C.txf) { fclose(C.txf); }
   if (C.micf) { fclose(C.micf); }
   C.iq = C.sp = C.csv = C.ev = C.txf = C.micf = NULL;
+  for (int k = 0; k < 2; k++) {
+    if (C.x[k].f) { fclose(C.x[k].f); C.x[k].f = NULL; }
+    free(C.x[k].ring);
+    C.x[k].ring = NULL;
+  }
   free(C.iq_ring); free(C.sp_ring); free(C.tx_ring); free(C.mic_ring);
   C.iq_ring = C.sp_ring = C.tx_ring = C.mic_ring = NULL;
 }
@@ -704,26 +873,78 @@ const char *rade_native_capture_stem(void) {
 void rade_native_capture_info(char *buf, size_t len) {
   if (!C.active) { snprintf(buf, len, "not capturing"); return; }
   snprintf(buf, len, "%s  %.0f s  %.1f MB%s", strrchr(C.stem, '/') ? strrchr(C.stem, '/') + 1 : C.stem,
-           now_sec() - C.t0, (C.iq_bytes + C.sp_bytes + C.tx_bytes + C.mic_bytes) / 1e6,
+           now_sec() - C.t0, ((double)C.iq_bytes + C.sp_bytes + C.tx_bytes + C.mic_bytes + C.x[0].bytes + C.x[1].bytes) / 1e6,
            C.dropped ? "  (DROPPED DATA)" : "");
 }
 
 static void tx_stop(void);
 
+static void path_stop(path_t *p) {
+  if (!p->r) { return; }
+  pthread_mutex_lock(&E.mx);
+  p->run = 0;
+  pthread_cond_broadcast(&E.cv);
+  pthread_mutex_unlock(&E.mx);
+  pthread_join(p->thread, NULL);
+  pthread_mutex_lock(&E.mx);
+  rade_close(p->r);
+  free(p->in_ring); free(p->in2_ring); free(p->out_ring); free(p->old_ring); free(p->feat);
+  memset(p, 0, sizeof *p);
+  E.lag_ok = E.lag_n = 0;
+  pthread_mutex_unlock(&E.mx);
+}
+
+static int path_start(int which) {
+  path_t q;
+  memset(&q, 0, sizeof q);
+  int flags = RADE_USE_C_ENCODER | RADE_USE_C_DECODER | RADE_VERBOSE_0;
+  if (E.waveform == RADE_NATIVE_V2) { flags |= RADE_MODE_V2; }
+#ifdef RADE_RX_DIVERSITY
+  if (which == PATH_DUAL) { flags |= RADE_RX_DIVERSITY; }
+#endif
+  q.r = rade_open("", flags);
+  if (!q.r) { return -1; }
+  q.in_ring = calloc(IN_RING, sizeof(RADE_COMP));
+  q.out_ring = calloc(OUT_RING, sizeof(float));
+  if (which == PATH_DUAL) { q.in2_ring = calloc(IN_RING, sizeof(RADE_COMP)); }
+  else if (E.waveform == RADE_NATIVE_V2 && rade_native_dec_available()) { q.old_ring = calloc(OUT_RING, sizeof(float)); }
+  if (E.waveform == RADE_NATIVE_V2 && rade_native_dual_available()) { q.feat = calloc(FEAT_RING, sizeof *q.feat); }
+  q.run = 1;
+  q.log_was = -1;
+  pthread_mutex_lock(&E.mx);
+  E.p[which] = q;
+  E.lag_ok = E.lag_n = 0;
+  pthread_create(&E.p[which].thread, NULL, worker, &E.p[which]);
+  pthread_mutex_unlock(&E.mx);
+  return 0;
+}
+
 static void engine_stop(void) {
   rade_native_capture_stop(NULL);
   tx_stop();
-  if (E.running) {
-    pthread_mutex_lock(&E.mx);
-    E.running = 0;
-    pthread_cond_broadcast(&E.cv);
-    pthread_mutex_unlock(&E.mx);
-    pthread_join(E.thread, NULL);
-  }
-  if (E.r) { rade_close(E.r); E.r = NULL; }
-  free(E.in_ring); E.in_ring = NULL;
-  free(E.out_ring); E.out_ring = NULL;
-  free(E.old_ring); E.old_ring = NULL;
+  pthread_mutex_lock(&E.mx);
+  E.running = 0;
+  pthread_mutex_unlock(&E.mx);
+  path_stop(&E.p[PATH_SINGLE]);
+  path_stop(&E.p[PATH_DUAL]);
+  rade_pair_close(E.ears); E.ears = NULL;
+  rade_pair_close(E.comb); E.comb = NULL;
+  E.comb_rate = 0;
+}
+
+//
+// The dual receiver runs only when it is listened to: it needs the two WDSP receivers on an antenna each (div_split_set(), which asks
+// rade_native_wants_ears()), and with Single chosen reception is exactly as it is without it.
+//
+void rade_native_set_listen(int what) {
+  if (what < RADE_LISTEN_SINGLE || what > RADE_LISTEN_BOTH || !rade_native_dual_available()) { what = RADE_LISTEN_SINGLE; }
+  pthread_mutex_lock(&E.mx);
+  listen = what;
+  const int run = E.running && E.waveform == RADE_NATIVE_V2;
+  pthread_mutex_unlock(&E.mx);
+  if (!run) { return; }
+  if (what == RADE_LISTEN_SINGLE) { path_stop(&E.p[PATH_DUAL]); }
+  else if (!E.p[PATH_DUAL].r) { path_start(PATH_DUAL); }
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -1352,54 +1573,128 @@ void rade_native_configure(int waveform, int user_invert) {
   engine_stop();
   E.waveform = 0;
   memset(&E.st, 0, sizeof E.st);
-  E.snr_ema = E.foff_last = 0.0f;
-  E.snr_n = 0; E.nosync = 0;
-  E.ncalls = 0;
-  E.last_call[0] = 0;
+  E.ncalls[0] = E.ncalls[1] = 0;
   if (waveform == 0) { return; }
   design_filters();
   static int inited = 0;
   if (!inited) { rade_initialize(); inited = 1; }
-  int flags = RADE_USE_C_ENCODER | RADE_USE_C_DECODER | RADE_VERBOSE_0;
-  if (waveform == RADE_NATIVE_V2) { flags |= RADE_MODE_V2; }
-  E.r = rade_open("", flags);
-  if (!E.r) { return; }
-  E.nin_max = rade_nin_max(E.r);
-  E.nfeat = rade_n_features_in_out(E.r);
-  E.in_ring = calloc(IN_RING, sizeof(RADE_COMP));
-  E.out_ring = calloc(OUT_RING, sizeof(float));
-  if (waveform == RADE_NATIVE_V2 && rade_native_dec_available()) { E.old_ring = calloc(OUT_RING, sizeof(float)); }
-  E.old_mix[0] = E.old_mix[1] = 0.0;
-  E.in_w = E.in_r = E.out_w = E.out_r = 0;
-  E.playing = 0;
+  E.dual_mix[0] = E.dual_mix[1] = E.old_mix = 0.0;
+  E.ear0_n = E.right_n = E.ears_up = 0;
   E.prebuffer = waveform == RADE_NATIVE_V2 ? PREBUFFER_V2 : PREBUFFER_V1;
   memset(E.hist_i, 0, sizeof E.hist_i); memset(E.hist_q, 0, sizeof E.hist_q);
   memset(E.ihist, 0, sizeof E.ihist);
   E.hist_pos = E.dec_phase = E.ihist_pos = E.int_phase = 0;
   E.pwr = 0.0;
   E.waveform = waveform;
+  if (path_start(PATH_SINGLE) != 0) { E.waveform = 0; return; }
+  if (waveform == RADE_NATIVE_V2 && listen != RADE_LISTEN_SINGLE) { path_start(PATH_DUAL); }
   E.st.waveform = waveform;
   E.running = 1;
-  pthread_create(&E.thread, NULL, worker, NULL);
 }
 
-int rade_native_call_pop(rade_native_call_t *c) {
+static int call_pop(int q, rade_native_call_t *c) {
   int got = 0;
   pthread_mutex_lock(&E.mx);
-  if (E.ncalls > 0) {
-    *c = E.calls[0];
-    memmove(&E.calls[0], &E.calls[1], sizeof(E.calls[0]) * (E.ncalls - 1));
-    E.ncalls--;
+  if (E.ncalls[q] > 0) {
+    *c = E.calls[q][0];
+    memmove(&E.calls[q][0], &E.calls[q][1], sizeof(E.calls[q][0]) * (E.ncalls[q] - 1));
+    E.ncalls[q]--;
     got = 1;
   }
   pthread_mutex_unlock(&E.mx);
   return got;
 }
 
+int rade_native_call_pop(rade_native_call_t *c) { return call_pop(0, c); }
+int rade_native_call2_pop(rade_native_call_t *c) { return call_pop(1, c); }
+
 void rade_native_get_status(rade_native_status_t *st) {
   pthread_mutex_lock(&E.mx);
   *st = E.st;
+  st->dual = E.p[PATH_DUAL].r != NULL;
+  st->ears = st->dual && E.ears_up;
+  st->single_sync = E.p[PATH_SINGLE].sync;
+  st->single_snr_db = E.p[PATH_SINGLE].snr_db;
+  st->lined_up = E.lag_ok;
   pthread_mutex_unlock(&E.mx);
+}
+
+// Queue 8 kHz samples for a path (b: the second antenna). Called with E.mx held.
+static void push_in(path_t *p, const RADE_COMP *a, const RADE_COMP *b, int n) {
+  if (!p->r) { return; }
+  if (p->in_w - p->in_r + n > IN_RING) {
+    if (p == primary()) { E.st.overruns += n; }
+    return;
+  }
+  for (int i = 0; i < n; i++) { p->in_ring[(p->in_w + i) % IN_RING] = a[i]; }
+  if (p->in2_ring) { for (int i = 0; i < n; i++) { p->in2_ring[(p->in_w + i) % IN_RING] = b[i]; } }
+  p->in_w += n;
+  pthread_cond_broadcast(&E.cv);
+}
+
+static double ramp(double *x, int want) {
+  const double step = 1.0 / 160.0;                    // 10 ms from one to the other
+  const double d = want - *x;
+  *x = fabs(d) <= step ? want : *x + (d > 0 ? step : -step);
+  return *x;
+}
+
+// The next 16 kHz sample of each ear. Called with E.mx held.
+static void next_speech(double s[2]) {
+  double v[2] = {0.0, 0.0};
+  path_t *a = &E.p[PATH_SINGLE], *b = &E.p[PATH_DUAL];
+  // where the two are playing the same speech this is 0; the one that is ahead waits (silent) for the other
+  const long ahead = E.lag_ok && a->playing && b->playing ? (b->out_r - a->out_r) - E.lag * FRAME : 0;
+  const double old = ramp(&E.old_mix, single == RADE_SINGLE_OLD);
+  for (int k = 0; k < 2; k++) {
+    path_t *p = &E.p[k];
+    if (!p->r || !p->playing || (k == PATH_SINGLE ? ahead < 0 : ahead > 0)) { continue; }
+    if (p->out_r < p->out_w) {
+      v[k] = p->out_ring[p->out_r % OUT_RING];
+      if (p->old_ring) { v[k] += old * (p->old_ring[p->out_r % OUT_RING] - v[k]); }
+      p->out_r++;
+    } else {
+      if (p == primary()) { E.st.underruns++; }
+      p->playing = 0;            // re-buffer
+    }
+  }
+  const int dual = b->r != NULL;
+  const int want[2] = { dual && listen == RADE_LISTEN_DUAL, dual && listen != RADE_LISTEN_SINGLE };   // Both: single left, dual right
+  for (int ch = 0; ch < 2; ch++) { s[ch] = v[0] + ramp(&E.dual_mix[ch], want[ch]) * (v[1] - v[0]); }
+}
+
+// n samples of speech at 48 kHz, L and R interleaved. Called with E.mx held.
+static void speech_out(double *buf, int n, double gain) {
+  // wait for a cushion, trim if the cushion grows too deep (deeper with two paths: the one ahead is waiting for the other)
+  const long extra = E.p[PATH_DUAL].r ? 2 * MAX_EXTRA : MAX_EXTRA;
+  for (int k = 0; k < 2; k++) {
+    path_t *p = &E.p[k];
+    long avail = p->out_w - p->out_r;
+    if (!p->playing && avail >= E.prebuffer) { p->playing = 1; }
+    if (avail > E.prebuffer + extra) { p->out_r = p->out_w - E.prebuffer; }
+  }
+  for (int i = 0; i < n; i++) {
+    if (E.int_phase == 0) {
+      double s[2];
+      next_speech(s);
+      E.ihist[0][E.ihist_pos] = s[0];
+      E.ihist[1][E.ihist_pos] = s[1];
+      E.ihist_pos = (E.ihist_pos + 1) % (INT_TAPS / INT);
+      for (int ph = 0; ph < INT; ph++) {
+        double yl = 0.0, yr = 0.0;
+        for (int k = 0; k < INT_TAPS / INT; k++) {
+          int idx = (E.ihist_pos - 1 - k + 2 * (INT_TAPS / INT)) % (INT_TAPS / INT);
+          yl += E.int_h[ph + INT * k] * E.ihist[0][idx];
+          yr += E.int_h[ph + INT * k] * E.ihist[1][idx];
+        }
+        E.ybuf[0][ph] = yl;
+        E.ybuf[1][ph] = yr;
+      }
+    }
+    buf[2 * i] = gain * E.ybuf[0][E.int_phase];
+    buf[2 * i + 1] = gain * E.ybuf[1][E.int_phase];
+    E.int_phase = (E.int_phase + 1) % INT;
+  }
 }
 
 //
@@ -1412,6 +1707,7 @@ void rade_native_rx_block(double *buf, int n, int invert, double gain) {
     memset(buf, 0, sizeof(double) * 2 * n);
     return;
   }
+  E.ears_up = 0;
   if (C.active) { cap_push_iq(buf, n); }
   const double sq = rade_native_conjugate(invert) ? -1.0 : 1.0;   // sign of Q
   // 1. decimate to 8 kHz, normalise, queue
@@ -1439,55 +1735,80 @@ void rade_native_rx_block(double *buf, int n, int invert, double gain) {
       n8++;
     }
   }
-  if (E.in_w - E.in_r + n8 > IN_RING) {
-    E.st.overruns += n8;
-  } else {
-    for (int i = 0; i < n8; i++) { E.in_ring[(E.in_w + i) % IN_RING] = out8[i]; }
-    E.in_w += n8;
-    pthread_cond_signal(&E.cv);
+  push_in(&E.p[PATH_SINGLE], out8, NULL, n8);
+  push_in(&E.p[PATH_DUAL], out8, out8, n8);       // no second antenna just now: the dual decoder gets this one twice
+  // 2. speech out
+  speech_out(buf, n, gain);
+  if (C.active) { cap_push_speech(buf, n); }
+  pthread_mutex_unlock(&E.mx);
+}
+
+//
+// The same with an antenna per ear: ear 0's block, then ear 1's.
+//
+void rade_native_rx_ear(int ear, double *buf, int n, int invert, double gain) {
+  pthread_mutex_lock(&E.mx);
+  if (!E.running || n > 1024) {
+    pthread_mutex_unlock(&E.mx);
+    memset(buf, 0, sizeof(double) * 2 * n);
+    return;
   }
-  // 2. speech out: wait for a cushion, trim if the cushion grows too deep
-  long avail = E.out_w - E.out_r;
-  if (!E.playing && avail >= E.prebuffer) { E.playing = 1; }
-  if (avail > E.prebuffer + MAX_EXTRA) { E.out_r = E.out_w - E.prebuffer; }
-  for (int i = 0; i < n; i++) {
-    if (E.int_phase == 0) {
-      double s[2] = {0.0, 0.0};
-      if (E.playing && E.out_r < E.out_w) {
-        s[0] = s[1] = E.out_ring[E.out_r % OUT_RING];
-        if (E.old_ring) {
-          const double old = E.old_ring[E.out_r % OUT_RING];
-          const double want[2] = { v2_dec != RADE_DEC_NEW, v2_dec == RADE_DEC_OLD };   // Both: old left, new right
-          for (int ch = 0; ch < 2; ch++) {
-            const double step = 1.0 / 160.0;                    // 10 ms from one to the other
-            double d = want[ch] - E.old_mix[ch];
-            E.old_mix[ch] = fabs(d) <= step ? want[ch] : E.old_mix[ch] + (d > 0 ? step : -step);
-            s[ch] += E.old_mix[ch] * (old - s[ch]);
-          }
-        }
-        E.out_r++;
-      } else if (E.playing) {
-        E.st.underruns++;
-        E.playing = 0;            // re-buffer
+  E.ears_up = 1;
+  if (ear == 0) {
+    double sp[2 * 1024];
+    memcpy(E.ear0, buf, sizeof(double) * 2 * n);
+    E.ear0_n = n;
+    if (C.active) { cap_push_iq(buf, n); }
+    speech_out(sp, n, gain);
+    if (C.active) { cap_push_speech(sp, n); }
+    for (int i = 0; i < n; i++) {
+      buf[2 * i] = buf[2 * i + 1] = sp[2 * i];
+      E.right[i] = sp[2 * i + 1];
+    }
+    E.right_n = n;
+  } else {
+    if (E.ear0_n == n) {
+      // one gain for both here: what their levels are is for the AGCs and the operator
+      if (!E.ears) { E.ears = rade_pair_open(48000, RADE_PAIR_LINKED, RADE_PAIR_TAU_LINKED); }
+      RADE_COMP a[1024 / DEC + 2], b[1024 / DEC + 2];
+      if (E.ears) {
+        const int n8 = rade_pair_process(E.ears, E.ear0, buf, n, 0.0, rade_native_conjugate(invert), (rade_pair_c *)a, (rade_pair_c *)b);
+        push_in(&E.p[PATH_DUAL], a, b, n8);
       }
-      E.ihist[0][E.ihist_pos] = s[0];
-      E.ihist[1][E.ihist_pos] = s[1];
-      E.ihist_pos = (E.ihist_pos + 1) % (INT_TAPS / INT);
-      for (int ph = 0; ph < INT; ph++) {
-        double yl = 0.0, yr = 0.0;
-        for (int k = 0; k < INT_TAPS / INT; k++) {
-          int idx = (E.ihist_pos - 1 - k + 2 * (INT_TAPS / INT)) % (INT_TAPS / INT);
-          yl += E.int_h[ph + INT * k] * E.ihist[0][idx];
-          yr += E.int_h[ph + INT * k] * E.ihist[1][idx];
+      if (C.active) {
+        float f[4 * 1024];
+        for (int i = 0; i < n; i++) {
+          f[4 * i] = (float)E.ear0[2 * i]; f[4 * i + 1] = (float)E.ear0[2 * i + 1];
+          f[4 * i + 2] = (float)buf[2 * i]; f[4 * i + 3] = (float)buf[2 * i + 1];
         }
-        E.ybuf[0][ph] = yl;
-        E.ybuf[1][ph] = yr;
+        ring_put(C.x[CAP_EARS].ring, XCAP[CAP_EARS].ring, &C.x[CAP_EARS].w, C.x[CAP_EARS].r, f, 16L * n);
       }
     }
-    buf[2 * i] = gain * E.ybuf[0][E.int_phase];
-    buf[2 * i + 1] = gain * E.ybuf[1][E.int_phase];
-    E.int_phase = (E.int_phase + 1) % INT;
+    E.ear0_n = 0;
+    for (int i = 0; i < n; i++) { buf[2 * i] = buf[2 * i + 1] = E.right_n == n ? E.right[i] : 0.0; }
+    E.right_n = 0;
   }
-  if (C.active) { cap_push_speech(buf, n); }
+  pthread_mutex_unlock(&E.mx);
+}
+
+//
+// The diversity mixer's output, straight from the receiver samples, for the single decoder while the two WDSP receivers are on an
+// antenna each.
+//
+void rade_native_rx_combined(const double *iq, int n, int rate, double offset, int invert) {
+  pthread_mutex_lock(&E.mx);
+  if (E.running && rate >= 48000) {
+    if (rate != E.comb_rate) {
+      rade_pair_close(E.comb);
+      E.comb = rade_pair_open(rate, RADE_PAIR_LINKED, RADE_PAIR_TAU_LINKED);
+      E.comb_rate = rate;
+    }
+    RADE_COMP a[n / DEC + 2], b[n / DEC + 2];
+    if (E.comb) {
+      const int n8 = rade_pair_process(E.comb, iq, NULL, n, offset, rade_native_conjugate(invert), (rade_pair_c *)a, (rade_pair_c *)b);
+      push_in(&E.p[PATH_SINGLE], a, NULL, n8);
+      if (C.active) { ring_put(C.x[CAP_COMB].ring, XCAP[CAP_COMB].ring, &C.x[CAP_COMB].w, C.x[CAP_COMB].r, a, 8L * n8); }
+    }
+  }
   pthread_mutex_unlock(&E.mx);
 }

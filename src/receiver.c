@@ -1691,6 +1691,32 @@ void rx_link_agc(int on) {
   }
 }
 
+#ifdef RADE_NATIVE
+//
+// Native RADE decodes this receiver's output: RX1's, and with the ear split up for the two-antenna decoder RX2's too.
+//
+static int rx_is_rade(int id) {
+  return rade_native_waveform() != 0 && (id == 0 || (id == 1 && div_split_active()));
+}
+
+//
+// The WDSP output is complex baseband (panel in binaural mode): replace it by decoded RADE speech, at the RX volume.
+//
+static void rx_rade_block(RECEIVER *rx) {
+  if (!rx_is_rade(rx->id)) { return; }
+
+  const double volume = receiver[0]->volume;
+  const double amplitude = volume <= -39.5 ? 0.0 : volume > 0.0 ? 1.0 : pow(10.0, 0.05 * volume);
+
+  if (div_split_active()) {
+    rade_native_rx_ear(rx->id, rx->audio_output_buffer, rx->output_samples, rade_native_get_invert(), amplitude);
+  } else {
+    rade_native_rx_block(rx->audio_output_buffer, rx->output_samples, rade_native_get_invert(), amplitude);
+  }
+}
+
+#endif
+
 static void rx_full_buffer_paired(RECEIVER *rx) {
   const int id = rx->id;
   RECEIVER *other = receiver[1 - id];
@@ -1758,6 +1784,9 @@ static void rx_full_buffer_paired(RECEIVER *rx) {
         t_print("%s: id=%d fexchange0: error=%d\n", __func__, r->id, error);
       }
     }
+#ifdef RADE_NATIVE
+    rx_rade_block(r);
+#endif
     rx_process_buffer(r);
   }
   g_mutex_unlock(&receiver[1]->mutex);
@@ -1804,15 +1833,7 @@ static void rx_full_buffer(RECEIVER *rx) {
       g_mutex_unlock(&rx->display_mutex);
     }
 #ifdef RADE_NATIVE
-    if (rx->id == 0 && rade_native_waveform() != 0) {
-      //
-      // The WDSP output is complex baseband (panel in binaural mode):
-      // replace it by decoded RADE speech, at the RX volume.
-      //
-      double volume = rx->volume;
-      double amplitude = volume <= -39.5 ? 0.0 : volume > 0.0 ? 1.0 : pow(10.0, 0.05 * volume);
-      rade_native_rx_block(rx->audio_output_buffer, rx->output_samples, rade_native_get_invert(), amplitude);
-    }
+    rx_rade_block(rx);
 #endif
     rx_process_buffer(rx);
     g_mutex_unlock(&rx->mutex);
@@ -1994,6 +2015,31 @@ void rx_add_div_iq_samples(double i0, double q0, double i1, double q1) {
 
     if (split_fill >= rx1->buffer_size) {
       rx_div_analyse(rx1->div0_input_buffer, rx1->div1_input_buffer, split_fill);
+#ifdef RADE_NATIVE
+      if (split_buffer == DIV_SPLIT_RAW && rade_native_wants_ears()) {
+        //
+        // RADE V2 with an antenna per ear for its two-antenna decoder. The
+        // single decoder still gets what the Diversity controls make of the
+        // two: the mixer, which nothing else runs under the split.
+        //
+        static double comb[2 * 2048];
+
+        if (split_fill <= 2048) {
+          if (wn_buffer) {
+            for (int i = 0; i < split_fill; i++) {
+              const double *a = &rx1->div0_input_buffer[2 * i], *b = &rx1->div1_input_buffer[2 * i];
+              wdsp_null_mix(rx1, a[0], a[1], b[0], b[1], &comb[2 * i], &comb[2 * i + 1]);
+            }
+          } else {
+            double *in[2] = {rx1->div0_input_buffer, rx1->div1_input_buffer};
+            xdivEXT(0, split_fill, in, comb);
+          }
+
+          rade_native_rx_combined(comb, split_fill, rx1->sample_rate, (double)vfo[0].offset, rade_native_get_invert());
+        }
+      }
+
+#endif
       split_fill = 0;
     }
   }
@@ -2472,7 +2518,7 @@ void rx_set_af_binaural(const RECEIVER *rx) {
   }
 #ifdef RADE_NATIVE
   // native RADE needs I and Q kept apart
-  if (rx->id == 0 && rade_native_waveform() != 0) {
+  if (rx_is_rade(rx->id)) {
     SetRXAPanelBinaural(rx->id, 1);
     return;
   }
@@ -2503,7 +2549,7 @@ void rx_set_af_gain(const RECEIVER *rx) {
     amplitude = pow(10.0, 0.05 * volume);
   }
 #ifdef RADE_NATIVE
-  if (id == 0 && rade_native_waveform() != 0) {
+  if (rx_is_rade(id)) {
     //
     // Native RADE: what WDSP delivers goes to the codec, which needs a level that does not depend on the volume
     // (at the minimum the panel would deliver silence). The volume is applied to the decoded speech instead

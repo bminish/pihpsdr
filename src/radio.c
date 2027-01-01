@@ -2513,6 +2513,7 @@ static void div_split_down(void) {
   div_split_on = 0;
 
   rx_restore_state(receiver[1]);
+  rx_set_af_binaural(receiver[1]);       // RADE may have had it
   rx_set_mode(receiver[1]);
   rx_set_filter(receiver[1]);
   rx_set_offset(receiver[1]);
@@ -2536,16 +2537,17 @@ void div_split_set(int mode) {
 
 #ifdef RADE_NATIVE
   //
-  // RADE takes precedence over the ear split. RADE decodes receiver[0]'s
-  // output as one signal, and under the split that output is a single
-  // antenna: the decode would get no diversity gain, and the second ear
-  // would be a different signal from the one being decoded. So with RADE
-  // on the split is switched OFF, not merely held down - div_split itself
-  // goes to OFF, and it stays there when RADE is left. Every way in comes
-  // through here (the Diversity menu, the props file, a rate change), so
-  // none of them can bring the split back up under RADE.
+  // RADE takes precedence over the ear split. V1, and V2's single decoder,
+  // take receiver[0]'s output as one signal, and under the split that output
+  // is a single antenna: the decode would get no diversity gain. So the split
+  // is switched OFF for them, not merely held down - div_split itself goes
+  // to OFF, and it stays there when RADE is left. V2's two-antenna decoder is
+  // the opposite: it needs an antenna per ear and nothing else, so the split
+  // is switched to that. Every way in comes through here (the Diversity
+  // menu, the props file, a rate change), so none of them can choose
+  // anything else under RADE.
   //
-  if (rade_native_waveform() != 0) { mode = DIV_SPLIT_OFF; }
+  if (rade_native_waveform() != 0) { mode = rade_native_wants_ears() ? DIV_SPLIT_RAW : DIV_SPLIT_OFF; }
 #endif
 
   //
@@ -2587,6 +2589,8 @@ void div_split_set(int mode) {
     // both, for the reason in div_split_align() below.
     //
     div_split_align();
+    rx_set_af_binaural(receiver[1]);     // RADE has just taken this ear, or given it up
+    rx_set_af_gain(receiver[1]);
     return;
   }
 
@@ -2623,6 +2627,11 @@ void div_split_set(int mode) {
     rx_on(receiver[1]);
     rx_link_agc(div_agc_link);
     div_split_on = 1;
+    //
+    // These two depend on whether RADE has this ear, which it does only once the split is up.
+    //
+    rx_set_af_binaural(receiver[1]);
+    rx_set_af_gain(receiver[1]);
   }
 }
 
@@ -3852,7 +3861,11 @@ void radio_save_state(void) {
     SetPropI0("diversity_auto_mode",                         div_auto_mode);
     SetPropF0("diversity_gain",                              div_gain);
     SetPropF0("diversity_phase",                             div_phase);
-    SetPropI0("diversity_split",                             div_split);
+    int split = div_split;
+#ifdef RADE_NATIVE
+    if (rade_native_waveform() != 0) { split = DIV_SPLIT_OFF; }     // RADE's choice, not the operator's
+#endif
+    SetPropI0("diversity_split",                             split);
     SetPropF0("diversity_split_bal",                         div_split_balance);
     SetPropI0("diversity_agc_link",                          div_agc_link);
     SetPropI0("new_pa_board",                                new_pa_board);

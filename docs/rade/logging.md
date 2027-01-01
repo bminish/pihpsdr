@@ -126,3 +126,23 @@ How a call reaches the receiver differs between the waveforms, and so does what 
 The wave of a call is taken from the over, else the last `wave` event before it, else the run's `waveform` in `meta.txt`, else the `v1` / `v2` folder the run is in. The colours replace the earlier purple line (V1), the purple label and end-of-over line (V2) and the orange `eoo` line; `events.csv` and `overs.csv` do not change.
 
 **Folders.** `Folder…` and the command line now find runs at any depth under the folder given (`captures/v1/<run>`, `captures/7190kHz_V1/<run>`, as well as `rade-logs/<run>`); a file named is taken as the run it is in; the choice list shows each run's path below the common folder, with Select all / Clear all and scroll bars; a run in a `v1`, `v2` or `...kHz...` folder carries that folder in its name, so runs of different frequencies that began in the same second are told apart. Test: `test/rade_logview/test_logview.py`.
+
+## 10. Both V2 receivers in one log (2027-01-01)
+
+Before this only one receiver was logged: with Dual or Both on, the single decoder ran and what it did was thrown away. Now every receiver that runs writes its own rows
+(`dual` = 1 for the two-antenna one) in `rx.csv`, `rx_full.csv` and `overs.csv`. The columns and events are listed at the top of `src/rade_native_log.h`.
+
+**What to compare.** Not librade's SNR. The dual's comes from the average of the two antennas' correlations, so it is never above the better antenna's, and it drops with
+a poor second antenna however well the decoder does (recording 20261029-112951: 2 dB below the single's, frames right 0.88 against 0.93). What can be compared is the **data symbol**:
+one bit in each 40 ms frame, out of the same network and the same signal as the speech. When either receiver has the callsign (CRC checked) all the bits sent are known
+(`call_bits` event), and each receiver's errors can be counted: *frames right* = (right - wrong) / sent, over all the time either had the signal. 1 is perfect, lost lock is 0, guessing about 0.15.
+It needs a station that sends its call and a stretch of 4.5 s or more; otherwise there is only the time in lock. It measures decoding, not sound: **how well it follows what the ear says has not been checked**.
+
+**Where the dual loses.** `ant1_snr` and `ant2_snr` are each antenna's own SNR. librade's lock test for two antennas averages them by power. Measured with a strong recording, noise added, second antenna
+nothing but noise (`test_rx_engine --pair --log`, one 26 s signal): time in lock at an SNR of -5 dB was 72 % with two good antennas, 71 % with the dead one 12 dB down, and **29 % with the dead one at the same level**
+(-3 dB: 86, 84, 62 %). So evening the levels, which the decoder's weights want, costs lock when one antenna has no signal. That is the receiver in rade_c (`compute_autocorr_diversity()`), not the training.
+
+**In the viewer**: both receivers overlaid, blue single and orange dual; the graphs *V2 frames right*, *antenna SNR*, *level*, *AGC gain*, *receivers differ*; choosing an over shows the comparison, the times worth listening to
+and what in the log could explain them. As text: `python3 tools/rade-logview/chains.py RUN|FOLDER ...`, with totals over all the runs. `capture` events say which recording goes with the log.
+
+Changing the sample rate, the antennas or Diversity restarts the receivers' input; the comparison starts afresh there. Tests: `test_log.py` (run 3), `test_logview.py` ("pair").

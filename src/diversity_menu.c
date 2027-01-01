@@ -340,7 +340,7 @@ static void div_split_sensitive(void) {
   if (split_combo != NULL) {
     int ok = !radio_is_remote && diversity_enabled && receivers < 2;
 #ifdef RADE_NATIVE
-    if (rade_native_waveform() != 0) { ok = 0; }          // RADE takes precedence: the split is off while it is on
+    if (rade_native_waveform() != 0) { ok = 0; }          // RADE chooses: antenna per ear for its two-antenna decoder, else off
 #endif
     gtk_widget_set_sensitive(split_combo, ok);
   }
@@ -815,6 +815,14 @@ static int status_update_cb(gpointer data) {
   }
 
   div_coh_range_update();
+  //
+  // RADE chooses the ear split while it is on, from its own window.
+  //
+  if (split_combo != NULL && gtk_combo_box_get_active(GTK_COMBO_BOX(split_combo)) != div_split) {
+    gtk_combo_box_set_active(GTK_COMBO_BOX(split_combo), div_split);
+  }
+
+  div_split_sensitive();
   //
   // Auto's bin width follows Averaging and the reference; this restarts only
   // if it now wants a different transform, which also catches up after a

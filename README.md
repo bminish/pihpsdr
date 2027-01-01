@@ -40,10 +40,38 @@ rade_c's latest, **`5f4b682`** (2026-12-28; aligned network weights, block-wise 
 to `aae32b9` and `9d7a950` on all 98 RADE captures (offline, `librade_ab.py`; see `docs/rade/signal-paths.md` §9) but has
 **not been on air**; `28d4483` is the last one recorded as checked there.
 
-**Comparing V2 decoder weights by ear.** `tools/rade/build_rade_ab.sh` builds rade_c's latest with pull request 50 (V2 decoder
-retrained for longer echoes) on top and keeps the weights it replaces beside it, both run on the same signal and lock. After
-`make clean; make` the RADE window has a **V2 decoder** choice: *Old*, *New*, or *Both* (old in the left ear, new in the right; RX1's
-audio channel has to be Stereo). The test harness takes `set dec=old|new|both`. `tools/rade/build_rade.sh` goes back to plain rade_c.
+**Comparing V2 decoders by ear.** `tools/rade/build_rade_div.sh` builds librade from our experimental two-antenna branch
+(`diversity-v2-rx` in `../rade_c`, or `RADE_DIV_REPO` / `RADE_DIV_REV`) with pull request 50 (V2 decoder retrained for longer echoes) on
+top, and keeps the weights that replaces beside it. After `make clean; make` the RADE window has a **V2 decoder** row:
+
+- *Single*, with a list for its weights (*Old* or *PR #50*): one signal, as any other mode gets it: one antenna, or the two
+  combined by the Diversity controls.
+- *Dual*: both antennas, uncombined, into the decoder trained for two. Needs Diversity on and RX2 closed. It uses the ear split's two
+  receivers, so it switches the Diversity menu's Audio to *Antenna per ear*; without them it gets one antenna twice, and the row says so.
+- *Both*: Single in the left ear, Dual in the right, lined up in time.
+
+**The antennas' levels matter to Dual, and it does nothing about them itself.** Either untick Link AGC, so that each antenna's own AGC
+(a slow one) evens them out, or even them with Balance ATT and leave Link AGC on. Scored on the simulated channel with one antenna 12 dB down
+(signal and noise alike) and nothing done about it, Dual was worse than the better single antenna; evened out, clearly better.
+
+The test harness takes `set dec=single|dual|both` and `set single=old|pr50`. A Capture with an antenna per ear also writes `_ears48.wav`
+(both antennas as Dual got them) and `_comb8.wav` (the combined signal as Single got it). `tools/rade/build_rade.sh` goes back to
+plain rade_c.
+
+**What the log says about it.** With Dual or Both on, the log keeps both receivers, each antenna's level and SNR, and the settings. *Logview* overlays them, and
+`python3 tools/rade-logview/chains.py rade-logs` lists them over by over: how many frames each got right (checked against the callsign, once one is decoded), time in
+lock, where to listen, and what may explain a poor Dual. See [docs/rade/logging.md](docs/rade/logging.md) section 10.
+
+**Scoring V2 decoders.** `tools/rade/score/score_v2.py` puts the same signals through the old weights, PR #50, the two-antenna decoder in
+librade and any training run's checkpoint (needs rade_c's training environment, which it only reads):
+
+```
+C=../rade_c/build
+tools/rade/score/score_v2.py sim --dual run1=$C/diversity_run1/checkpoint_best.pth    # simulated channel: WER, ESTOI, feature loss
+tools/rade/score/score_v2.py sim --gain2 -12 [--level equal]                          # antenna gains nobody matched [or two slow AGCs]
+tools/rade/score/score_v2.py air rade-captures/*_ears48.wav                           # off the air: sync, callsign, Whisper's confidence
+tools/rade/score/score_v2.py air --level equal captures/*.divc                        # raw recordings, which had no AGC
+```
 
 To try a new rade_c before switching to it, build it beside the one in use and compare decodes on the captures:
 

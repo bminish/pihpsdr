@@ -22,12 +22,18 @@ else:
 import matplotlib.dates as mdates
 from matplotlib.figure import Figure
 import logdata as ld
+import chains as ch
 import tidy_logs
 
 # (label, table, [(column, legend, style)])
 PARAMS = [
     ("SNR (dB)", "rx", [("snr_mean", "mean", "-"), ("snr_min", "min", ":")]),
     ("Frequency offset (Hz)", "rx", [("foff_mean", "offset", "-")]),
+    ("V2 frames right (4 s)", "good", [("good", "right", "-")]),
+    ("V2 antenna SNR (dB)", "ant", [("ant1_snr", "antenna 1", "-"), ("ant2_snr", "antenna 2", ":")]),
+    ("V2 antenna level (dB)", "ant", [("lvl1_db", "antenna 1", "-"), ("lvl2_db", "antenna 2", ":")]),
+    ("V2 antenna AGC gain (dB)", "ant", [("agc1_db", "antenna 1", "-"), ("agc2_db", "antenna 2", ":")]),
+    ("V2 receivers differ (cepstrum)", "ant", [("diff", "rms", "-")]),
     ("V2 SNR estimate (dB)", "rx", [("snr_est", "snr_est", "-")]),
     ("V2 gain", "rx", [("gain", "gain", "-")]),
     ("V2 delta_hat", "rx", [("delta_hat", "delta_hat", "-")]),
@@ -46,6 +52,10 @@ EVENT_GROUPS = [
     ("End-of-over / calls", ("eoo", "call")),
     ("Dial / mode / settings", ("dial", "mode", "wave", "invert", "drive", "trim", "agc")),
 ]
+# One run with both V2 receivers: a colour each. Several runs: the run's colour, the single's lines pale.
+CHAIN_COLOURS = {"single": "#1f77b4", "dual": "#e6550d"}
+CHAIN_TEXT = {"single": "Single decoder", "dual": "Dual (two antennas)"}
+ANT_COLOUR = "#333333"              # what the antennas did is neither receiver's
 DRAG_PX = 5                         # a press and release less than this far apart is a click, not a drag
 COLOURS = ["#1f77b4", "#d62728", "#2ca02c", "#9467bd", "#ff7f0e", "#17becf", "#8c564b", "#e377c2"]
 
@@ -107,6 +117,14 @@ class Viewer:
             v = tk.BooleanVar(value=label in ("Overs shaded", "End-of-over / calls"))
             self.evars[label] = v
             ttk.Checkbutton(ef, text=label, variable=v, command=self.replot).pack(anchor="w")
+        cf = ttk.LabelFrame(left, text="V2 receivers, where a run has both"); cf.pack(fill="x", padx=4, pady=4)
+        self.cvars = {}
+        for name in ch.NAMES:
+            v = tk.BooleanVar(value=True)
+            self.cvars[name] = v
+            row = ttk.Frame(cf); row.pack(fill="x")
+            tk.Frame(row, width=22, height=4, bg=CHAIN_COLOURS[name]).pack(side="left", padx=(2, 4))
+            ttk.Checkbutton(row, text=CHAIN_TEXT[name], variable=v, command=self.replot).pack(side="left")
         self.full = tk.BooleanVar(value=True)
         ttk.Checkbutton(left, text="Every call of librade (rx_full.csv), where a run has it", variable=self.full,
                         command=self.replot).pack(anchor="w", padx=4)
@@ -114,7 +132,7 @@ class Viewer:
         ttk.Checkbutton(left, text="UTC clock on the axis (off: seconds from first run start)", variable=self.utc,
                         command=self.replot).pack(anchor="w", padx=4)
 
-        of = ttk.LabelFrame(left, text="Overs (heard: H, transmitted: T) - choose one to zoom")
+        of = ttk.LabelFrame(left, text="Overs (heard: H, or S single / D dual; sent: T) - choose to zoom")
         of.pack(fill="both", expand=True, padx=4, pady=4)
         cols = ("run", "start", "dur", "kHz", "wave", "snr", "call")
         self.tree = ttk.Treeview(of, columns=cols, show="headings", height=10, selectmode="browse")
@@ -242,6 +260,10 @@ class Viewer:
         if any(r.name == run.name and r.t0 == run.t0 for r in self.runs):
             return None
         self.runs.append(run)
+        if ch.has_pair(run) and not getattr(self, "pair_seen", False):      # the first run with both: show what compares them
+            self.pair_seen = True
+            for label in ("V2 frames right (4 s)", "V2 antenna SNR (dB)"):
+                self.pvars[label].set(True)
         self.runlist.insert("end", self.run_label(run))
         self.colour_runs()
         self.refresh_overs()
@@ -312,6 +334,7 @@ class Viewer:
                 self.live_note("update of %s failed: %s" % (r.name, e))
                 continue
             new.name = r.name
+            new.chain_cache = getattr(r, "chain_cache", {})
             self.runs[i] = new
             self.runlist.delete(i)
             self.runlist.insert(i, self.run_label(new))
@@ -357,7 +380,8 @@ class Viewer:
     def show_run_text(self):
         sel = self.runlist.curselection()
         if sel:
-            self.set_text(ld.run_text(self.runs[sel[0]]))
+            run = self.runs[sel[0]]
+            self.set_text((ch.report(run) + "\n\n" if ch.has_pair(run) else "") + ld.run_text(run))
 
     def set_text(self, s):
         self.text.configure(state="normal")
@@ -379,7 +403,10 @@ class Viewer:
         for t, ri, kind, o in rows:
             utc = datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%H:%M:%S")
             snr = "%.1f" % o["snr_mean"] if kind == "H" and not math.isnan(o["snr_mean"]) else ""
-            iid = self.tree.insert("", "end", values=("%s%d" % (kind, ri + 1), utc, "%.0f" % (o["t_end"] - o["t_start"]),
+            tag = kind
+            if kind == "H" and ch.has_pair(self.runs[ri]):           # which receiver heard it
+                tag = "D" if o.get("dual") == 1 else "S"
+            iid = self.tree.insert("", "end", values=("%s%d" % (tag, ri + 1), utc, "%.0f" % (o["t_end"] - o["t_start"]),
                                                       "%.1f" % (o["dial_hz"] / 1e3), o.get("wave", ""), snr,
                                                       o.get("call", "") if kind == "H" else ""))
             self.over_by_iid[iid] = (ri, kind, o)
@@ -390,7 +417,11 @@ class Viewer:
             return
         ri, kind, o = self.over_by_iid[sel[0]]
         run = self.runs[ri]
-        self.set_text(ld.over_text(run, o) if kind == "H" else ld.tx_over_text(run, o))
+        txt = ld.over_text(run, o) if kind == "H" else ld.tx_over_text(run, o)
+        if kind == "H" and ch.has_pair(run):                     # the comparison first: it is what there is to see
+            both = [x for x in ch.chain_overs(run) if x["t_start"] <= o["t_end"] and x["t_end"] >= o["t_start"]]
+            txt = "\n".join("\n".join(ch.over_report(run, x)) for x in both) + "\n\n" + txt
+        self.set_text(txt)
         pad = max(2.0, (o["t_end"] - o["t_start"]) * 0.1)
         self.set_xlim(o["t_start"] - pad, o["t_end"] + pad)
 
@@ -423,16 +454,15 @@ class Viewer:
         axs = self.fig.subplots(len(params), 1, sharex=True, squeeze=False)[:, 0]
         for ax, (label, table, series) in zip(axs, params):
             for ri, run in enumerate(self.runs):
-                data = self.rx_data(run) if table == "rx" else run.tx
-                if "t" not in data:
-                    continue
-                for col, leg, style in series:
-                    if col not in data:
-                        continue
-                    t, y = ld.with_gaps(data["t"], data[col])
-                    if np.all(np.isnan(y)):
-                        continue
-                    ax.plot(self.x(t), y, style, color=COLOURS[ri % len(COLOURS)], lw=1.1)
+                for who, data in self.tables(run, table):
+                    colour, alpha = self.line_colour(ri, who, table)
+                    for col, leg, style in series:
+                        if "t" not in data or col not in data:
+                            continue
+                        t, y = ld.with_gaps(data["t"], data[col])
+                        if np.all(np.isnan(y)):
+                            continue
+                        ax.plot(self.x(t), y, style, color=colour, alpha=alpha, lw=1.1)
             if len(series) > 1:                              # what the lines are, in the axis label: no box over the data
                 label += "\n" + " / ".join("%s %s" % ({"-": "solid", ":": "dotted"}.get(st, st), leg) for _c, leg, st in series)
             ax.set_ylabel(label, fontsize=8)
@@ -442,8 +472,11 @@ class Viewer:
             self.ykeys.append((ax, label, ax.get_ylim()))
             if label in self.yuser and "(Hz)" not in label:
                 ax.set_ylim(*self.yuser[label])
-            if "SNR" in label:
+            if "SNR" in label and table == "rx":        # a dead antenna reads far below that, and should be seen
                 self.limit_y(ax, *SNR_LIMITS)
+            if table == "good" and label not in self.yuser:
+                ax.set_ylim(-0.03, 1.03)
+                self.ykeys[-1] = (ax, label, ax.get_ylim())
             ax.tick_params(labelsize=8)
             self.draw_marks(ax, first=(ax is axs[0]))
         self.axes = list(axs)
@@ -457,15 +490,55 @@ class Viewer:
         if old is not None and was_utc == self.utc.get():
             axs[0].set_xlim(*old)
         self._was_utc = self.utc.get()
-        self.fig.subplots_adjust(left=0.09, right=0.99, top=0.98, bottom=0.08, hspace=0.12)
+        shown = [n for n in ch.NAMES if self.cvars[n].get()] if any(ch.has_pair(r) for r in self.runs) else []
+        for k, n in enumerate(shown):                        # the key above the graphs, so that a saved picture has it too
+            one_run = len(self.runs) == 1
+            self.fig.text(0.09 + 0.2 * k, 0.985, "\u2501\u2501", color=CHAIN_COLOURS[n] if one_run else "#333333", alpha=1.0 if one_run or n == "dual" else 0.45,
+                          fontsize=8, va="center")
+            self.fig.text(0.12 + 0.2 * k, 0.985, CHAIN_TEXT[n], fontsize=8, va="center")
+        self.fig.subplots_adjust(left=0.09, right=0.99, top=0.965 if shown else 0.98, bottom=0.08, hspace=0.12)
         self.canvas.draw_idle()
 
-    def rx_data(self, run):
+    def tables(self, run, table):
+        """[(receiver or "", columns)] to draw for one run on one graph: two for what both V2 receivers have."""
+        if table == "tx":
+            return [("", run.tx)]
+        pair = ch.has_pair(run)
+        if table == "good":
+            out = []
+            for n in ch.NAMES if pair else ("single",):
+                if pair and not self.cvars[n].get():
+                    continue
+                lines = [g for g in (ch.good_line(o, n) for o in ch.chain_overs(run)) if g is not None]
+                if lines:                                        # a stretch at a time, a break between them
+                    out.append((n if pair else "", {"t": np.concatenate([np.r_[t, t[-1] + 1e-3] for t, _y in lines]),
+                                                   "good": np.concatenate([np.r_[y, np.nan] for _t, y in lines])}))
+            return out
+        if table == "ant":
+            return [("", ch.chain(run, 1))] if "ant1_snr" in run.rxf else []
+        if not pair:
+            return [("", self.rx_data(run, None))]
+        return [(n, self.rx_data(run, k)) for k, n in enumerate(ch.NAMES) if self.cvars[n].get()]
+
+    def line_colour(self, ri, who, table):
+        if len(self.runs) == 1 and who:
+            return CHAIN_COLOURS[who], 1.0
+        if len(self.runs) == 1 and table == "ant":
+            return ANT_COLOUR, 1.0
+        return COLOURS[ri % len(COLOURS)], 0.45 if who == "single" else 1.0
+
+    def rx_data(self, run, dual):
         """The receive columns to plot: rx.csv (2 Hz, in sync), or with the box ticked and the run holding it, rx_full.csv: every call of
-        librade, the values blanked where there was no lock. snr_min has no full-rate column (each point is its own minimum)."""
+        librade, the values blanked where there was no lock. snr_min has no full-rate column (each point is its own minimum).
+        dual: 0 or 1, the rows of that receiver; None, the run has one."""
         f = run.rxf
         if not self.full.get() or "t" not in f or "sync" not in f:
-            return run.rx
+            if dual is None or "dual" not in run.rx:
+                return run.rx
+            m = run.rx["dual"] == dual
+            return {k: v[m] for k, v in run.rx.items()}
+        if dual is not None:
+            f = ch.chain(run, dual)
         locked = f["sync"] == 1
         out = {"t": f["t"]}
         for col, src in (("snr_mean", "snr_db"), ("foff_mean", "foff_hz"), ("delta_hat", "delta_hat"), ("est_foff", "est_foff"),
@@ -506,8 +579,12 @@ class Viewer:
         for ri, run in enumerate(self.runs):
             col = COLOURS[ri % len(COLOURS)]
             if on["Overs shaded"]:
+                pair = ch.has_pair(run)                     # where only one receiver had it, only its colour shows
                 for o in run.overs:
-                    ax.axvspan(self.x(o["t_start"]), self.x(o["t_end"]), color=col, alpha=0.07, lw=0)
+                    who = "dual" if o.get("dual") == 1 else "single"
+                    if pair and not self.cvars[who].get():
+                        continue
+                    ax.axvspan(self.x(o["t_start"]), self.x(o["t_end"]), color=self.line_colour(ri, who, "rx")[0] if pair else col, alpha=0.07, lw=0)
                 for o in run.tx_overs:
                     ax.axvspan(self.x(o["t_start"]), self.x(o["t_end"]), color="red", alpha=0.07, lw=0)
             if on["End-of-over / calls"]:
@@ -665,7 +742,7 @@ class Viewer:
             i = int(np.searchsorted(t, tc))
             j = min(range(max(i - 1, 0), min(i + 1, len(t))), key=lambda k: abs(t[k] - tc), default=None) if len(t) else None
             ok = j is not None and abs(t[j] - tc) <= ld.GAP_S and not np.isnan(y[j])
-            out.append("  run %d  %-26s %-8s %s" % (ri + 1, label, leg, "%10.3f   (sample %+.2f s)" % (y[j], t[j] - tc) if ok else "      no data"))
+            out.append("  run %d  %-30s %-14s %s" % (ri + 1, label, leg, "%10.3f   (sample %+.2f s)" % (y[j], t[j] - tc) if ok else "      no data"))
         self.set_text("\n".join(out))
         self.readout.configure(text="Cursor %s" % ld.utc_str(tc)[11:])
         self.canvas.draw_idle()
@@ -681,10 +758,10 @@ class Viewer:
         self.readout.configure(text="Range dt = %.3f s  (%s to %s)" % (tb - ta, ld.utc_str(ta)[11:], ld.utc_str(tb)[11:]))
         if final:
             out = ["Range  %s  to  %s   dt = %.3f s" % (ld.utc_str(ta), ld.utc_str(tb)[11:], tb - ta),
-                   "  %-5s %-26s %-8s %7s %10s %10s %10s" % ("run", "graph", "line", "n", "max", "mean", "min")]
+                   "  %-5s %-30s %-14s %7s %10s %10s %10s" % ("run", "graph", "line", "n", "max", "mean", "min")]
             for ri, label, leg, t, y in self.series_data():
                 st = ld.window_stats(t, y, ta, tb)
-                out.append("  run %d %-26s %-8s %7s %10s %10s %10s" % (ri + 1, label, leg, *(
+                out.append("  run %d %-30s %-14s %7s %10s %10s %10s" % (ri + 1, label, leg, *(
                     (st["n"], "%.3f" % st["max"], "%.3f" % st["mean"], "%.3f" % st["min"]) if st else ("0", "-", "-", "-"))))
             self.set_text("\n".join(out))
         self.canvas.draw_idle()
@@ -693,12 +770,10 @@ class Viewer:
         """(run index, graph label, line name, t, y) for every line on the graphs, as plotted."""
         for label, table, series in self.selected_params():
             for ri, run in enumerate(self.runs):
-                data = self.rx_data(run) if table == "rx" else run.tx
-                if "t" not in data:
-                    continue
-                for col, leg, _s in series:
-                    if col in data:
-                        yield ri, label, leg, data["t"], data[col]
+                for who, data in self.tables(run, table):
+                    for col, leg, _s in series:
+                        if "t" in data and col in data:
+                            yield ri, label, (who + " " + leg).strip(), data["t"], data[col]
 
 
 def ld_settings():

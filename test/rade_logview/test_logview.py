@@ -112,6 +112,49 @@ with open(run_dir + "/rx.csv", "a") as f:
     f.write(",25,,,,\n")                                         # the rest arrives
 check("and the line read once it is complete", len(ld.load_run(run_dir).rx["t"]) == 22)
 
+# both V2 receivers in one run (chains.py): a known call, the dual with every symbol right, the single with one in four wrong and no lock at the end
+import chains as ch
+rng = np.random.default_rng(3)
+sent = rng.choice([-1, 1], 112)
+pd = os.path.join(d, "20261230-100000"); os.makedirs(pd)
+open(pd + "/meta.txt", "w").write("started_unix: %.3f\nwaveform: V2\nended_utc: x\n" % T0)
+hexbits = "".join("%x" % int("".join("1" if b < 0 else "0" for b in sent[i:i + 4]), 2) for i in range(0, 112, 4))
+open(pd + "/events.csv", "w").write("t,kind,value\n0.1,wave,2\n0.1,agc_link,1\n1.0,sync_on,\n1.0,single_sync_on,\n7.0,call,EI6IZ snr=3.0\n7.0,call_bits,EI6IZ %s\n9.0,single_call,EI6IZ snr=2.0\n" % hexbits)
+open(pd + "/rx.csv", "w").write("t,snr_mean,snr_min,foff_mean,n,delta_hat,gain,snr_est,est_foff,dual\n2.25,3,2,0,25,1,1,3,0,0\n2.25,1,0,0,25,1,1,1,0,1\n")
+open(pd + "/overs.csv", "w").write("utc_start,t_start,t_end,dial_hz,mode,wave,invert,snr_mean,snr_min,snr_max,foff_mean,foff_sd,sync_pct,eoo,call,call_snr,dual\n"
+    "x,1.00,31.00,7177000,DIGU,V2,0,3,1,5,0,0.1,100,0,EI6IZ,2.0,0\nx,1.00,41.00,7177000,DIGU,V2,0,1,0,5,0,0.1,100,0,EI6IZ,3.0,1\n")
+rows = ["t,rx_pos,sync,eoo,snr_db,foff_hz,nout,in_fill,out_fill,delta_hat,est_foff,gain,snr_est,dual,sym,sym_old,lvl1_db,lvl2_db,ant1_snr,ant2_snr,agc1_db,agc2_db,diff"]
+for i in range(2000):                                            # 50 calls a second for 40 s, a frame from every other one
+    sym = sent[(i // 2 + 5) % 112] if i % 2 == 0 else None
+    wrong = -1 if rng.random() < 0.25 else 1
+    if i < 1500:                                                 # its samples half a frame off and with a jump: the count must not care
+        rows.append("%.3f,%d,1,0,3,0,%d,0,0,1,0,1,3,0,%s,%s,,,,,,," % (1 + 0.02 * i, 160 * i + 7160, 144 if sym is not None else 0, "" if sym is None else "%.2f" % (sym * wrong * 0.7), "" if sym is None else "%.2f" % (sym * 0.9)))
+    rows.append("%.3f,%d,1,0,1,0,%d,0,0,1,0,1,1,1,%s,,-20,-21,6,-9,30,45,0.3" % (1 + 0.02 * i, 160 * i, 144 if sym is not None else 0, "" if sym is None else "%.2f" % sym))
+open(pd + "/rx_full.csv", "w").write("\n".join(rows) + "\n")
+pr = ld.load_run(pd)
+check("pair: seen as one, an ordinary run is not", ch.has_pair(pr) and not ch.has_pair(run))
+co = ch.chain_overs(pr)
+check("pair: one stretch, from either receiver's lock", len(co) == 1 and abs(co[0]["t_end"] - co[0]["t_start"] - 39.98) < 0.1)
+o = co[0]
+check("pair: the dual has every frame right", o["dual"]["good"] > 0.99, o["dual"]["good"])
+check("pair: the single, a quarter wrong and gone for a quarter of the time, scores 0.5 x 0.75", abs(o["single"]["good"] - 0.375) < 0.08, o["single"]["good"])
+check("pair: the other weights are scored too", abs(o["old"]["good"] - 0.75) < 0.02, o["old"]["good"])
+check("pair: each one's call and the time it took", [o["calls"][n][0][0] for n in ch.NAMES] == ["EI6IZ"] * 2 and abs(o["calls"]["dual"][0][1] - 6.0) < 0.01 and abs(o["calls"]["single"][0][1] - 8.0) < 0.01)
+x, y = ch.good_line(o, "single")
+check("pair: the line falls to 0 when lock is lost", y[x > T0 + 35].max() == 0.0 and y[x < T0 + 25].mean() > 0.3)
+check("pair: nowhere to listen where the dual was never worse", ch.worst_moments(o) == [])
+check("pair: a weak antenna at the same level is named as a reason", "antenna 2 has 15 dB less SNR" in " ".join(ch.reasons(pr, o)), ch.reasons(pr, o))
+check("pair: the report has the totals", "single right 0.3" in ch.report(pr) or "single right 0.4" in ch.report(pr), ch.report(pr).splitlines()[-1])
+cut = ld.load_run(pd)                                            # the dual switched on 15 s into the over, its second antenna 10 s later still
+late = (cut.rxf["dual"] == 0) | (cut.rxf["t"] >= T0 + 16)
+cut.rxf = {k: v[late] for k, v in cut.rxf.items()}
+cut.rxf["lvl1_db"][cut.rxf["t"] < T0 + 26] = np.nan
+co = ch.chain_overs(cut)
+check("pair: the dual is judged only for the time it was running, and apart for the time it had one antenna", [x["pair"] for x in co] == [False, True, True]
+      and all(x["dual"]["good"] > 0.98 for x in co[1:]) and [math.isnan(x["lvl1"]) for x in co[1:]] == [True, False], [(x["pair"], round(x["t_start"] - T0, 1)) for x in co])
+pr.events = [e for e in pr.events if e[1] != "call_bits"]; pr.chain_cache = {}
+check("pair: no call, no figure, but the lock times", ch.chain_overs(pr)[0]["dual"]["good"] is None and abs(ch.chain_overs(pr)[0]["single"]["lock"] - 29.98) < 0.1)
+
 if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
     import tkinter as tk
     import rade_logview as rv
@@ -181,6 +224,22 @@ if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
     check("window: seconds axis", len(v.axes) == 3)
     v.remove_run if False else None
     root.destroy()
+    # both receivers overlaid
+    rootp = tk.Tk(); rootp.withdraw()
+    vp = rv.Viewer(rootp, [pd]); rootp.update()
+    def line_cols(ax): return {l.get_color() for l in ax.get_lines() if len(l.get_xdata()) > 2}
+    both = set(rv.CHAIN_COLOURS.values())
+    check("window: both receivers, a colour each, on the SNR and the frames-right graph", line_cols(vp.axes[0]) == both and
+          [line_cols(a) for a in vp.axes if a.get_ylabel().startswith("V2 frames right")] == [both], [a.get_ylabel() for a in vp.axes])
+    check("window: the key is above the graphs", {t.get_text() for t in vp.fig.texts} >= set(rv.CHAIN_TEXT.values()))
+    check("window: the list says which receiver heard it", sorted(vp.tree.item(i)["values"][0] for i in vp.tree.get_children()) == ["D1", "S1"])
+    vp.tree.selection_set(vp.tree.get_children()[0]); rootp.update()
+    check("window: an over's text begins with the comparison", "single, PR #50" in vp.text.get("1.0", "end") and "antenna SNR" in vp.text.get("1.0", "end"))
+    vp.cvars["single"].set(False); vp.replot(); rootp.update()
+    check("window: one receiver can be hidden", line_cols(vp.axes[0]) == {rv.CHAIN_COLOURS["dual"]})
+    vp.cvars["single"].set(True); vp.add_path(run_dir); vp.replot(); rootp.update()
+    check("window: with a second run the colours are the runs'", line_cols(vp.axes[0]) == set(rv.COLOURS[:2]), line_cols(vp.axes[0]))
+    rootp.destroy()
     # several at once, live runs, update
     root2 = tk.Tk(); root2.withdraw()
     v2 = rv.Viewer(root2, [folder, tgz])

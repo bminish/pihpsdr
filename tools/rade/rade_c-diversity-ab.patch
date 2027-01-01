@@ -1,20 +1,20 @@
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index 8c3f4d7..5cd1e73 100644
+index 822810a..cc0df61 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
-@@ -31,6 +31,7 @@ set(RADE_V2_ML_SOURCES
-     rade_sync.c
+@@ -33,6 +33,7 @@ set(RADE_V2_ML_SOURCES
      rade_enc_v2_data.c
      rade_dec_v2_data.c
+     rade_dec_v2_div_data.c
 +    rade_dec_v2_old_data.c
      rade_sync_data.c
  )
  
 diff --git a/src/rade_api.c b/src/rade_api.c
-index f5845b8..eafa057 100644
+index 11bf3fb..fc0d209 100644
 --- a/src/rade_api.c
 +++ b/src/rade_api.c
-@@ -294,3 +294,12 @@ float rade_rx_get_data_symbol(struct rade *r) {
+@@ -311,3 +311,28 @@ float rade_rx_get_data_symbol(struct rade *r) {
      if (r->flags & RADE_MODE_V2) return rade_rx_v2_get_data_symbol(&r->rx_v2);
      return 0.0f;
  }
@@ -27,11 +27,27 @@ index f5845b8..eafa057 100644
 +    if (data_symbol) *data_symbol = r->rx_v2.data_symbol_old;
 +    return rade_rx_v2_n_features_out();
 +}
++
++int rade_rx_set_v2_weights(struct rade *r, int which, const void *arrays) {
++    assert(r != NULL);
++    if (!(r->flags & RADE_MODE_V2) || arrays == NULL) return -1;
++    switch (which) {
++    case RADE_V2_WEIGHTS_SINGLE: return init_radedecv2(&r->rx_v2.dec_model, arrays);
++    case RADE_V2_WEIGHTS_DUAL:   return init_radedecv2div(&r->rx_v2.dec_div_model, arrays);
++    default: return -1;
++    }
++}
++
++int rade_rx_get_ant_snr(struct rade *r, float rho[2], float snr_db[2]) {
++    assert(r != NULL);
++    if (!(r->flags & RADE_MODE_V2) || !(r->flags & RADE_RX_DIVERSITY)) return 0;
++    return rade_rx_v2_ant_snr(&r->rx_v2, rho, snr_db);
++}
 diff --git a/src/rade_api.h b/src/rade_api.h
-index 8abaea1..85bf399 100644
+index 0c1b31b..22b1882 100644
 --- a/src/rade_api.h
 +++ b/src/rade_api.h
-@@ -197,6 +197,13 @@ RADE_EXPORT void rade_tx_set_data_symbol(struct rade *r, float symbol);
+@@ -204,6 +204,28 @@ RADE_EXPORT void rade_tx_set_data_symbol(struct rade *r, float symbol);
  // V2 only (aux text channel): get last received BPSK data symbol (soft decision, valid after rade_rx() returns > 0)
  RADE_EXPORT float rade_rx_get_data_symbol(struct rade *r);
  
@@ -42,30 +58,46 @@ index 8abaea1..85bf399 100644
 +#define RADE_HAVE_V2_OLD_DECODER 1
 +RADE_EXPORT int rade_rx_get_v2_old(struct rade *r, float features_out[], float *data_symbol);
 +
++// Comparison build: decode with other weights of the same shape, to score a training run without building
++// librade again. arrays is the WeightArray list of an exported rade_dec_v2_data.c or rade_dec_v2_div_data.c
++// and must outlive r. Call straight after rade_open(). Returns 0, or non-zero if the weights do not fit.
++#define RADE_V2_WEIGHTS_SINGLE 0
++#define RADE_V2_WEIGHTS_DUAL   1
++RADE_EXPORT int rade_rx_set_v2_weights(struct rade *r, int which, const void *arrays);
++
++// Comparison build: the SNR of each antenna on its own, on the scale of rade_snrdB_3k_est(), with the timing and
++// frequency the two-antenna receiver is using. Its own estimate is the average of the two antennas' CP
++// correlations (weighted by power), so it says neither which antenna has the signal nor what combining gains. Call once after
++// each rade_rx_diversity(); rho[2] is the caller's smoothing state, {-1, -1} to start afresh. Returns 1 with snr_db filled
++// in, 0 without a lock or without RADE_RX_DIVERSITY. Changes nothing in the receiver.
++#define RADE_HAVE_V2_ANT_SNR 1
++RADE_EXPORT int rade_rx_get_ant_snr(struct rade *r, float rho[2], float snr_db[2]);
++
  // V2 only: enable/disable input AGC (on by default). AGC normalises the RMS
  // level of incoming rx samples to compensate for TX/RX gain-staging
  // mismatches; without it, decode quality is sensitive to input level.
 diff --git a/src/rade_rx_v2.c b/src/rade_rx_v2.c
-index 07ed54c..6dfdec8 100644
+index 3ae9c06..d99ab56 100644
 --- a/src/rade_rx_v2.c
 +++ b/src/rade_rx_v2.c
-@@ -110,12 +110,15 @@ int rade_rx_v2_init(rade_rx_v2_state *rx, int bpf_en) {
-     /* Load ML model weights */
-     if (init_radedecv2(&rx->dec_model, radedecv2_arrays) != 0)
+@@ -112,6 +112,8 @@ int rade_rx_v2_init(rade_rx_v2_state *rx, int bpf_en) {
+         return -1;
+     if (init_radedecv2div(&rx->dec_div_model, radedecv2div_arrays) != 0)
          return -1;
 +    if (init_radedecv2(&rx->dec_model_old, radedecv2_old_arrays) != 0)
 +        return -1;
      if (init_radesync(&rx->sync_model, radesync_arrays) != 0)
          return -1;
  
-     /* Initialise sub-components */
+@@ -119,6 +121,7 @@ int rade_rx_v2_init(rade_rx_v2_state *rx, int bpf_en) {
      rade_v2_ofdm_init(&rx->ofdm);
      rade_init_decoder_v2(&rx->dec_state);
+     rade_init_decoder_v2_div(&rx->dec_div_state);
 +    rade_init_decoder_v2(&rx->dec_state_old);
  
      rx->timing_adj = 1;
      rx->timing_pi  = 1;
-@@ -402,6 +405,32 @@ static void extract_symbol(rade_rx_v2_state *rx) {
+@@ -407,6 +410,32 @@ static void extract_symbol(rade_rx_v2_state *rx) {
                             FRAME SYNC + DECODE
  \*---------------------------------------------------------------------------*/
  
@@ -98,7 +130,7 @@ index 07ed54c..6dfdec8 100644
  /* Run FrameSyncNet, update even/odd accumulators.
     If the winning parity symbol, run the decoder and write features_out.
     Returns 1 if features_out was written. */
-@@ -422,26 +451,11 @@ static int update_frame_sync_decode(rade_rx_v2_state *rx,
+@@ -427,26 +456,11 @@ static int update_frame_sync_decode(rade_rx_v2_state *rx,
      if (!winning)
          return 0;
  
@@ -130,32 +162,78 @@ index 07ed54c..6dfdec8 100644
  
      return 1;
  }
+@@ -1173,3 +1187,35 @@ int rade_rx_v2_process_diversity(rade_rx_v2_state *rx, float *features_out,
+ 
+     return (valid_output ? 0x1 : 0) | (eoo_flag ? 0x2 : 0);
+ }
++
++/* Comparison build: SNR of each antenna alone, from its own CP correlation at
++   the joint timing and frequency; smoothing and scale as in detect_signal(). */
++int rade_rx_v2_ant_snr(const rade_rx_v2_state *rx, float rho[2], float snr_db[2]) {
++    if (!rx->diversity_en || rx->state != RADE_RX_V2_SYNC)
++        return 0;
++
++    const int   Ncp = RADE_V2_NCP, M = RADE_V2_M;
++    const int   st  = RADE_V2_SYM_LEN + (int)rx->delta_hat - Ncp;
++    const float ph  = 2.0f * (float)M_PI * rx->freq_offset * M / (float)RADE_FS;
++    const float c = cosf(ph), s = sinf(ph);
++    if (st < 0 || st + M + Ncp > RADE_V2_RX_BUF_SIZE)
++        return 0;
++
++    for (int ant = 0; ant < 2; ant++) {
++        const RADE_COMP *a = (ant ? rx->rx_buf2 : rx->rx_buf) + st, *b = a + M;
++        float re = 0.0f, im = 0.0f, D = 1e-12f;
++        for (int k = 0; k < Ncp; k++) {
++            re += a[k].real * b[k].real + a[k].imag * b[k].imag;
++            im += a[k].imag * b[k].real - a[k].real * b[k].imag;
++            D  += a[k].real * a[k].real + a[k].imag * a[k].imag
++                + b[k].real * b[k].real + b[k].imag * b[k].imag;
++        }
++        float now = 2.0f * (re * c - im * s) / D;
++        rho[ant] = rho[ant] < -0.99f ? now : ALPHA * rho[ant] + (1.0f - ALPHA) * now;
++        float x = rho[ant];
++        if (x > 1.0f - 1e-6f) x = 1.0f - 1e-6f;
++        if (x < 0.01f) x = 0.01f;                 /* nothing there: about -24 dB */
++        snr_db[ant] = rx->snr_corr_a * (10.0f * log10f(x / (1.0f - x)) - rx->snr_offset_dB) + rx->snr_corr_b;
++    }
++    return 1;
++}
 diff --git a/src/rade_rx_v2.h b/src/rade_rx_v2.h
-index fa169b1..42a8be8 100644
+index 7c5c006..fb74d6d 100644
 --- a/src/rade_rx_v2.h
 +++ b/src/rade_rx_v2.h
-@@ -87,6 +87,13 @@ typedef struct {
-     /* V2 ML models */
-     RADEDecV2      dec_model;
-     RADEDecV2State dec_state;
-+
-+    /* A/B: the decoder weights shipped before the echo retrain, run on the same
-+       latents. Nothing in the receiver depends on what it produces. */
-+    RADEDecV2      dec_model_old;
-+    RADEDecV2State dec_state_old;
-+    float          features_old[RADE_V2_FEATURES_OUT];
-+    float          data_symbol_old;
-     RADESync       sync_model;
+@@ -95,6 +95,13 @@ typedef struct {
+     RADESync          sync_model;
+     int               diversity_en;
  
++    /* Comparison build: the single-RX decoder weights shipped before the echo
++       retrain, run on the same latents. Nothing in the receiver depends on them. */
++    RADEDecV2         dec_model_old;
++    RADEDecV2State    dec_state_old;
++    float             features_old[RADE_V2_FEATURES_OUT];
++    float             data_symbol_old;
++
      /* State machine */
+     int   state;          /* RADE_RX_V2_IDLE or RADE_RX_V2_SYNC */
+     int   count;          /* Signal detection counter (idle) or hangover (sync) */
+@@ -243,6 +250,9 @@ int rade_rx_v2_mistune(const rade_rx_v2_state *rx);
+    rade_rx_v2_process returns with bit 0 set). */
+ float rade_rx_v2_get_data_symbol(const rade_rx_v2_state *rx);
+ 
++/* Comparison build: SNR of each antenna alone (see rade_rx_get_ant_snr()). */
++int rade_rx_v2_ant_snr(const rade_rx_v2_state *rx, float rho[2], float snr_db[2]);
++
+ #ifdef __cplusplus
+ }
+ #endif
 diff --git a/src/rade_v2_core.h b/src/rade_v2_core.h
-index 67f6899..4731421 100644
+index ba12feb..b9d7adf 100644
 --- a/src/rade_v2_core.h
 +++ b/src/rade_v2_core.h
-@@ -51,6 +51,7 @@ float rade_frame_sync(const RADESync *model, const float *latents, int arch);
- 
+@@ -58,6 +58,7 @@ float rade_frame_sync(const RADESync *model, const float *latents, int arch);
  extern const WeightArray radeencv2_arrays[];
  extern const WeightArray radedecv2_arrays[];
+ extern const WeightArray radedecv2div_arrays[];
 +extern const WeightArray radedecv2_old_arrays[];
  extern const WeightArray radesync_arrays[];
  

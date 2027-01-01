@@ -112,7 +112,7 @@ int rade_native_conjugate(int invert);
 // binaural mode, delivers complex baseband at 48 kHz in the audio buffer
 // (left = I, right = Q). rade_native_rx_block() takes that block, hands
 // the signal to librade on a worker thread, and replaces the block with
-// the decoded speech at 48 kHz (left = right, but see RADE_DEC_BOTH).
+// the decoded speech at 48 kHz (left = right, but see RADE_LISTEN_BOTH).
 //
 // waveform 0 switches the engine off. Changing the waveform closes and
 // reopens the decoder, so call it from the menu thread, not the receiver
@@ -129,20 +129,41 @@ void rade_native_configure(int waveform, int user_invert);
 void rade_native_rx_block(double *buf, int n, int invert, double gain);
 
 //
-// V2 decoder comparison. When librade was built with tools/rade/build_rade_ab.sh, every V2 frame is decoded twice, off one
-// sync: with the weights of the pull request ("new") and those they replace ("old"). This chooses what is
-// heard: new, old, or both, old in the left ear and new in the right. The callsign on the data channel comes from the
-// decoder in use (Both: new), and _speech.wav is the right ear. With a plain librade there is one decoder: not available, always
-// RADE_DEC_NEW. No effect on V1.
+// V2 decoder comparison, with librade from tools/rade/build_rade_div.sh. Two receivers can run at once:
+//
+//   single   one signal, as any other mode gets it (one antenna, or both combined by the Diversity controls). Every frame is decoded twice
+//            off one sync, with the weights rade_c ships ("old") and those of pull request 50 ("pr50"); rade_native_set_single() chooses.
+//   dual     both antennas, uncombined: librade's two-receiver decoder. It needs diversity on, and takes the ear split's two WDSP
+//            receivers, an antenna each, with their own AGCs or the linked one. Without them it gets the one signal twice.
+//
+// rade_native_set_listen() says what is heard: single, dual, or both, single in the left ear and dual in the right, lined up in time.
+// The dual receiver runs only when it is listened to; then the status, the callsign, the log and the statistics are its own
+// (single_* in the status is the other's), and _speech.wav is the right ear. Not for V1. Not for the receiver thread.
 //
 enum {
-  RADE_DEC_NEW = 0,
-  RADE_DEC_OLD = 1,
-  RADE_DEC_BOTH = 2
+  RADE_LISTEN_SINGLE = 0,
+  RADE_LISTEN_DUAL = 1,
+  RADE_LISTEN_BOTH = 2
 };
-int  rade_native_dec_available(void);
-int  rade_native_get_dec(void);
-void rade_native_set_dec(int dec);
+enum {
+  RADE_SINGLE_NEW = 0,         // the weights built into librade as its own: the pull request's, or a plain librade's only ones
+  RADE_SINGLE_OLD = 1
+};
+int  rade_native_dec_available(void);        // librade has the old weights as well
+int  rade_native_dual_available(void);       // librade has the two-receiver decoder
+int  rade_native_get_single(void);
+void rade_native_set_single(int which);
+int  rade_native_get_listen(void);
+void rade_native_set_listen(int what);
+int  rade_native_wants_ears(void);           // V2 is on and the dual decoder is listened to
+
+//
+// With an antenna per ear (rade_native_wants_ears() and the split up) these take the place of rade_native_rx_block(): the
+// first ear's WDSP output, then the second's, each replaced by the speech for that ear in both channels; and, for the single
+// decoder, the diversity mixer's output at the receiver's rate, offset being the CTUN/RIT offset.
+//
+void rade_native_rx_ear(int ear, double *buf, int n, int invert, double gain);
+void rade_native_rx_combined(const double *iq, int n, int rate, double offset, int invert);
 
 typedef struct {
   int           waveform;
@@ -155,6 +176,11 @@ typedef struct {
   unsigned long underruns;   // 48 kHz speech samples not available in time
   unsigned long overruns;    // 8 kHz input samples dropped
   char          rx_call[40]; // V2: the callsign of the reception in progress ("" if none yet, or while a new lock is being checked against the last)
+  int           dual;        // the dual receiver is running, and the fields above are its
+  int           ears;        // it has an antenna on each input
+  int           single_sync; // the single receiver's
+  float         single_snr_db;
+  int           lined_up;    // the two receivers' speech has been lined up
 } rade_native_status_t;
 
 void rade_native_get_status(rade_native_status_t *st);
@@ -267,9 +293,12 @@ typedef struct {
   float  foff_hz;
   int    waveform;
   int    snr_valid;    // 0: there was no lock to take an SNR from; snr_db means nothing and must not be reported
+  int    dual;         // decoded by the two-antenna receiver
 } rade_native_call_t;
 
 int rade_native_call_pop(rade_native_call_t *c);
+// With the dual receiver running, the calls the single one decodes meanwhile: for the log only, they are the same transmissions.
+int rade_native_call2_pop(rade_native_call_t *c);
 
 //
 // Test hook: write the vocoder features fed to rade_tx() (float32, 36 per

@@ -27,20 +27,20 @@ wdsp_probe: wdsp_probe.c $(WDSP)/libwdsp.a
 	$(CC) -O2 -Wall -pthread -I$(WDSP) -o $@ $< $(WDSP)/libwdsp.a \
 	  `pkg-config --libs fftw3` `pkg-config --libs fftw3f` -lm
 
-test_geometry: test_geometry.c $(ROOT)/src/rade_native.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_eoo_text.c $(ROOT)/src/rade_v2_text.c $(ROOT)/src/rade_native.h
-	$(CC) $(CFLAGS) -pthread -I$(ROOT)/src -o $@ test_geometry.c $(ROOT)/src/rade_native.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_eoo_text.c $(ROOT)/src/rade_v2_text.c \
+test_geometry: test_geometry.c $(ROOT)/src/rade_native.c $(ROOT)/src/rade_pair.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_eoo_text.c $(ROOT)/src/rade_v2_text.c $(ROOT)/src/rade_native.h
+	$(CC) $(CFLAGS) -pthread -I$(ROOT)/src -o $@ test_geometry.c $(ROOT)/src/rade_native.c $(ROOT)/src/rade_pair.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_eoo_text.c $(ROOT)/src/rade_v2_text.c \
 	  $(LDFLAGS) $(OPUS)/.libs/libopus.a
 
-test_rx_engine: test_rx_engine.c $(ROOT)/src/rade_native.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_eoo_text.c $(ROOT)/src/rade_v2_text.c $(ROOT)/src/rade_native.h
-	$(CC) $(CFLAGS) -pthread -I$(ROOT)/src -o $@ test_rx_engine.c $(ROOT)/src/rade_native.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_eoo_text.c $(ROOT)/src/rade_v2_text.c \
+test_rx_engine: test_rx_engine.c $(ROOT)/src/rade_native.c $(ROOT)/src/rade_pair.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_eoo_text.c $(ROOT)/src/rade_v2_text.c $(ROOT)/src/rade_native.h
+	$(CC) $(CFLAGS) -pthread -I$(ROOT)/src -o $@ test_rx_engine.c $(ROOT)/src/rade_native.c $(ROOT)/src/rade_pair.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_eoo_text.c $(ROOT)/src/rade_v2_text.c \
 	  $(LDFLAGS) $(OPUS)/.libs/libopus.a
 
-test_tx_live: test_tx_live.c $(ROOT)/src/rade_native.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_eoo_text.c $(ROOT)/src/rade_v2_text.c $(ROOT)/src/rade_native.h
-	$(CC) $(CFLAGS) -pthread -I$(ROOT)/src -o $@ test_tx_live.c $(ROOT)/src/rade_native.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_eoo_text.c $(ROOT)/src/rade_v2_text.c \
+test_tx_live: test_tx_live.c $(ROOT)/src/rade_native.c $(ROOT)/src/rade_pair.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_eoo_text.c $(ROOT)/src/rade_v2_text.c $(ROOT)/src/rade_native.h
+	$(CC) $(CFLAGS) -pthread -I$(ROOT)/src -o $@ test_tx_live.c $(ROOT)/src/rade_native.c $(ROOT)/src/rade_pair.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_eoo_text.c $(ROOT)/src/rade_v2_text.c \
 	  $(LDFLAGS) $(OPUS)/.libs/libopus.a
 
-test_tx_engine: test_tx_engine.c $(ROOT)/src/rade_native.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_eoo_text.c $(ROOT)/src/rade_v2_text.c $(ROOT)/src/rade_native.h
-	$(CC) $(CFLAGS) -pthread -I$(ROOT)/src -o $@ test_tx_engine.c $(ROOT)/src/rade_native.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_eoo_text.c $(ROOT)/src/rade_v2_text.c \
+test_tx_engine: test_tx_engine.c $(ROOT)/src/rade_native.c $(ROOT)/src/rade_pair.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_eoo_text.c $(ROOT)/src/rade_v2_text.c $(ROOT)/src/rade_native.h
+	$(CC) $(CFLAGS) -pthread -I$(ROOT)/src -o $@ test_tx_engine.c $(ROOT)/src/rade_native.c $(ROOT)/src/rade_pair.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_eoo_text.c $(ROOT)/src/rade_v2_text.c \
 	  $(LDFLAGS) $(OPUS)/.libs/libopus.a
 
 # interoperability of src/rade_eoo_text.c with freedv-gui's own V1 text code,
@@ -68,15 +68,15 @@ v2_text_interop: v2_text_interop/interop test_tx_engine
 	./v2_text_interop/interop
 	python3 test_v2_text.py
 
-test_tx_level: test_tx_level.c $(ROOT)/src/rade_native.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_eoo_text.c $(ROOT)/src/rade_v2_text.c $(ROOT)/src/rade_native.h
-	$(CC) $(CFLAGS) -pthread -I$(ROOT)/src -o $@ test_tx_level.c $(ROOT)/src/rade_native.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_eoo_text.c $(ROOT)/src/rade_v2_text.c \
+test_tx_level: test_tx_level.c $(ROOT)/src/rade_native.c $(ROOT)/src/rade_pair.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_eoo_text.c $(ROOT)/src/rade_v2_text.c $(ROOT)/src/rade_native.h
+	$(CC) $(CFLAGS) -pthread -I$(ROOT)/src -o $@ test_tx_level.c $(ROOT)/src/rade_native.c $(ROOT)/src/rade_pair.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_eoo_text.c $(ROOT)/src/rade_v2_text.c \
 	  $(LDFLAGS) $(OPUS)/.libs/libopus.a
 
 test_launch: test_launch.c $(ROOT)/src/rade_launch.c $(ROOT)/src/rade_launch.h
 	$(CC) $(CFLAGS) -I$(ROOT)/src -o $@ test_launch.c $(ROOT)/src/rade_launch.c `pkg-config --cflags --libs glib-2.0`
 
-modes_table: modes_table.c $(ROOT)/src/rade_native.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_eoo_text.c $(ROOT)/src/rade_v2_text.c $(ROOT)/src/rade_native.h
-	$(CC) $(CFLAGS) -pthread -I$(ROOT)/src -o $@ modes_table.c $(ROOT)/src/rade_native.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_eoo_text.c $(ROOT)/src/rade_v2_text.c \
+modes_table: modes_table.c $(ROOT)/src/rade_native.c $(ROOT)/src/rade_pair.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_eoo_text.c $(ROOT)/src/rade_v2_text.c $(ROOT)/src/rade_native.h
+	$(CC) $(CFLAGS) -pthread -I$(ROOT)/src -o $@ modes_table.c $(ROOT)/src/rade_native.c $(ROOT)/src/rade_pair.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_eoo_text.c $(ROOT)/src/rade_v2_text.c \
 	  $(LDFLAGS) $(OPUS)/.libs/libopus.a
 
 test_ctl: test_ctl.c $(ROOT)/src/rade_native_test.c $(ROOT)/src/rade_native_test.h
@@ -84,6 +84,10 @@ test_ctl: test_ctl.c $(ROOT)/src/rade_native_test.c $(ROOT)/src/rade_native_test
 
 test_log: test_log.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_native_log.h
 	$(CC) $(CFLAGS) -pthread -I$(ROOT)/src -o $@ test_log.c $(ROOT)/src/rade_native_log.c -lm
+
+# every V2 decoder over one two-antenna recording, for tools/rade/score/score_v2.py; needs librade from build_rade_div.sh
+rade_v2_compare: $(ROOT)/tools/rade/score/rade_v2_compare.c $(ROOT)/src/rade_pair.c $(ROOT)/src/rade_pair.h $(ROOT)/src/rade_v2_text.c
+	$(CC) $(CFLAGS) -I$(ROOT)/src -o $@ $< $(ROOT)/src/rade_pair.c $(ROOT)/src/rade_v2_text.c $(LDFLAGS) $(OPUS)/.libs/libopus.a -ldl
 
 check: test_geometry test_log test_ctl test_tx_live
 	./test_geometry
@@ -93,4 +97,4 @@ check: test_geometry test_log test_ctl test_tx_live
 	python3 test_timing.py
 
 clean:
-	rm -f v2_text_interop/interop v2_text_interop/*.o modes_table test_launch test_tx_level rade_decode_iq text_interop/interop test_tx_engine test_rx_engine rade_tx_iq rade_rx_iq wdsp_probe test_geometry test_log test_ctl test_tx_live
+	rm -f rade_v2_compare v2_text_interop/interop v2_text_interop/*.o modes_table test_launch test_tx_level rade_decode_iq text_interop/interop test_tx_engine test_rx_engine rade_tx_iq rade_rx_iq wdsp_probe test_geometry test_log test_ctl test_tx_live

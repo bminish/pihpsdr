@@ -32,14 +32,25 @@
 // rade-logs/<time>.tar.gz of it when logging stops. t is seconds since the start (0.01 s); utc_* are ISO 8601 UTC.
 //
 //   meta.txt     settings at the start; at the end the number of dropped rows
+// Two receivers can run at once (V2's single and dual, see rade_native.h). Then each has its own rows, told apart by the last column of
+// rx.csv and overs.csv and the 14th of rx_full.csv, "dual": 1 from the two-antenna receiver. Their SNRs cannot be compared with one another:
+// the dual's is an average of the antennas', never above the better one. Compare the data symbols (rade-logview's logdata.py, chain_overs()).
+//
 //   rx.csv       only while in sync, 2 rows a second, means over the half second:
 //                  t, snr_mean, snr_min, foff_mean, n  (and for V2 the means of librade's delta_hat, gain, snr_est, est_foff)
 //   rx_full.csv  every call of librade (V1 8.3/s, V2 about 50/s), in sync or not: t, rx_pos, sync, eoo, snr_db, foff_hz, nout, in_fill,
 //                  out_fill, and for V2 delta_hat, est_foff, gain, snr_est (blank for V1). About 3 MB an hour compressed on V2.
+//                then dual; sym, sym_old (V2: the data symbol, +1 or -1 if decoded perfectly, on the calls that gave a frame; sym_old is
+//                the single receiver's other weights); and for the dual with an antenna on each input: lvl1_db, lvl2_db (level of each as
+//                WDSP delivered it, in the V2 band), ant1_snr, ant2_snr (each antenna's own SNR), agc1_db, agc2_db (the WDSP AGCs' gains),
+//                diff (rms difference of the two receivers' cepstra; small: they sound the same). Blank where there is none.
 //   tx.csv       only while keyed, 2 rows a second: t, loud_lufs, peak_dbfs, agc_db, limiting_pct, out_fill_min
 //   events.csv   on change: t, kind, value. Kinds: wave dial mode invert tx_enabled drive trim agc (the settings, at the start and
 //                when they change), key_down key_up sync_on sync_off (overs), call (value: CALL snr=x), eoo, underrun overrun
-//                (counts since the last), tx_underrun
+//                (counts since the last), tx_underrun; v2_listen v2_single ears agc_link att1 att2 diversity div_mode rate (settings that
+//                decide what the two receivers get), capture (its file stem, blank: stopped), call_bits (V2: CALL and the data symbols it is
+//                sent as, one cycle, hex, first bit first, 1 = -1). With the dual running, the single's sync_on sync_off eoo call are
+//                single_sync_on and so on.
 //   overs.csv    one row per heard over (in sync for at least 1 s, gaps under 1.5 s joined), written when it ends:
 //                  utc_start, t_start, t_end, dial_hz, mode, wave, invert, snr_mean, snr_min, snr_max, foff_mean, foff_sd,
 //                  sync_pct, eoo, call, call_snr
@@ -56,6 +67,8 @@ typedef struct {
   float  delta_hat, est_foff, gain, snr_est;   // rade_get_stats() (librade's V2 statistics; zero for V1)
   long   in_fill, out_fill;                // 8 kHz samples queued to librade / 16 kHz speech queued to play
   unsigned long underruns, overruns;
+  int    dual, second;                     // from the two-antenna receiver; not the one the status and the callsign come from
+  float  sym, sym_old, lvl[2], ant_snr[2], diff;   // see rx_full.csv above; NaN where there is none
 } rade_log_rx_t;
 
 typedef struct {
@@ -76,6 +89,7 @@ typedef struct {
   char   mode[8];
   int    wave;                             // 0 off, 1 V1, 2 V2
   int    invert;
+  float  agc_db[2];                        // gain of the WDSP AGC of each ear, NaN if it is not running
 } rade_log_ctx_t;
 
 // Starts a new run (stopping any current one). meta: lines of settings. Returns 0, or -1 with the log left off.

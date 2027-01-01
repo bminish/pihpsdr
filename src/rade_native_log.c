@@ -136,119 +136,151 @@ static void event(double t, const char *kind, const char *value) {
   fprintf(f_ev, "%.2f,%s,%s\n", t - t0, kind, v);
 }
 
-// ---- receive: the 2 Hz table
-static struct {
+// ---- receive: the 2 Hz table, one for each receiver (index: dual)
+typedef struct {
   long bin;
   int n;
   double snr, snr_min, foff, dh, g, se, ef;
   int v2;
-} rxa = { .bin = -1 };
+} rxa_t;
+static rxa_t rxas[2] = { { .bin = -1 }, { .bin = -1 } };
 
-static void rx_flush(void) {
-  if (rxa.bin < 0 || rxa.n == 0) { rxa.bin = -1; return; }
-  double n = rxa.n;
-  if (rxa.v2) {
-    fprintf(f_rx, "%.2f,%.1f,%.1f,%.1f,%d,%.4f,%.4f,%.2f,%.3f\n", rxa.bin * 0.5 + 0.25, rxa.snr / n, rxa.snr_min, rxa.foff / n, rxa.n,
-            rxa.dh / n, rxa.g / n, rxa.se / n, rxa.ef / n);
-  } else {
-    fprintf(f_rx, "%.2f,%.1f,%.1f,%.1f,%d,,,,\n", rxa.bin * 0.5 + 0.25, rxa.snr / n, rxa.snr_min, rxa.foff / n, rxa.n);
-  }
-  rxa.bin = -1;
-  rxa.n = 0;
+static void rx_flush(int dual) {
+  rxa_t *a = &rxas[dual];
+  if (a->bin < 0 || a->n == 0) { a->bin = -1; return; }
+  double n = a->n;
+  fprintf(f_rx, "%.2f,%.1f,%.1f,%.1f,%d", a->bin * 0.5 + 0.25, a->snr / n, a->snr_min, a->foff / n, a->n);
+  if (a->v2) { fprintf(f_rx, ",%.4f,%.4f,%.2f,%.3f", a->dh / n, a->g / n, a->se / n, a->ef / n); } else { fputs(",,,,", f_rx); }
+  fprintf(f_rx, ",%d\n", dual);
+  a->bin = -1;
+  a->n = 0;
 }
 
-// ---- an over heard
-static struct {
+// ---- an over heard, by each receiver
+typedef struct {
   int active, pending, eoo;
-  double t0, t1, last_sync_t, last_row_t, in_sync_s;
+  double t0, t1, last_sync_t, in_sync_s;
   long n;
   double snr, snr_min, snr_max, foff, foff2;
   char call[24];
   double call_snr;
   int call_valid;
+  int second;                            // the receiver was not the one shown: its events are single_*
   rade_log_ctx_t c;
-} ov;
+} over_t;
+static over_t ovs[2];
+static int main_dual;                    // which one is shown
 static unsigned long last_under, last_over_cnt;
 
-static void over_write(void) {
-  double dur = ov.t1 - ov.t0;
-  if (ov.n > 0 && dur >= OVER_MIN_S) {
-    char u[40], cs[40] = "", cm[32], call[32];
-    utc(ov.t0, u, sizeof u);
-    double n = (double)ov.n, fm = ov.foff / n, fsd = sqrt(fmax(0.0, ov.foff2 / n - fm * fm));
-    if (ov.call[0] && ov.call_valid) { snprintf(cs, sizeof cs, "%.1f", ov.call_snr); }
-    csv_text(call, sizeof call, ov.call);
-    snprintf(cm, sizeof cm, "%s", ov.c.mode);
-    fprintf(f_overs, "%s,%.2f,%.2f,%lld,%s,V%d,%d,%.1f,%.1f,%.1f,%.1f,%.1f,%.0f,%d,%s,%s\n", u, ov.t0 - t0, ov.t1 - t0, ov.c.dial_hz, cm,
-            ov.c.wave, ov.c.invert, ov.snr / n, ov.snr_min, ov.snr_max, fm, fsd, fmin(100.0, 100.0 * ov.in_sync_s / dur), ov.eoo, call, cs);
-    event(ov.t1, "sync_off", "");
-  }
-  ov.active = ov.pending = 0;
+static void rx_event(double t, int second, const char *kind, const char *value) {
+  char k[32];
+  snprintf(k, sizeof k, "%s%s", second ? "single_" : "", kind);
+  event(t, k, value);
 }
 
-static void over_close(double t) {                  // sync lost for good: wait a little for the call before writing
-  ov.active = 0;
-  ov.pending = 1;
-  (void)t;
+static void over_write(int dual) {
+  over_t *ov = &ovs[dual];
+  double dur = ov->t1 - ov->t0;
+  if (ov->n > 0 && dur >= OVER_MIN_S) {
+    char u[40], cs[40] = "", cm[32], call[32];
+    utc(ov->t0, u, sizeof u);
+    double n = (double)ov->n, fm = ov->foff / n, fsd = sqrt(fmax(0.0, ov->foff2 / n - fm * fm));
+    if (ov->call[0] && ov->call_valid) { snprintf(cs, sizeof cs, "%.1f", ov->call_snr); }
+    csv_text(call, sizeof call, ov->call);
+    snprintf(cm, sizeof cm, "%s", ov->c.mode);
+    fprintf(f_overs, "%s,%.2f,%.2f,%lld,%s,V%d,%d,%.1f,%.1f,%.1f,%.1f,%.1f,%.0f,%d,%s,%s,%d\n", u, ov->t0 - t0, ov->t1 - t0, ov->c.dial_hz, cm,
+            ov->c.wave, ov->c.invert, ov->snr / n, ov->snr_min, ov->snr_max, fm, fsd, fmin(100.0, 100.0 * ov->in_sync_s / dur), ov->eoo, call, cs, dual);
+    rx_event(ov->t1, ov->second, "sync_off", "");
+  }
+  ov->active = ov->pending = 0;
+}
+
+static void over_close(int dual) {                  // sync lost for good: wait a little for the call before writing
+  ovs[dual].active = 0;
+  ovs[dual].pending = 1;
 }
 
 static void over_rx(const item_t *it) {
   const rade_log_rx_t *r = &it->rx;
+  over_t *ov = &ovs[r->dual];
   double t = it->t;
-  if (ov.pending && t > ov.t1 + CALL_WAIT_S) { over_write(); }
+  if (ov->pending && t > ov->t1 + CALL_WAIT_S) { over_write(r->dual); }
   if (r->sync) {
-    if (ov.active && t - ov.last_sync_t > OVER_GAP_S) { over_close(t); }
-    if (ov.pending && !ov.active) { over_write(); }       // a new reception: the old one cannot wait any longer
-    if (!ov.active) {
-      memset(&ov, 0, sizeof ov);
-      ov.active = 1;
-      ov.t0 = t;
-      ov.snr_min = 1e9; ov.snr_max = -1e9;
+    if (ov->active && t - ov->last_sync_t > OVER_GAP_S) { over_close(r->dual); }
+    if (ov->pending && !ov->active) { over_write(r->dual); }       // a new reception: the old one cannot wait any longer
+    if (!ov->active) {
+      memset(ov, 0, sizeof *ov);
+      ov->active = 1;
+      ov->t0 = t;
+      ov->snr_min = 1e9; ov->snr_max = -1e9;
       pthread_mutex_lock(&ctx_mx);
-      ov.c = ctx;
+      ov->c = ctx;
       pthread_mutex_unlock(&ctx_mx);
-      ov.last_sync_t = t;
+      ov->last_sync_t = t;
     }
-    double dt = t - ov.last_sync_t;
-    if (dt > 0.0 && dt < 0.5) { ov.in_sync_s += dt; }
-    ov.last_sync_t = ov.t1 = t;
-    ov.n++;
-    ov.snr += r->snr_db; ov.foff += r->foff_hz; ov.foff2 += (double)r->foff_hz * r->foff_hz;
-    if (r->snr_db < ov.snr_min) { ov.snr_min = r->snr_db; }
-    if (r->snr_db > ov.snr_max) { ov.snr_max = r->snr_db; }
-  } else if (ov.active && t - ov.last_sync_t > OVER_GAP_S) {
-    over_close(t);
+    ov->second = r->second;                                       // the other receiver can come on, or go, during an over
+    double dt = t - ov->last_sync_t;
+    if (dt > 0.0 && dt < 0.5) { ov->in_sync_s += dt; }
+    ov->last_sync_t = ov->t1 = t;
+    ov->n++;
+    ov->snr += r->snr_db; ov->foff += r->foff_hz; ov->foff2 += (double)r->foff_hz * r->foff_hz;
+    if (r->snr_db < ov->snr_min) { ov->snr_min = r->snr_db; }
+    if (r->snr_db > ov->snr_max) { ov->snr_max = r->snr_db; }
+  } else if (ov->active && t - ov->last_sync_t > OVER_GAP_S) {
+    over_close(r->dual);
   }
-  if (r->eoo && (ov.active || ov.pending) && t <= ov.t1 + CALL_WAIT_S) {
-    if (!ov.eoo) { event(t, "eoo", ""); }
-    ov.eoo = 1;
+  if (r->eoo && (ov->active || ov->pending) && t <= ov->t1 + CALL_WAIT_S) {
+    if (!ov->eoo) { rx_event(t, r->second, "eoo", ""); }
+    ov->eoo = 1;
   }
+}
+
+static void num(FILE *f, const char *fmt, double v) {          // a column, blank if there is no value
+  fputc(',', f);
+  if (!isnan(v)) { fprintf(f, fmt, v); }
 }
 
 static void rx_item(const item_t *it) {
   const rade_log_rx_t *r = &it->rx;
+  over_t *ov = &ovs[r->dual];
+  if (!r->second) { main_dual = r->dual; }
   // counters: underruns / overruns as events, with how many since the last
+  // (a counter that went back was started again with the engine: what it has now is new)
+  if (r->underruns < last_under) { last_under = 0; }
+  if (r->overruns < last_over_cnt) { last_over_cnt = 0; }
   if (r->underruns != last_under) { char v[24]; snprintf(v, sizeof v, "%lu", r->underruns - last_under); event(it->t, "underrun", v); last_under = r->underruns; }
   if (r->overruns != last_over_cnt) { char v[24]; snprintf(v, sizeof v, "%lu", r->overruns - last_over_cnt); event(it->t, "overrun", v); last_over_cnt = r->overruns; }
-  int was_active = ov.active;
+  int was_active = ov->active;
   over_rx(it);
-  if (!was_active && ov.active && ov.n == 1) { event(ov.t0, "sync_on", ""); }
+  if (!was_active && ov->active && ov->n == 1) { rx_event(ov->t0, r->second, "sync_on", ""); }
   // every call of librade, in sync or not (the V2 statistics blank for V1): rx_full.csv
   pthread_mutex_lock(&ctx_mx);
-  int wave = ctx.wave;
+  const int wave = ctx.wave;
+  const float agc[2] = { ctx.agc_db[0], ctx.agc_db[1] };
   pthread_mutex_unlock(&ctx_mx);
+  const int ears = !isnan(r->lvl[0]);
   fprintf(f_rxf, "%.3f,%ld,%d,%d,%.2f,%.2f,%d,%ld,%ld", it->t - t0, r->rx_pos, r->sync, r->eoo, r->snr_db, r->foff_hz, r->nout, r->in_fill, r->out_fill);
-  if (wave == 2) { fprintf(f_rxf, ",%.3f,%.3f,%.4f,%.3f\n", r->delta_hat, r->est_foff, r->gain, r->snr_est); } else { fputs(",,,,\n", f_rxf); }
+  if (wave == 2) {
+    fprintf(f_rxf, ",%.3f,%.3f,%.4f,%.3f,%d", r->delta_hat, r->est_foff, r->gain, r->snr_est, r->dual);
+    num(f_rxf, "%.2f", r->sym);
+    num(f_rxf, "%.2f", r->sym_old);
+    for (int k = 0; k < 2; k++) { num(f_rxf, "%.1f", r->lvl[k]); }
+    for (int k = 0; k < 2; k++) { num(f_rxf, "%.1f", r->ant_snr[k]); }
+    for (int k = 0; k < 2; k++) { num(f_rxf, "%.1f", ears ? agc[k] : NAN); }
+    num(f_rxf, "%.2f", r->diff);
+    fputc('\n', f_rxf);
+  } else {
+    fputs(",,,,,0,,,,,,,,,\n", f_rxf);
+  }
   if (!r->sync) { return; }                           // no lock: nothing for the table
+  rxa_t *a = &rxas[r->dual];
   long bin = (long)floor((it->t - t0) * 2.0);
-  if (bin != rxa.bin) { rx_flush(); rxa.bin = bin; rxa.snr = rxa.foff = rxa.dh = rxa.g = rxa.se = rxa.ef = 0.0; rxa.snr_min = 1e9; rxa.n = 0; }
-  rxa.snr += r->snr_db; rxa.foff += r->foff_hz;
-  if (r->snr_db < rxa.snr_min) { rxa.snr_min = r->snr_db; }
-  rxa.dh += r->delta_hat; rxa.g += r->gain; rxa.se += r->snr_est; rxa.ef += r->est_foff;
-  rxa.n++;
-  pthread_mutex_lock(&ctx_mx);
-  rxa.v2 = ctx.wave == 2;
-  pthread_mutex_unlock(&ctx_mx);
+  if (bin != a->bin) { rx_flush(r->dual); memset(a, 0, sizeof *a); a->bin = bin; a->snr_min = 1e9; }
+  a->snr += r->snr_db; a->foff += r->foff_hz;
+  if (r->snr_db < a->snr_min) { a->snr_min = r->snr_db; }
+  a->dh += r->delta_hat; a->g += r->gain; a->se += r->snr_est; a->ef += r->est_foff;
+  a->n++;
+  a->v2 = wave == 2;
 }
 
 // ---- transmit
@@ -330,13 +362,15 @@ static void ev_item(const item_t *it) {
   kind[kl] = 0;
   const char *value = sp ? sp + 1 : "";
   event(it->t, kind, value);
-  if (!strcmp(kind, "call") && (ov.active || ov.pending) && it->t >= ov.t0 && it->t <= ov.t1 + CALL_WAIT_S) {
+  const int other = !strcmp(kind, "single_call");
+  over_t *ov = &ovs[other ? 0 : main_dual];
+  if ((other || !strcmp(kind, "call")) && (ov->active || ov->pending) && it->t >= ov->t0 && it->t <= ov->t1 + CALL_WAIT_S) {
     char c[24] = "";
     sscanf(value, "%23s", c);
-    snprintf(ov.call, sizeof ov.call, "%s", c);
+    snprintf(ov->call, sizeof ov->call, "%s", c);
     const char *p = strstr(value, "snr=");
-    ov.call_valid = p && strncmp(p + 4, "none", 4) != 0 && p[4] != 0;     // "snr=none": the call came with no lock behind it
-    ov.call_snr = ov.call_valid ? atof(p + 4) : 0.0;
+    ov->call_valid = p && strncmp(p + 4, "none", 4) != 0 && p[4] != 0;     // "snr=none": the call came with no lock behind it
+    ov->call_snr = ov->call_valid ? atof(p + 4) : 0.0;
   }
 }
 
@@ -385,9 +419,12 @@ static void drain(int final) {
   n_items -= i;
   // the keyed stretch is over when no row has come for a while (the writer's clock, as the rows themselves have stopped)
   if (tov.active && (final || now_unix() - HOLD_S - tov.t_last > TX_GAP_S) && n_items == 0) { tx_flush(); tov_write(); }
-  if (final) { rx_flush(); tx_flush(); tov_write(); if (ov.active) { over_close(0); } if (ov.pending) { over_write(); } }
-  else if (ov.pending && now_unix() - HOLD_S > ov.t1 + CALL_WAIT_S) { over_write(); }
-  else if (ov.active && now_unix() - HOLD_S > ov.last_sync_t + OVER_GAP_S + 0.5 && n_items == 0) { over_close(0); }
+  if (final) { tx_flush(); tov_write(); }
+  for (int k = 0; k < 2; k++) {                        // everything up to the cutoff has been seen: a receiver with nothing since has stopped
+    if (final) { rx_flush(k); if (ovs[k].active) { over_close(k); } if (ovs[k].pending) { over_write(k); } }
+    else if (ovs[k].pending && cutoff > ovs[k].t1 + CALL_WAIT_S) { over_write(k); }
+    else if (ovs[k].active && cutoff > ovs[k].last_sync_t + OVER_GAP_S + 0.5) { over_close(k); }
+  }
   FILE *fl[] = { f_rx, f_rxf, f_tx, f_ev, f_overs, f_txo };
   for (size_t k = 0; k < sizeof fl / sizeof fl[0]; k++) { if (fl[k]) { fflush(fl[k]); } }
 }
@@ -447,15 +484,16 @@ int rade_log_start(const char *meta) {
   fputs(meta ? meta : "", m);
   fputc('\n', m);
   fclose(m);
-  f_rx = open_table("rx.csv", "t,snr_mean,snr_min,foff_mean,n,delta_hat,gain,snr_est,est_foff\n");
+  f_rx = open_table("rx.csv", "t,snr_mean,snr_min,foff_mean,n,delta_hat,gain,snr_est,est_foff,dual\n");
   f_tx = open_table("tx.csv", "t,loud_lufs,peak_dbfs,agc_db,limiting_pct,out_fill_min\n");
-  f_rxf = open_table("rx_full.csv", "t,rx_pos,sync,eoo,snr_db,foff_hz,nout,in_fill,out_fill,delta_hat,est_foff,gain,snr_est\n");
+  f_rxf = open_table("rx_full.csv", "t,rx_pos,sync,eoo,snr_db,foff_hz,nout,in_fill,out_fill,delta_hat,est_foff,gain,snr_est,"
+                     "dual,sym,sym_old,lvl1_db,lvl2_db,ant1_snr,ant2_snr,agc1_db,agc2_db,diff\n");
   f_ev = open_table("events.csv", "t,kind,value\n");
-  f_overs = open_table("overs.csv", "utc_start,t_start,t_end,dial_hz,mode,wave,invert,snr_mean,snr_min,snr_max,foff_mean,foff_sd,sync_pct,eoo,call,call_snr\n");
+  f_overs = open_table("overs.csv", "utc_start,t_start,t_end,dial_hz,mode,wave,invert,snr_mean,snr_min,snr_max,foff_mean,foff_sd,sync_pct,eoo,call,call_snr,dual\n");
   f_txo = open_table("tx_overs.csv", "utc_start,t_start,t_end,dial_hz,wave,drive_db,trim_db,agc_db_end,loud_mean,peak_max,limiting_pct,underruns,hold_ms\n");
   if (!f_rx || !f_rxf || !f_tx || !f_ev || !f_overs || !f_txo) { dir[0] = 0; return -1; }
-  memset(&ov, 0, sizeof ov); memset(&tov, 0, sizeof tov);
-  rxa.bin = -1; rxa.n = 0; txa.bin = -1; txa.n = 0;
+  memset(ovs, 0, sizeof ovs); main_dual = 0; memset(&tov, 0, sizeof tov);
+  rxas[0].bin = rxas[1].bin = -1; rxas[0].n = rxas[1].n = 0; txa.bin = -1; txa.n = 0;
   last_under = last_over_cnt = 0;
   n_items = 0;
   atomic_store(&rx_r, atomic_load(&rx_w));
