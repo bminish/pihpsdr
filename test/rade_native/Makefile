@@ -85,6 +85,10 @@ test_ctl: test_ctl.c $(ROOT)/src/rade_native_test.c $(ROOT)/src/rade_native_test
 test_log: test_log.c $(ROOT)/src/rade_native_log.c $(ROOT)/src/rade_native_log.h
 	$(CC) $(CFLAGS) -pthread -I$(ROOT)/src -o $@ test_log.c $(ROOT)/src/rade_native_log.c -lm
 
+# what a recorded station sent, decoded and encoded again, for tools/rade/score/rade_paths.py; the same librade
+rade_v2_reencode: $(ROOT)/tools/rade/score/rade_v2_reencode.c $(ROOT)/src/rade_pair.c $(ROOT)/src/rade_pair.h
+	$(CC) $(CFLAGS) -I$(ROOT)/src -o $@ $< $(ROOT)/src/rade_pair.c $(LDFLAGS)
+
 # every V2 decoder over one two-antenna recording, for tools/rade/score/score_v2.py; needs librade from build_rade_div.sh
 rade_v2_compare: $(ROOT)/tools/rade/score/rade_v2_compare.c $(ROOT)/src/rade_pair.c $(ROOT)/src/rade_pair.h $(ROOT)/src/rade_v2_text.c
 	$(CC) $(CFLAGS) -I$(ROOT)/src -o $@ $< $(ROOT)/src/rade_pair.c $(ROOT)/src/rade_v2_text.c $(LDFLAGS) $(OPUS)/.libs/libopus.a -ldl

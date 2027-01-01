@@ -18,3 +18,4 @@ test_tx_live
 v2_text_interop/interop
 v2_text_interop/*.o
 rade_v2_compare
+rade_v2_reencode

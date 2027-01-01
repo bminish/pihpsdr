@@ -2,6 +2,7 @@
 """Score the RADE V2 decoders against each other: old, PR #50, the two-antenna one and any training run.
 
   score_v2.py sim [--snrs -4 -2 0] [--seeds 0 1] [--gain2 DB] [--ant2-snr-offset DB] [--dual NAME=CKPT.pth ...]
+  score_v2.py sim --paths SET.npz [--flat]                the same through paths measured off the air (rade_paths.py)
   score_v2.py air RECORDING... [--level linked|equal] [--dual NAME=CKPT.pth ...]
   score_v2.py weights NAME=CKPT.pth ...            only export and compile
 
@@ -9,6 +10,8 @@ sim   Speech through rade_c's own simulated two-antenna channel (diversity/chann
       word error rate (Whisper), ESTOI and feature loss, computed by the functions of rade_c's diversity/eval_harness.py.
       Every decoder gets the same signals; "vs" is the paired difference in WER to --ref with its 95 % bootstrap interval.
       A trial that never decodes counts as WER 1 and is left out of the feature loss, so read the loss beside the sync column.
+      --paths: every voice through every path of the set, from a place in it that depends on --seeds; tables by how much echo there was.
+      comb.* is then the two antennas added with one weight, a stand-in for Diversity Sum. --flat: the same fading without the echoes.
       --gain2 puts one antenna up by that many dB, signal and noise alike: a gain difference nobody has matched.
 air   Recordings off the air: _ears48.wav from the RADE window's Capture (with its _comb8.wav if there), or a .divc.
       A raw recording has had no AGC: --level equal evens the
@@ -31,11 +34,15 @@ SRC = Path(os.environ.get("RADE_SRC_DIR", ROOT / "third_party" / "rade_c-src"))
 BLD = Path(os.environ.get("RADE_BLD_DIR", ROOT / "third_party" / "rade_c-build"))
 
 
+def default_rade_c():
+    return Path(os.environ.get("RADE_DIV_REPO", ROOT.parent / "rade_c"))
+
+
 def parse_args():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("what", choices=["sim", "air", "weights"])
     ap.add_argument("files", nargs="*")
-    ap.add_argument("--rade-c", type=Path, default=Path(os.environ.get("RADE_DIV_REPO", ROOT.parent / "rade_c")))
+    ap.add_argument("--rade-c", type=Path, default=default_rade_c())
     ap.add_argument("--dual", action="append", default=[], metavar="NAME=CKPT")
     ap.add_argument("--single", action="append", default=[], metavar="NAME=FILE.c")
     ap.add_argument("--out", type=Path, default=ROOT / "captures" / "rade-score", help="speech, weights and results.json")
@@ -47,20 +54,22 @@ def parse_args():
     ap.add_argument("--wavs", nargs="+", help="clean speech, relative to rade_c (default: its harness's eight)")
     ap.add_argument("--gain2", type=float, default=0.0)
     ap.add_argument("--ant2-snr-offset", type=float, default=0.0)
+    ap.add_argument("--paths", type=Path, help="sim: a set saved by rade_paths.py")
+    ap.add_argument("--flat", action="store_true", help="with --paths: no echoes, the fading only")
     ap.add_argument("--ref", default="best.pr50", help="what 'vs' compares with")
     a = ap.parse_args()
     a.rade_c, a.out = a.rade_c.resolve(), a.out.resolve()
     return a
 
 
-def in_venv(a):
+def in_venv(a, script=__file__):
     """The training environment has torch, whisper and the rest: carry on in it."""
     py = a.rade_c / "build" / "venv" / "bin" / "python"
     if not py.exists():
         sys.exit(f"score_v2.py: {py} not found (rade_c's training environment; --rade-c)")
     if Path(sys.prefix) != a.rade_c / "build" / "venv":
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", OMP_NUM_THREADS="2", TOKENIZERS_PARALLELISM="false")
-        os.execve(py, [str(py), str(Path(__file__).resolve())] + sys.argv[1:], env)
+        os.execve(py, [str(py), str(Path(script).resolve())] + sys.argv[1:], env)
 
 
 def build_weights(a, spec, dual):
@@ -165,16 +174,23 @@ def sim_trial(job):
     raw[:, 0], raw[:, 1] = x[:n], y[:n] * 10 ** (a.gain2 / 20)
     tag = d / f"{stem}_{snr:+g}dB_{seed}"
     raw.tofile(f"{tag}.iq")
-    clean = speech(d / f"{stem}.clean.s16")
+    out = judge(a, h, tag, ref, decode(f"{tag}.iq", 8000, tag, a, runs), d / stem)
+    return dict(wav=stem, snr=snr, seed=seed, scores=out)
+
+
+def judge(a, h, tag, ref, res, src):
+    """What each decoder made of it, against the clean speech src."""
+    import numpy as np
+    clean = speech(f"{src}.clean.s16")
     out = {}
-    for name, r in decode(f"{tag}.iq", 8000, tag, a, runs).items():
+    for name, r in res.items():
         f, pcm = Path(f"{tag}.{name}.f32"), Path(f"{tag}.{name}.s16")
         wer = estoi = None
         if r["frames"]:
             audio = speech(pcm)
             wer, estoi = h.compute_wer(ref, h.transcribe(whisper(a), audio)), h.compute_aligned_estoi(clean, audio)
             write_wav(f"{tag}.{name}.wav", pcm)
-        loss = h.compute_aligned_feature_loss(d / f"{stem}.clean.f32", f)[0]
+        loss = h.compute_aligned_feature_loss(Path(f"{src}.clean.f32"), f)[0]
         out[name] = dict(wer=1.0 if wer is None else wer, estoi=estoi or 0.0, loss=float(loss), sync=r["sync"] / r["total"])
         for e in ("f32", "s16", "sym"):
             Path(f"{tag}.{name}.{e}").unlink()
@@ -184,7 +200,35 @@ def sim_trial(job):
         ls = [v["loss"] for v in (p, q) if np.isfinite(v["loss"])]
         out[f"best.{w}"] = dict(wer=min(p["wer"], q["wer"]), estoi=max(p["estoi"], q["estoi"]),
                                 loss=min(ls) if ls else float("nan"), sync=max(p["sync"], q["sync"]))
-    return dict(wav=stem, snr=snr, seed=seed, scores=out)
+    return out
+
+
+_paths = None
+
+
+def path_trial(job):
+    import numpy as np
+    global _paths
+    a, runs, stem, ref, snr, seed, k = job
+    import rade_paths as rp
+    if _paths is None:
+        _paths = rp.load(a.paths)
+    h, p, d = harness(a), _paths[k], a.out / "sim"
+    rng = np.random.default_rng([seed, k, sum((i + 1) * ord(c) for i, c in enumerate(stem))])
+    x = np.load(d / f"{stem}.iq.npy").astype(complex)
+    x /= np.sqrt((np.abs(x[8000:-4000]) ** 2).mean())
+    y = rp.apply(x, p["h"], rng.uniform(0, max(0.0, p["seconds"] - len(x) / 8000)), a.flat)
+    for ant, off in ((0, 0.0), (1, a.ant2_snr_offset)):
+        s = np.sqrt(8000 / 3000 * 10 ** (-(snr + off) / 10) / 2)
+        y[:, ant] += s * (rng.standard_normal((len(x), 2)) @ [1, 1j])
+    comb = rp.one_weight(y)
+    y[:, 1] *= 10 ** (a.gain2 / 20)
+    tag = d / f"{stem}_{snr:+g}dB_{seed}_path{k}{'f' if a.flat else ''}"
+    y[:len(comb)].astype(np.complex64).tofile(f"{tag}.iq")
+    comb.tofile(f"{tag}.comb")
+    out = judge(a, h, tag, ref, decode(f"{tag}.iq", 8000, tag, a, runs, f"{tag}.comb"), d / stem)
+    Path(f"{tag}.comb").unlink()
+    return dict(wav=stem, snr=snr, seed=seed, path=k, echo=rp.echo_class(np.mean(p["spread"])), scores=out)
 
 
 def sim(a, runs):
@@ -194,16 +238,26 @@ def sim(a, runs):
     with ProcessPoolExecutor(a.jobs) as ex:
         refs = list(ex.map(sim_prepare, [(a, w) for w in wavs]))
         jobs = [(a, runs, st, ref, snr, seed) for snr in a.snrs for seed in a.seeds for st, ref in refs]
-        rows = list(ex.map(sim_trial, jobs))
+        if a.paths:
+            import rade_paths
+            npath = len(rade_paths.load(a.paths))
+            rows = list(ex.map(path_trial, [(*j, k) for j in jobs for k in range(npath)]))
+        else:
+            rows = list(ex.map(sim_trial, jobs))
     names = list(rows[0]["scores"])
     if a.ref not in names:
         sys.exit(f"score_v2.py: --ref must be one of {' '.join(names)}")
     rng = np.random.default_rng(1)
-    print(f"channel 2 MHz / 700 km, antenna 2 SNR {a.ant2_snr_offset:+g} dB, gain {a.gain2:+g} dB, level {a.level}; "
+    where = f"{a.paths.name}{' without echoes' if a.flat else ''}, {npath} paths" if a.paths else "2 MHz / 700 km"
+    print(f"channel {where}, antenna 2 SNR {a.ant2_snr_offset:+g} dB, gain {a.gain2:+g} dB, level {a.level}; "
           f"{len(refs)} voices x {len(a.seeds)} channels per SNR; WER vs {a.ref}, 95 % interval")
-    for snr in [*a.snrs, None]:
-        sel = [r["scores"] for r in rows if snr is None or r["snr"] == snr]
-        print(f"\n{'all SNRs' if snr is None else f'SNR {snr:+g} dB'}  ({len(sel)} trials)")
+    parts = [(f"SNR {s:+g} dB", [r for r in rows if r["snr"] == s]) for s in a.snrs]
+    parts += [(e, [r for r in rows if r.get("echo") == e]) for e in ("one path", "echoes", "long echoes")] + [("all", rows)]
+    for title, part in parts:
+        sel = [r["scores"] for r in part]
+        if not sel:
+            continue
+        print(f"\n{title}  ({len(sel)} trials)")
         print(f"  {'decoder':<16}{'WER':>7}{'ESTOI':>8}{'loss':>8}{'sync %':>8}   WER vs {a.ref}")
         for n in names:
             v = {k: np.array([s[n][k] for s in sel]) for k in ("wer", "estoi", "loss", "sync")}

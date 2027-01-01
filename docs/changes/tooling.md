@@ -55,6 +55,7 @@ Findings from captures taken on `TEST` itself are in
 | LT-045 | `test/wdsp/test_eq_zero` (`make -C test/wdsp run`): an equaliser point at 0 Hz against the built `libwdsp.a`, RX, TX and the Contest / DX values (LC-089). Place for checks of our own changes to WDSP |
 | LT-046 | `test/diversity/test_rade_v2` (in `make -C test/diversity run`): the V2 correlator on a synthetic signal of known phase and level between the arms, both banks, offsets of -10 to +10 Hz (LC-090). `py/cp_probe.py` had the same wrong sign and is corrected with it | `test/diversity/test_rade_v2.c`, `test/diversity/Makefile`, `test/diversity/.gitignore`, `test/diversity/devtools/py/cp_probe.py` |
 | LT-047 | `test_rx_engine --pair --single-at T --lose N`: the operator goes from Dual or Both to Single at T s and N samples are lost (LC-092) | `test/rade_native/test_rx_engine.c` |
+| LT-048 | `rade_paths.py` measures the radio path of a V2 recording on each antenna, by encoding the decoded speech again; `score_v2.py sim --paths` sends voices through such paths, test set `hf-20270101.npz` ([rade/paths.md](../rade/paths.md)) | `tools/rade/score/`, `test/rade_native/Makefile` |
 
 **LT-020.** One tarball (`make -C test/diversity pi5-bench.tar.gz`) holds
 the engine's own sources (found by the compiler's dependency list),
