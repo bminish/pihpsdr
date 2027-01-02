@@ -24,8 +24,10 @@ Everything else in this file is done; this is what is left. Detail and the close
 |---|---|---|---|---|---|
 | [LC-087](changes/lc-engine.md#lc-087) | Fix | Following the RX filter, the Carrier reference's search window (AM, SAM, CW) and the CW tone pick are centred on the dial (the pitch in CW), not the middle of the filter | diversity_auto.c, diversity_auto.h, rx_panadapter.c | — | Local. Not run on the radio |
 | [LC-089](changes/lc-engine.md#lc-089) | Fix | WDSP: an equaliser point at 0 Hz no longer turns all RX or TX audio into NaN; piHPSDR's default profiles have one, and the Contest and DX profiles switch the TX equaliser on | wdsp/eq.c | — | On `TEST`. Not run on the radio |
+| [LC-092](changes/lc-engine.md#lc-092) | Fix | WDSP: ANF or ANR already on when a channel starts with a Low Latency filter no longer gives a loud burst, and ANF notches afterwards | wdsp/anf.c, wdsp/anr.c | — | On every branch since 2027-01-02. From TAPR issue 12; drop it when a WDSP release has a fix. `test_lms_start` (LT-047). Not run on the radio |
+| (no number) | Fix | WDSP's Floor and NNR: estimator 0's passband is RX1's filter plus the CTUN, RIT and CW offset, and RX2 no longer overwrites it. Interim: what is left is in `devel/wdsp220`'s open items | receiver.c | — | The code is upstream's, so for dl1ycf too. No test covers it. Not run on the radio |
 
-LC-059 to LC-063 arrived in `30b327e2` (2026-10-27) and moved to [accepted.md](changes/accepted.md); how that was checked: [upstream-reconcile.md](changes/upstream-reconcile.md#2026-10-30-the-third-reconcile). The next change takes **LC-090**, the next tooling entry **LT-046** (numbering is shared with the experimental branches, see above).
+LC-059 to LC-063 arrived in `30b327e2` (2026-10-27) and moved to [accepted.md](changes/accepted.md); how that was checked: [upstream-reconcile.md](changes/upstream-reconcile.md#2026-10-30-the-third-reconcile). The next change takes **LC-096**, the next tooling entry **LT-051** (numbering is shared with the experimental branches, see above).
 
 ### On this branch (`feature/diversity-binaural`), not on `TEST`
 
