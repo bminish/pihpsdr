@@ -37,8 +37,15 @@ def chain(run, dual):
         return {}
     if "dual" not in f:
         return dict(f) if not dual else {}
-    m = f["dual"] == dual
-    return {k: v[m] for k, v in f.items()}
+    # kept until the run has more rows: every graph asks for it
+    cache = run.__dict__.setdefault("chain_rows", {})
+    if cache.get("of") is not f:
+        cache.clear()
+        cache["of"] = f
+    if dual not in cache:
+        m = np.flatnonzero(f["dual"] == dual)
+        cache[dual] = {k: v[m] for k, v in f.items()}
+    return dict(cache[dual])
 
 
 def call_bits(run):
@@ -102,7 +109,7 @@ class _Syms:
             return 0.0, 0
         fold = np.bincount(self.n % len(bits), weights=self.hard, minlength=len(bits))
         ks = range(len(bits)) if near is None else [(near + d) % len(bits) for d in range(-3, 4)]
-        corr = [float(np.dot(fold, np.roll(bits, k))) for k in ks]
+        corr = _tables(bits)[0][ks] @ fold
         i = int(np.argmax(corr))
         return corr[i] / math.sqrt(len(self.n)), ks[i]
 
@@ -114,26 +121,41 @@ class _Syms:
         """Right or wrong, frame by frame, starting from place k. The count slips by one when the receiver moves to the other symbol of the
         pair or its clock drifts past half a frame, and by any amount when its input was interrupted (a rate change, the split going up or
         down). A slip has to earn SLIP symbols, a jump JUMP, so that noise does not buy a better figure (Viterbi over the places)."""
-        N = len(bits)
-        here = np.arange(N)
-        if not len(self.n):
+        N, count = len(bits), len(self.n)
+        if not count:
             return np.zeros(0)
-        cost = np.full(2 * N, JUMP)                              # from place j to place q: cost[q - j + N]
-        cost[[N + d for d in range(-3, 4)] + [1, 2, 3, 2 * N - 3, 2 * N - 2, 2 * N - 1]] = SLIP
-        best = -cost[N - k % N:2 * N - k % N]
-        back = np.empty((len(self.n), N), np.int16)
-        wrapped = np.tile(bits, 2)
-        for i, (n, h) in enumerate(zip(self.n % N, self.hard)):
-            j = int(best.argmax())
-            moved = best[j] - cost[N - j:2 * N - j]
-            jump = best < moved
-            back[i] = np.where(jump, j, here)
-            best = np.where(jump, moved, best) + h * wrapped[n + 1:n + 1 + N][::-1]       # place q: bits[n - q]
-        out, j = np.zeros(len(self.n)), int(best.argmax())
-        for i in range(len(out) - 1, -1, -1):
+        rolled, sent, cost = _tables(bits)
+        best = -cost[k % N]
+        came, jumped = np.empty(count, int), np.empty((count, N), bool)
+        moved = np.empty(N)
+        for i, (n, h) in enumerate(zip((self.n % N).tolist(), self.hard.tolist())):
+            came[i] = j = best.argmax()
+            np.subtract(best[j], cost[j], out=moved)
+            np.less(best, moved, out=jumped[i])
+            np.maximum(best, moved, out=best)
+            best += sent[h][n]
+        out, j = np.zeros(count), int(best.argmax())
+        for i in range(count - 1, -1, -1):
             out[i] = self.hard[i] * bits[(self.n[i] - j) % N]
-            j = back[i, j]
+            if jumped[i, j]:
+                j = came[i]
         return out
+
+
+_kept = {}
+
+
+def _tables(bits):
+    """For one call's bits, kept: rolled[k][n] = bits[n - k]; sent[+1 or -1][n][q] = +-bits[n - q]; cost[j][q], from place j to place q."""
+    key = np.asarray(bits).tobytes()
+    if key not in _kept:
+        N = len(bits)
+        q = np.arange(N)
+        rolled = np.asarray(bits, float)[(q[None, :] - q[:, None]) % N]
+        d = q[None, :] - q[:, None]                              # from -(N-1) to N-1; a slip may also cross the end of the cycle
+        cost = np.where(np.isin(d, [-3, -2, -1, 0, 1, 2, 3, 1 - N, 2 - N, 3 - N, N - 3, N - 2, N - 1]), SLIP, JUMP)
+        _kept[key] = (rolled, {1: rolled.T.copy(), -1: -rolled.T}, cost)
+    return _kept[key]
 
 
 def _marks(syms, bits, least):

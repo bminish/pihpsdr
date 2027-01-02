@@ -583,3 +583,13 @@ may want a wideband window in RADE to null a carrier.
 - A second start could not raise the window: an attribute `present` hid GTK's `present()`.
 
 **Checks.** `test/rade_reporter/`, with `test_entries.py` new. Not yet tried against the live server.
+
+<a id="lc-094"></a>
+## LC-094 — RADE log viewer: one window, faster, short names
+
+**Problem and change.** Every press of the Logview button opened a new window: it now hands the run to the open one. Names are short, with the
+explanation as a tooltip, and stand above the graphs, not at their left. Marks are drawn as one object of a kind, the log is read with
+numpy's fast reader, the callsign check uses tables (`devtest/Joker`), and the cursor is drawn over the picture.
+
+**Checks.** On `devtest/Joker`, largest log (251 390 rows, 13 graphs): open 6.9 to 2.7 s, redraw 1.4 to 0.2 s. Over comparisons identical to
+the old code's on 12 logs. `test/rade_logview/`.

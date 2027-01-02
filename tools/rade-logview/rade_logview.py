@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """RADE log viewer: zoomable graphs of the parameter logs written by piHPSDR (rade-logs/<run>/).
 
-    rade_logview.py [run-directory | run.tar.gz | folder-of-runs ...]
+    rade_logview.py [--new] [run-directory | run.tar.gz | folder-of-runs ...]
+
+There is one window: a second start brings it to the front and opens the runs there (--new: a window of its own).
 
 Pick runs (Open), tick the parameters to plot, zoom/pan with the toolbar, tick Measure: a click puts a cursor on every graph and
 lists the value of every line there, a drag draws a box over the same times on every graph and lists max, mean and min of every line in it.
@@ -13,6 +15,12 @@ from tkinter import ttk, filedialog, messagebox
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import one_window
+CLAIM = (None, None)
+if __name__ == "__main__" and "--new" not in sys.argv:       # before the slow imports: a second start is over at once
+    CLAIM = one_window.claim(sys.argv[1:])
+    if CLAIM is None:
+        sys.exit(0)
 import numpy as np
 import matplotlib
 if os.environ.get("RADE_LOGVIEW_AGG"):
@@ -20,6 +28,7 @@ if os.environ.get("RADE_LOGVIEW_AGG"):
 else:
     matplotlib.use("TkAgg")
 import matplotlib.dates as mdates
+from matplotlib.collections import LineCollection, PolyCollection
 from matplotlib.figure import Figure
 import logdata as ld
 import chains as ch
@@ -28,35 +37,60 @@ import tidy_logs
 # (label, table, [(column, legend, style)])
 PARAMS = [
     ("SNR (dB)", "rx", [("snr_mean", "mean", "-"), ("snr_min", "min", ":")]),
-    ("Frequency offset (Hz)", "rx", [("foff_mean", "offset", "-")]),
-    ("V2 frames right (4 s)", "good", [("good", "right", "-")]),
-    ("V2 antenna SNR (dB)", "ant", [("ant1_snr", "antenna 1", "-"), ("ant2_snr", "antenna 2", ":")]),
-    ("V2 antenna level (dB)", "ant", [("lvl1_db", "antenna 1", "-"), ("lvl2_db", "antenna 2", ":")]),
-    ("V2 antenna AGC gain (dB)", "ant", [("agc1_db", "antenna 1", "-"), ("agc2_db", "antenna 2", ":")]),
-    ("V2 antenna weight in Dual", "ant", [("mvdr1", "antenna 1", "-"), ("mvdr2", "antenna 2", ":")]),
-    ("V2 antenna 2's share of lock", "ant", [("div_w2", "share", "-")]),
-    ("V2 receivers differ (cepstrum)", "ant", [("diff", "rms", "-")]),
-    ("V2 SNR estimate (dB)", "rx", [("snr_est", "snr_est", "-")]),
-    ("V2 gain", "rx", [("gain", "gain", "-")]),
-    ("V2 delta_hat", "rx", [("delta_hat", "delta_hat", "-")]),
-    ("V2 est_foff (Hz)", "rx", [("est_foff", "est_foff", "-")]),
+    ("Offset (Hz)", "rx", [("foff_mean", "offset", "-")]),
+    ("Frames right", "good", [("good", "right", "-")]),
+    ("Ant SNR (dB)", "ant", [("ant1_snr", "ant 1", "-"), ("ant2_snr", "ant 2", ":")]),
+    ("Ant level (dB)", "ant", [("lvl1_db", "ant 1", "-"), ("lvl2_db", "ant 2", ":")]),
+    ("Ant AGC (dB)", "ant", [("agc1_db", "ant 1", "-"), ("agc2_db", "ant 2", ":")]),
+    ("Ant weight", "ant", [("mvdr1", "ant 1", "-"), ("mvdr2", "ant 2", ":")]),
+    ("Ant 2 share", "ant", [("div_w2", "share", "-")]),
+    ("Rx difference", "ant", [("diff", "rms", "-")]),
+    ("Est. SNR (dB)", "rx", [("snr_est", "SNR", "-")]),
+    ("Est. offset (Hz)", "rx", [("est_foff", "offset", "-")]),
+    ("Gain", "rx", [("gain", "gain", "-")]),
+    ("Timing", "rx", [("delta_hat", "timing", "-")]),
     ("TX loudness (LUFS)", "tx", [("loud_lufs", "loudness", "-")]),
     ("TX peak (dBFS)", "tx", [("peak_dbfs", "peak", "-")]),
-    ("TX leveller gain (dB)", "tx", [("agc_db", "gain", "-")]),
+    ("TX gain (dB)", "tx", [("agc_db", "gain", "-")]),
     ("TX limiting (%)", "tx", [("limiting_pct", "limiting", "-")]),
-    ("TX output fill (min)", "tx", [("out_fill_min", "fill", "-")]),
+    ("TX buffer", "tx", [("out_fill_min", "fill", "-")]),
 ]
+# what the short names stand for: shown when the pointer rests on one
+TIPS = {
+    "SNR (dB)": "Signal to noise ratio from librade. Do not compare Single with Dual on it: it means something else for each.",
+    "Offset (Hz)": "Frequency offset of the signal (foff).",
+    "Frames right": "V2: share of frames whose data bit is right, over 4 s, checked against the callsign. The figure to compare Single and Dual on.",
+    "Ant SNR (dB)": "V2 Dual: SNR of each antenna.",
+    "Ant level (dB)": "V2 Dual: level of each antenna.",
+    "Ant AGC (dB)": "V2 Dual: gain of each antenna's AGC.",
+    "Ant weight": "V2 Dual: weight of each antenna in the combined signal (mvdr1, mvdr2).",
+    "Ant 2 share": "V2 Dual: antenna 2's share, 0 to 1, in finding and holding lock; antenna 1 has the rest (div_w2).",
+    "Rx difference": "V2: how much the speech of Single and Dual differs (cepstrum, rms).",
+    "Est. SNR (dB)": "V2: librade's own SNR estimate (snr_est).",
+    "Est. offset (Hz)": "V2: librade's own frequency offset estimate (est_foff).",
+    "Gain": "V2: librade's input gain; in Dual, antenna 1's (gain).",
+    "Timing": "V2: symbol timing, in samples at 8 kHz (delta_hat).",
+    "TX loudness (LUFS)": "Transmit: loudness of the microphone audio.",
+    "TX peak (dBFS)": "Transmit: peak level.",
+    "TX gain (dB)": "Transmit: gain of the speech leveller.",
+    "TX limiting (%)": "Transmit: share of the time the limiter works.",
+    "TX buffer": "Transmit: least samples waiting in the output buffer.",
+}
 SNR_LIMITS = (-12.0, 30.0)          # RADE is never better than +30 dB or worse than -12 dB: the SNR panels cannot be zoomed outside this
-DEFAULT_ON = {"SNR (dB)", "Frequency offset (Hz)"}
+DEFAULT_ON = {"SNR (dB)", "Offset (Hz)"}
 EVENT_GROUPS = [
-    ("Overs shaded", None),
-    ("Key down/up", ("key_down", "key_up")),
-    ("End-of-over / calls", ("eoo", "call")),
-    ("Dial / mode / settings", ("dial", "mode", "wave", "invert", "drive", "trim", "agc")),
+    ("Overs", None),
+    ("Keying", ("key_down", "key_up")),
+    ("Calls", ("eoo", "call")),
+    ("Settings", ("dial", "mode", "wave", "invert", "drive", "trim", "agc")),
 ]
+TIPS.update({"Overs": "Shade what was heard (the run's or receiver's colour) and sent (red).",
+             "Keying": "Key down (green) and key up (red), dashed.",
+             "Calls": "End of over (light red line) and callsigns decoded (green: V1 solid, V2 dotted).",
+             "Settings": "Changes of dial, mode, waveform, Invert, drive, trim and leveller (grey dotted)."})
 # One run with both V2 receivers: a colour each. Several runs: the run's colour, the single's lines pale.
 CHAIN_COLOURS = {"single": "#1f77b4", "dual": "#e6550d"}
-CHAIN_TEXT = {"single": "Single decoder", "dual": "Dual (two antennas)"}
+CHAIN_TEXT = {"single": "Single", "dual": "Dual"}
 ANT_COLOUR = "#333333"              # what the antennas did is neither receiver's
 DRAG_PX = 5                         # a press and release less than this far apart is a click, not a drag
 COLOURS = ["#1f77b4", "#d62728", "#2ca02c", "#9467bd", "#ff7f0e", "#17becf", "#8c564b", "#e377c2"]
@@ -64,6 +98,46 @@ COLOURS = ["#1f77b4", "#d62728", "#2ca02c", "#9467bd", "#ff7f0e", "#17becf", "#8
 
 def to_num(t_abs):
     return np.asarray(t_abs, dtype=float) / 86400.0      # matplotlib date numbers count days from 1970
+
+
+class Tip:
+    """A line of explanation while the pointer rests on a widget."""
+    def __init__(self, w, text):
+        self.w, self.text, self.top, self.job = w, text, None, None
+        w.bind("<Enter>", self.enter, add="+")
+        for e in ("<Leave>", "<ButtonPress>", "<Destroy>"):
+            w.bind(e, self.leave, add="+")
+
+    def enter(self, _e):
+        self.leave()
+        self.job = self.w.after(500, self.show)
+
+    def show(self):
+        self.job = None
+        self.top = tk.Toplevel(self.w)
+        self.top.wm_overrideredirect(True)
+        self.top.wm_geometry("+%d+%d" % (self.w.winfo_rootx() + 16, self.w.winfo_rooty() + self.w.winfo_height() + 2))
+        tk.Label(self.top, text=self.text, bg="#ffffe0", fg="black", relief="solid", bd=1, justify="left", wraplength=340, padx=4, pady=2).pack()
+
+    def leave(self, _e=None):
+        if self.job is not None:
+            self.w.after_cancel(self.job)
+            self.job = None
+        if self.top is not None:
+            self.top.destroy()
+            self.top = None
+
+
+def ticks(parent, names, default, command):
+    """Tick boxes in two columns, each with its explanation. {name: variable}"""
+    out = {}
+    for i, n in enumerate(names):
+        out[n] = tk.BooleanVar(value=n in default)
+        b = ttk.Checkbutton(parent, text=n, variable=out[n], command=command)
+        b.grid(row=(i - i % 2) // 2, column=i % 2, sticky="w", padx=(0, 4))
+        Tip(b, TIPS[n])
+    parent.columnconfigure((0, 1), weight=1, uniform="ticks")
+    return out
 
 
 class Viewer:
@@ -94,47 +168,45 @@ class Viewer:
         self.runlist = tk.Listbox(left, height=6, exportselection=False)
         self.runlist.pack(fill="x", padx=4)
         lf = ttk.Frame(left); lf.pack(fill="x", padx=4, pady=(4, 0))
-        ttk.Button(lf, text="Update live (F5)", command=self.update_live).pack(side="left")
+        ttk.Button(lf, text="Update (F5)", command=self.update_live).pack(side="left")
         self.auto = tk.BooleanVar(value=False)
         ttk.Checkbutton(lf, text="every", variable=self.auto, command=self.auto_changed).pack(side="left", padx=(6, 0))
         self.auto_s = tk.IntVar(value=2)
         ttk.Spinbox(lf, from_=1, to=60, width=3, textvariable=self.auto_s).pack(side="left")
         ttk.Label(lf, text="s").pack(side="left")
         self.follow = tk.BooleanVar(value=True)
-        ttk.Checkbutton(left, text="Follow the newest data when updating", variable=self.follow).pack(anchor="w", padx=4)
+        fo = ttk.Checkbutton(lf, text="Follow", variable=self.follow)
+        fo.pack(side="left", padx=(8, 0))
+        Tip(fo, "Move to the newest data at every update.")
         self.live_status = ttk.Label(left, text="no live run", anchor="w", font=("monospace", 8))
         self.live_status.pack(fill="x", padx=4)
         self._auto_id = None
         self.runlist.bind("<<ListboxSelect>>", lambda e: self.show_run_text())
 
-        pf = ttk.LabelFrame(left, text="Parameters (one panel each)"); pf.pack(fill="x", padx=4, pady=4)
-        self.pvars = {}
-        for label, _t, _c in PARAMS:
-            v = tk.BooleanVar(value=label in DEFAULT_ON)
-            self.pvars[label] = v
-            ttk.Checkbutton(pf, text=label, variable=v, command=self.replot).pack(anchor="w")
+        pf = ttk.LabelFrame(left, text="Graphs"); pf.pack(fill="x", padx=4, pady=4)
+        self.pvars = ticks(pf, [p[0] for p in PARAMS], DEFAULT_ON, self.replot)
         ef = ttk.LabelFrame(left, text="Marks"); ef.pack(fill="x", padx=4)
-        self.evars = {}
-        for label, _k in EVENT_GROUPS:
-            v = tk.BooleanVar(value=label in ("Overs shaded", "End-of-over / calls"))
-            self.evars[label] = v
-            ttk.Checkbutton(ef, text=label, variable=v, command=self.replot).pack(anchor="w")
-        cf = ttk.LabelFrame(left, text="V2 receivers, where a run has both"); cf.pack(fill="x", padx=4, pady=4)
+        self.evars = ticks(ef, [g[0] for g in EVENT_GROUPS], ("Overs", "Calls"), self.replot)
+        cf = ttk.LabelFrame(left, text="Show"); cf.pack(fill="x", padx=4, pady=4)
         self.cvars = {}
-        for name in ch.NAMES:
+        for i, name in enumerate(ch.NAMES):
             v = tk.BooleanVar(value=True)
             self.cvars[name] = v
-            row = ttk.Frame(cf); row.pack(fill="x")
-            tk.Frame(row, width=22, height=4, bg=CHAIN_COLOURS[name]).pack(side="left", padx=(2, 4))
-            ttk.Checkbutton(row, text=CHAIN_TEXT[name], variable=v, command=self.replot).pack(side="left")
+            row = ttk.Frame(cf); row.grid(row=0, column=i, sticky="w")
+            tk.Frame(row, width=16, height=4, bg=CHAIN_COLOURS[name]).pack(side="left", padx=(2, 4))
+            b = ttk.Checkbutton(row, text=CHAIN_TEXT[name], variable=v, command=self.replot)
+            b.pack(side="left")
+            Tip(b, "The %s V2 decoder, in a run that has both." % ("one-signal" if name == "single" else "two-antenna"))
         self.full = tk.BooleanVar(value=True)
-        ttk.Checkbutton(left, text="Every call of librade (rx_full.csv), where a run has it", variable=self.full,
-                        command=self.replot).pack(anchor="w", padx=4)
         self.utc = tk.BooleanVar(value=True)
-        ttk.Checkbutton(left, text="UTC clock on the axis (off: seconds from first run start)", variable=self.utc,
-                        command=self.replot).pack(anchor="w", padx=4)
+        for i, (v, text, tip) in enumerate(((self.full, "Full rate", "Plot every call of librade (rx_full.csv) where a run has it; off: two points a second."),
+                                            (self.utc, "UTC axis", "Off: seconds from the start of the first run."))):
+            b = ttk.Checkbutton(cf, text=text, variable=v, command=self.replot)
+            b.grid(row=1, column=i, sticky="w")
+            Tip(b, tip)
+        cf.columnconfigure((0, 1), weight=1, uniform="ticks")
 
-        of = ttk.LabelFrame(left, text="Overs (heard: H, or S single / D dual; sent: T) - choose to zoom")
+        of = ttk.LabelFrame(left, text="Overs")
         of.pack(fill="both", expand=True, padx=4, pady=4)
         cols = ("run", "start", "dur", "kHz", "wave", "snr", "call")
         self.tree = ttk.Treeview(of, columns=cols, show="headings", height=10, selectmode="browse")
@@ -143,6 +215,7 @@ class Viewer:
         sb = ttk.Scrollbar(of, command=self.tree.yview); self.tree.configure(yscrollcommand=sb.set)
         self.tree.pack(side="left", fill="both", expand=True); sb.pack(side="right", fill="y")
         self.tree.bind("<<TreeviewSelect>>", self.on_over)
+        Tip(self.tree, "H heard (S by Single, D by Dual), T sent, and the run's number. Choose one to zoom to it.")
 
         self.fig = Figure(figsize=(8, 6), dpi=100)
         from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
@@ -152,14 +225,16 @@ class Viewer:
         self.toolbar = NavigationToolbar2Tk(self.canvas, tb)
         self.toolbar.update()
         self.mvar = tk.BooleanVar(value=False)
-        ttk.Checkbutton(tb, text="Measure (click: values, drag: range)", variable=self.mvar,
-                        command=self.measure_toggled).pack(side="left", padx=8)
+        ttk.Checkbutton(tb, text="Measure", variable=self.mvar, command=self.measure_toggled).pack(side="left", padx=8)
         self.canvas.get_tk_widget().pack(side="top", fill="both", expand=True)
         self.readout = ttk.Label(right, text="", anchor="w", font=("monospace", 9))
         self.readout.pack(fill="x")
         self.text = tk.Text(right, height=13, wrap="none", font=("monospace", 9))
         self.text.pack(fill="x")
         self.text.configure(state="disabled")
+        self.bg = None                     # the graphs without the measuring marks, as last drawn
+        self.canvas.mpl_connect("draw_event", self.on_draw)
+        self.canvas.mpl_connect("resize_event", self.layout)
         self.canvas.mpl_connect("motion_notify_event", self.on_move)
         self.canvas.mpl_connect("button_press_event", self.on_press)
         self.canvas.mpl_connect("button_release_event", self.on_release)
@@ -264,7 +339,7 @@ class Viewer:
         self.runs.append(run)
         if ch.has_pair(run) and not getattr(self, "pair_seen", False):      # the first run with both: show what compares them
             self.pair_seen = True
-            for label in ("V2 frames right (4 s)", "V2 antenna SNR (dB)"):
+            for label in ("Frames right", "Ant SNR (dB)"):
                 self.pvars[label].set(True)
         self.runlist.insert("end", self.run_label(run))
         self.colour_runs()
@@ -324,6 +399,29 @@ class Viewer:
             return 0
         return 1 if self.add_path(q) is not None else 0
 
+    # ---------------------------------------------------------------- one window
+    def listen(self, srv):
+        """Other starts of the viewer (piHPSDR's Logview button) hand their runs to this one."""
+        self.root.createfilehandler(srv, tk.READABLE, lambda *_: [self.show_for(p) for p in one_window.requests(srv)])
+
+    def show_for(self, paths):
+        """To the front, up to date, and with these runs open; a run that is new here is zoomed to."""
+        self.root.deiconify()
+        self.root.lift()
+        self.root.attributes("-topmost", True)               # lift alone is ignored by some window managers
+        self.root.after(300, lambda: self.root.attributes("-topmost", False))
+        self.root.focus_force()
+        had = {(r.name, r.t0) for r in self.runs}            # not the objects: an update replaces them
+        self.update_live()
+        have = {os.path.abspath(r.source) for r in self.runs}
+        for p in paths:
+            if os.path.abspath(p) not in have:
+                self.add_any(p)
+        new = [r for r in self.runs if (r.name, r.t0) not in had]
+        if new:
+            self.replot()
+            self.set_xlim(*self.span(new))
+
     def update_live(self):
         """Reload every live run whose files have changed; keep the view, or follow the newest data."""
         changed = self.open_newest()
@@ -331,7 +429,10 @@ class Viewer:
             if not r.live or ld.signature(r.source) == r.sig:
                 continue
             try:
-                new = ld.load_run(r.source, prev=r)
+                src = r.source
+                if not os.path.isdir(src) and os.path.isfile(src.rstrip("/") + ".tar.gz"):      # it ended and was packed
+                    src = src.rstrip("/") + ".tar.gz"
+                new = ld.load_run(src, prev=r)
             except Exception as e:                           # caught mid-write, or gone: keep what is shown
                 self.live_note("update of %s failed: %s" % (r.name, e))
                 continue
@@ -454,6 +555,7 @@ class Viewer:
             self.canvas.draw_idle()
             return
         axs = self.fig.subplots(len(params), 1, sharex=True, squeeze=False)[:, 0]
+        marks = self.mark_data()
         for ax, (label, table, series) in zip(axs, params):
             for ri, run in enumerate(self.runs):
                 for who, data in self.tables(run, table):
@@ -465,9 +567,10 @@ class Viewer:
                         if np.all(np.isnan(y)):
                             continue
                         ax.plot(self.x(t), y, style, color=colour, alpha=alpha, lw=1.1)
-            if len(series) > 1:                              # what the lines are, in the axis label: no box over the data
-                label += "\n" + " / ".join("%s %s" % ({"-": "solid", ":": "dotted"}.get(st, st), leg) for _c, leg, st in series)
-            ax.set_ylabel(label, fontsize=8)
+            title = label                                    # above the graph: nothing over the data, and the width is the data's
+            if len(series) > 1:
+                title += "     " + "    ".join("%s %s" % ({"-": "\u2014", ":": "\u00b7\u00b7\u00b7"}[st], leg) for _c, leg, st in series)
+            ax.set_title(title, loc="left", fontsize=8, pad=2)
             if "(Hz)" in label:                              # frequency: centred on 0, a few Hz wide unless the data is wider
                 ax.set_ylim(*self.yuser.get(label, self.freq_range(ax)))
             ax.grid(True, alpha=0.3)
@@ -480,7 +583,7 @@ class Viewer:
                 ax.set_ylim(-0.03, 1.03)
                 self.ykeys[-1] = (ax, label, ax.get_ylim())
             ax.tick_params(labelsize=8)
-            self.draw_marks(ax, first=(ax is axs[0]))
+            self.draw_marks(ax, marks, first=(ax is axs[0]))
         self.axes = list(axs)
         if self.utc.get():
             loc = mdates.AutoDateLocator()
@@ -491,15 +594,28 @@ class Viewer:
             axs[-1].set_xlabel("seconds from the first run's start", fontsize=8)
         if old is not None and was_utc == self.utc.get():
             axs[0].set_xlim(*old)
+        else:                                                # everything the runs have, marks too
+            a, b = self.span()
+            axs[0].set_xlim(self.x(a), self.x(b))
         self._was_utc = self.utc.get()
         shown = [n for n in ch.NAMES if self.cvars[n].get()] if any(ch.has_pair(r) for r in self.runs) else []
-        for k, n in enumerate(shown):                        # the key above the graphs, so that a saved picture has it too
-            one_run = len(self.runs) == 1
-            self.fig.text(0.09 + 0.2 * k, 0.985, "\u2501\u2501", color=CHAIN_COLOURS[n] if one_run else "#333333", alpha=1.0 if one_run or n == "dual" else 0.45,
-                          fontsize=8, va="center")
-            self.fig.text(0.12 + 0.2 * k, 0.985, CHAIN_TEXT[n], fontsize=8, va="center")
-        self.fig.subplots_adjust(left=0.09, right=0.99, top=0.965 if shown else 0.98, bottom=0.08, hspace=0.12)
+        one_run = len(self.runs) == 1
+        for k, n in enumerate(reversed(shown)):              # the key, right above the top graph, so that a saved picture has it too
+            axs[0].annotate("\u2501 " + CHAIN_TEXT[n], (1.0, 1.0), xytext=(-52 * k, 2), xycoords="axes fraction", textcoords="offset points",
+                            ha="right", va="bottom", fontsize=8, color=CHAIN_COLOURS[n] if one_run else "#333333",
+                            alpha=1.0 if one_run or n == "dual" else 0.45, annotation_clip=False)
+        self.layout()
         self.canvas.draw_idle()
+
+    def layout(self, _ev=None):
+        """Margins in pixels, whatever the size of the window: room for the numbers, and a line above each graph for its name."""
+        if not self.axes:
+            return
+        w, h = self.fig.get_size_inches() * self.fig.dpi
+        pt, n = self.fig.dpi / 72.0, len(self.axes)
+        line, left, bottom = 13 * pt, 34 * pt, 28 * pt
+        each = max(4.0, (h - bottom - line * n - 2) / n)
+        self.fig.subplots_adjust(left=min(0.3, left / w), right=1 - min(0.1, 6 * pt / w), top=max(0.5, 1 - (line + 1) / h), bottom=min(0.4, bottom / h), hspace=line / each)
 
     def tables(self, run, table):
         """[(receiver or "", columns)] to draw for one run on one graph: two for what both V2 receivers have."""
@@ -576,31 +692,54 @@ class Viewer:
     def axes_xlim(self):
         return self.axes[0].get_xlim() if self.axes else None
 
-    def draw_marks(self, ax, first):
+    def mark_data(self):
+        """What draw_marks draws, the same on every graph: {style: times} for the shades and for the lines, and the labels of the top one."""
         on = {k: v.get() for k, v in self.evars.items()}
+        shades, lines, labels = {}, {}, []
         for ri, run in enumerate(self.runs):
             col = COLOURS[ri % len(COLOURS)]
-            if on["Overs shaded"]:
+            if on["Overs"]:
                 pair = ch.has_pair(run)                     # where only one receiver had it, only its colour shows
                 for o in run.overs:
                     who = "dual" if o.get("dual") == 1 else "single"
                     if pair and not self.cvars[who].get():
                         continue
-                    ax.axvspan(self.x(o["t_start"]), self.x(o["t_end"]), color=self.line_colour(ri, who, "rx")[0] if pair else col, alpha=0.07, lw=0)
-                for o in run.tx_overs:
-                    ax.axvspan(self.x(o["t_start"]), self.x(o["t_end"]), color="red", alpha=0.07, lw=0)
-            if on["End-of-over / calls"]:
-                self.draw_calls(ax, run, first)
-                for t in self.eoo_times(run):
-                    ax.axvline(self.x(t), color="#d97777", alpha=0.7, lw=0.85)
+                    shades.setdefault(self.line_colour(ri, who, "rx")[0] if pair else col, []).append((o["t_start"], o["t_end"]))
+                shades.setdefault("red", []).extend((o["t_start"], o["t_end"]) for o in run.tx_overs)
+            if on["Calls"]:
+                # V1: the call block of the end-of-over frame, decoded: a solid green line where it arrived. V2: the first time the call
+                # is decoded in an over: a dotted green line. Both are labelled on the top graph.
+                for c in ld.heard_calls(run):
+                    lines.setdefault(("green", ":", 1.2, 1.0) if c["v2"] else ("green", "-", 1.0, 1.0), []).append(c["t_call"])
+                    labels.append((c["call"], c["t_call"], 1.0, 7, "green"))
+                lines.setdefault(("#d97777", "-", 0.85, 0.7), []).extend(self.eoo_times(run))
             for t, kind, val in run.events:
-                if kind in ("key_down", "key_up") and on["Key down/up"]:
-                    ax.axvline(self.x(t), color="green" if kind == "key_down" else "firebrick", lw=0.7, ls="--")
-                elif kind in ld_settings() and on["Dial / mode / settings"]:
-                    ax.axvline(self.x(t), color="gray", lw=0.4, ls=":")
-                    if first and kind == "dial":
-                        ax.annotate("%.1f" % (float(val) / 1e3) if val else "", (self.x(t), 0.0), xycoords=("data", "axes fraction"),
-                                    rotation=90, fontsize=6, color="gray", va="bottom", ha="left")
+                if on["Keying"] and kind in ("key_down", "key_up"):
+                    lines.setdefault(("green" if kind == "key_down" else "firebrick", "--", 0.7, 1.0), []).append(t)
+                elif on["Settings"] and kind in ld_settings():
+                    lines.setdefault(("gray", ":", 0.4, 1.0), []).append(t)
+                    if kind == "dial" and val:
+                        labels.append(("%.1f" % (float(val) / 1e3), t, 0.0, 6, "gray"))
+        return shades, lines, labels
+
+    def draw_marks(self, ax, marks, first):
+        """One artist for all marks of a kind: an evening has hundreds of overs, and one each on every graph took most of the time."""
+        shades, lines, labels = marks
+        across = ax.get_xaxis_transform()
+        for colour, spans in shades.items():
+            if spans:
+                x = self.x(np.array(spans, dtype=float))
+                quads = np.stack([np.stack([x[:, i], np.full(len(x), y)], 1) for i, y in ((0, 0.0), (0, 1.0), (1, 1.0), (1, 0.0))], 1)
+                ax.add_collection(PolyCollection(quads, facecolor=colour, alpha=0.07, lw=0, transform=across, gid="over"), autolim=False)
+        for (colour, style, width, alpha), times in lines.items():
+            if times:
+                x = np.repeat(self.x(np.array(times, dtype=float)), 2).reshape(-1, 2)
+                seg = np.stack([x, np.tile([0.0, 1.0], (len(x), 1))], 2)
+                ax.add_collection(LineCollection(seg, colors=colour, linestyles=style, linewidths=width, alpha=alpha, transform=across, gid="mark"), autolim=False)
+        if first:
+            for text, t, y, size, colour in labels:
+                ax.annotate(text, (self.x(t), y), xycoords=("data", "axes fraction"), rotation=90, fontsize=size, color=colour,
+                            va="top" if y else "bottom", ha="right" if y else "left", annotation_clip=True)
 
     @staticmethod
     def eoo_times(run):
@@ -611,15 +750,6 @@ class Viewer:
             if o.get("eoo") == 1 and not any(o["t_start"] <= t <= o["t_end"] + ld.CALL_WAIT_S for t in times):
                 times.append(o["t_end"])
         return sorted(times)
-
-    def draw_calls(self, ax, run, first):
-        """V1: the call block of the end-of-over frame, decoded: a solid green line where it arrived.  V2: the first
-        time the call is decoded in an over: a dotted green line.  Both are labelled on the top graph."""
-        for c in ld.heard_calls(run):
-            ax.axvline(self.x(c["t_call"]), color="green", lw=1.2 if c["v2"] else 1.0, ls=":" if c["v2"] else "-")
-            if first:
-                ax.annotate(c["call"], (self.x(c["t_call"]), 1.0), xycoords=("data", "axes fraction"),
-                            rotation=90, fontsize=7, color="green", va="top", ha="right")
 
     # ---------------------------------------------------------------- zoom
     def set_xlim(self, a, b):
@@ -644,13 +774,16 @@ class Viewer:
                     ends.append(float(tt.max()))
         return max(ends)
 
+    def span(self, runs=None):
+        runs = runs or self.runs
+        return min(r.t0 for r in runs), max(self.run_end(r) for r in runs) + 1
+
     def fit_all(self):
         if not self.axes:
             return
-        t = [r.t0 for r in self.runs]
-        e = [self.run_end(r) for r in self.runs]
-        self.set_xlim(min(t), max(e) + 1)
+        self.set_xlim(*self.span())
         self.yuser = {}
+        self.ykeys = []                                      # and none is taken from the graphs as they are
         self.replot()
 
     # ---------------------------------------------------------------- pointer and measuring
@@ -723,6 +856,25 @@ class Viewer:
         else:
             self.mark_range(x0, x1, final=True)
 
+    def on_draw(self, _ev):
+        if self.canvas.is_saving():
+            return
+        self.bg = self.canvas.copy_from_bbox(self.fig.bbox)
+        self.show_marks(blit=False)
+
+    def show_marks(self, blit=True):
+        """Draw the cursor or range over the graphs as they are; drawing the graphs again for every move of the pointer was slow."""
+        if self.bg is None:
+            self.canvas.draw_idle()
+            return
+        if blit:
+            self.canvas.restore_region(self.bg)
+        for ax in self.axes:
+            for m in getattr(ax, "_mlines", []):
+                ax.draw_artist(m)
+        if blit:
+            self.canvas.blit(self.fig.bbox)
+
     def _clear_marks(self):
         for ax in self.axes:
             for l in getattr(ax, "_mlines", []):
@@ -736,7 +888,7 @@ class Viewer:
         """One cursor on every graph; the value of every plotted series there goes to the text area."""
         self._clear_marks()
         for ax in self.axes:
-            ax._mlines = [ax.axvline(xv, color="black", lw=1.0)]
+            ax._mlines = [ax.axvline(xv, color="black", lw=1.0, animated=True)]
         self.marks_on = True
         tc = self.from_x(xv)
         out = ["Cursor  %s" % ld.utc_str(tc)]
@@ -744,29 +896,30 @@ class Viewer:
             i = int(np.searchsorted(t, tc))
             j = min(range(max(i - 1, 0), min(i + 1, len(t))), key=lambda k: abs(t[k] - tc), default=None) if len(t) else None
             ok = j is not None and abs(t[j] - tc) <= ld.GAP_S and not np.isnan(y[j])
-            out.append("  run %d  %-30s %-14s %s" % (ri + 1, label, leg, "%10.3f   (sample %+.2f s)" % (y[j], t[j] - tc) if ok else "      no data"))
+            out.append("  run %d  %-20s %-14s %s" % (ri + 1, label, leg, "%10.3f   (sample %+.2f s)" % (y[j], t[j] - tc) if ok else "      no data"))
         self.set_text("\n".join(out))
         self.readout.configure(text="Cursor %s" % ld.utc_str(tc)[11:])
-        self.canvas.draw_idle()
+        self.show_marks()
 
     def mark_range(self, xa, xb, final):
         """A box over the same times on every graph; max, mean and min of every plotted series in it (when the drag is finished)."""
         self._clear_marks()
         lo, hi = min(xa, xb), max(xa, xb)
         for ax in self.axes:
-            ax._mlines = [ax.axvspan(lo, hi, color="black", alpha=0.12, lw=0), ax.axvline(lo, color="black", lw=0.8), ax.axvline(hi, color="black", lw=0.8)]
+            ax._mlines = [ax.axvspan(lo, hi, color="black", alpha=0.12, lw=0, animated=True), ax.axvline(lo, color="black", lw=0.8, animated=True),
+                          ax.axvline(hi, color="black", lw=0.8, animated=True)]
         self.marks_on = True
         ta, tb = sorted((self.from_x(xa), self.from_x(xb)))
         self.readout.configure(text="Range dt = %.3f s  (%s to %s)" % (tb - ta, ld.utc_str(ta)[11:], ld.utc_str(tb)[11:]))
         if final:
             out = ["Range  %s  to  %s   dt = %.3f s" % (ld.utc_str(ta), ld.utc_str(tb)[11:], tb - ta),
-                   "  %-5s %-30s %-14s %7s %10s %10s %10s" % ("run", "graph", "line", "n", "max", "mean", "min")]
+                   "  %-5s %-20s %-14s %7s %10s %10s %10s" % ("run", "graph", "line", "n", "max", "mean", "min")]
             for ri, label, leg, t, y in self.series_data():
                 st = ld.window_stats(t, y, ta, tb)
-                out.append("  run %d %-30s %-14s %7s %10s %10s %10s" % (ri + 1, label, leg, *(
+                out.append("  run %d %-20s %-14s %7s %10s %10s %10s" % (ri + 1, label, leg, *(
                     (st["n"], "%.3f" % st["max"], "%.3f" % st["mean"], "%.3f" % st["min"]) if st else ("0", "-", "-", "-"))))
             self.set_text("\n".join(out))
-        self.canvas.draw_idle()
+        self.show_marks()
 
     def series_data(self):
         """(run index, graph label, line name, t, y) for every line on the graphs, as plotted."""
@@ -786,13 +939,15 @@ def main(argv):
     # Runs that ended without piHPSDR stopping them cleanly (killed, crashed) are left as directories: finish every one but the newest
     # (compress, check, remove the directory) before anything is opened. What was named on the command line is left alone.
     try:
-        tidy_logs.tidy(tidy_logs.default_root(), keep=[a for a in argv[1:]])
+        tidy_logs.tidy(tidy_logs.default_root(), keep=argv[1:])
     except Exception as e:                                   # never stops the viewer from starting
         print("tidy_logs: %s" % e)
     root = tk.Tk()
-    Viewer(root, argv[1:])
+    v = Viewer(root, argv[1:])
+    if CLAIM[1] is not None:
+        v.listen(CLAIM[1])
     root.mainloop()
 
 
 if __name__ == "__main__":
-    main(sys.argv)
+    main([a for a in sys.argv if a != "--new"])

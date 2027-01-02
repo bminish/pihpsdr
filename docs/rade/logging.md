@@ -150,7 +150,7 @@ only noise at equal level, one 26 s signal (`test_rx_engine --pair --log`): SNR 
 **The change on the 20 two-antenna recordings**, antennas evened: frames right 0.80 before, 0.83 now; better than the single by more than 0.05 in 6 overs and worse in 6 before, 14 and 1 now. The single had
 the plain sum of the antennas, not a tuned Diversity setting, which understates it. Simulated speech (16 trials, equal antennas) went the other way at -2 dB SNR: word error rate 0.58 before, 0.78 now, level at +4 dB.
 
-**In the viewer**: both receivers overlaid, blue single and orange dual; the graphs *V2 frames right*, *antenna SNR*, *level*, *AGC gain*, *weight in Dual*, *share of lock*, *receivers differ*; choosing an over shows the comparison, the times worth listening to
+**In the viewer**: both receivers overlaid, blue single and orange dual; the graphs *Frames right*, *Ant SNR*, *Ant level*, *Ant AGC*, *Ant weight*, *Ant 2 share*, *Rx difference* (rest the pointer on a name for what it is); choosing an over shows the comparison, the times worth listening to
 and what in the log could explain them. As text: `python3 tools/rade-logview/chains.py RUN|FOLDER ...`, with totals over all the runs. `capture` events say which recording goes with the log.
 
 Changing the sample rate, the antennas or Diversity restarts the receivers' input; the comparison starts afresh there. Tests: `test_log.py` (run 3), `test_logview.py` ("pair").
