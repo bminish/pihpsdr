@@ -103,6 +103,8 @@ class SioClient:
         with self._lock:
             self._ws = ws
         try:
+            if self._stop.is_set():            # stopped while connecting: do not get listed
+                return
             opening = ws.recv()
             if not opening.startswith("0"):
                 raise RuntimeError("unexpected first packet: " + opening[:60])

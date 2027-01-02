@@ -541,3 +541,16 @@ may want a wideband window in RADE to null a carrier.
   touched, whereas choosing a RADE reference in the menu sets Sum.
 
 **Checks.** Builds with `DIVCAP=1`. Not yet tried on the radio.
+
+<a id="lc-093"></a>
+## LC-093 — RADE Reporter: stations listed twice, an old message sent, no blue for receive-only stations
+
+**Problem and change.**
+- After a lost link the list was kept while the server listed everyone afresh under new ids, so we and others showed twice. It is emptied
+  now, and an old connection's late events are ignored. The server itself also keeps connections that were never closed: such an entry is
+  hidden while the same call and program has connected again since it was last heard from.
+- Ticking Reporting sent the last message sent, not what was in the box. The box is the message now; empty is none.
+- Receive-only stations, and so an operator who reports as RX only, were never blue. They are, and our own row is when we send a report.
+- A second start could not raise the window: an attribute `present` hid GTK's `present()`.
+
+**Checks.** `test/rade_reporter/`, with `test_entries.py` new. Not yet tried against the live server.

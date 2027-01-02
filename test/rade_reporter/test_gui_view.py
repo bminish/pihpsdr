@@ -81,7 +81,7 @@ check(wait(lambda: told("RADEV1")), "radio on V1: RADEV1")
 check(wait(lambda: told("RADEV2")), "radio on V2: RADEV2")
 check(len(s1.clients) == 2 and not s1.clients[1]["left"] and not s1.clients[1]["closed"], "without leaving the reporter")
 tick(0)
-check(wait(lambda: s1.clients[1]["left"] or s1.clients[1]["closed"]) and not app.present, "RADE off: off the list")
+check(wait(lambda: s1.clients[1]["left"] or s1.clients[1]["closed"]) and not app.listed, "RADE off: off the list")
 print("reporting is switched off, not paused, without a connection or a valid frequency")
 def put(**kw):
     d = {"running": 1, "updated": time.time(), "waveform": 1, "dial_hz": 14236000, "tx": 0, "call": "EI6IZ", "version": "t", "rx_sync": 0, "rx_snr": None}
