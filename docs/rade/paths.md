@@ -190,10 +190,33 @@ So Run 3 is a small step forward in the speech, most on long echoes and with a p
 Dual is level with Single or a little better, and clearly better on the near station; in simulation it is level or worse. The simulation leaves out interference and uses a stand-in for Diversity Sum, so the
 two need not agree, but which of the two causes it is not known.
 
+## Run 3, seed 202 (rade_c `ce4fa98`, 2027-01-02)
+
+rade_c trained Run 3 three times from different random starts and now ships seed 202 instead of seed 42 (`f474fda`, above). Only the weights of the two-antenna decoder changed. In rade_c's own test
+the three are alike (spread 0.001 to 0.002 in the group means), 202 being slightly the best. Here, both in the same receiver, same captures and paths as above:
+
+| | Seed 202 less seed 42 [95 %] | Seed 202 less Single [95 %] |
+|---|---|---|
+| Off the air, data bits, 74 overs (all three 0.872) | 0.000 [-0.002, +0.002] | 0.000 [-0.008, +0.007] |
+| Off the air, Whisper, 58 overs | -0.018 [-0.047, +0.005] | -0.006 [-0.036, +0.027] |
+| ESTOI, +1 dB | +0.001 [0.000, +0.002] | +0.008 [-0.001, +0.020] |
+| ESTOI, +6 dB | -0.001 [-0.002, 0.000] | -0.004 [-0.016, +0.009] |
+| ESTOI, -2 dB, antenna 2 7 dB worse | -0.001 [-0.002, +0.001] | **-0.023 [-0.029, -0.016]** |
+| Word errors, +1 dB | -0.003 [-0.040, +0.035] | +0.002 [-0.039, +0.043] |
+| Word errors, +6 dB | -0.013 [-0.049, +0.022] | +0.052 [+0.006, +0.096] |
+| Word errors, -2 dB, antenna 2 7 dB worse | +0.017 [-0.027, +0.060] | **+0.156 [+0.100, +0.211]** |
+
+**The two seeds cannot be told apart here**, so the results above hold for 202 too, and another seed is not the way to close the gap to Single. Whisper is without the 8 overs of DJ3KJ, a threshold signal
+of which it makes nonsense with every decoder; with them it is +0.056 [-0.025, +0.167] over seed 42, also no sure difference. The overs were cut, and perhaps the voices chosen (brian_g8sez, w0atn_phyllis),
+a little differently from the section above: compare within a table, not between the two.
+
+rade_c also looked at a weight per carrier in place of one for the whole signal and decided against it: even with the channel known exactly it was worse on long echoes. What it found instead is that a steady carrier
+in the passband as strong as the signal costs librade its lock before the antennas are combined; it suggests a notch ahead of the decoder (rade_c `docs/plan-per-carrier-combining.md`; not checked here).
+
 ## Open
 
 1. Dual with a weak signal and a much poorer second antenna: still worse than Single after `91c1ca1`, now in the decoding and not in the sync. For training.
 2. Run 3 was that further training run: a little better, but Single is still ahead in simulation with a weak, much poorer second antenna and on long echoes at good SNR. Find out why before training again: compare with Single on
    what Dual's own combiner makes of the antennas, and with the real Diversity Sum in place of the stand-in.
 3. The recording with the change of transmit antenna, above: to be taken in.
-4. Score Run 3 on captures from another day; its training mix was set from a summary of these.
+4. Score Run 3 (seed 202 as shipped) on captures from another day; its training mix was set from a summary of these.
