@@ -3,7 +3,7 @@
 Written 2026-11-23 on `devtest/everything` (librade 23c3746). This reads David Rowe's
 *FreeDV-060 RADE V2 Test Report* (21 Nov 2026, radae `2b0902e`, branch `dr-v2-report-phase-d`) against what we have
 measured here. A Markdown copy of the report with its figures is kept outside the repo, at
-`~/sdr/Rade2_Tests.md` (with `~/sdr/Rade2_Tests_figures/`). The PDF next to it is the authority.
+`~/sdr/rade-docs/Rade2_Tests.md` (with `Rade2_Tests_figures/` there). The PDF next to it is the authority.
 
 It is an assessment, not a change. Nothing in piHPSDR was changed for it. The items in section 3 are proposals that need
 the owner's decision first.
