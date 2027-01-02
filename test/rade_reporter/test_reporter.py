@@ -140,7 +140,7 @@ def decisions():
     S.rx_call = "DL1ABC"; S.rx_snr = None
     check(not S.receiving_now(1001.0), "no SNR: not blue")
     S.rx_snr = 5.0; S.rx_only = True
-    check(not S.receiving_now(1001.0), "receive-only status: not blue")
+    check(S.receiving_now(1001.0), "a receive-only station that reports is blue too")
     S.rx_only = False; S.transmitting = True
     check(not S.receiving_now(1001.0), "transmitting: not blue")
     d = core.decide(cfg, dict(live, waveform=0), True, "EI6IZ", "IO53hu")

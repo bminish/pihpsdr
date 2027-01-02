@@ -95,7 +95,7 @@ class App(Gtk.Window):
         self.roster = core.Roster()
         self.state = "idle"
         self.link = core.Link(self.roster, self._on_event, self._on_state, "pihpsdr-rade")
-        self.present = False              # we are (being) listed on the reporter
+        self.listed = False               # we are (being) listed on the reporter
         self.reporting = False            # never remembered
         # these are remembered: the message goes out on every connection
         self.message = self.cfg.get("message", "")
@@ -223,8 +223,8 @@ class App(Gtk.Window):
         r3.pack_start(Gtk.Label(label="Message"), False, False, 0)
         self.msg_e = Gtk.Entry(max_length=60, width_chars=40)
         self.msg_e.set_text(self.message)
-        self.msg_e.set_tooltip_text("Sent to the reporter every time this program connects, and kept for next time, "
-                                    "until you Clear it")
+        self.msg_e.set_tooltip_text("What is here when Reporting is ticked is your message (empty: none). "
+                                    "Change it later with Send")
         self.msg_e.connect("activate", self._on_send)
         r3.pack_start(self.msg_e, False, False, 0)
         b = Gtk.Button(label="Send")
@@ -340,6 +340,9 @@ class App(Gtk.Window):
 
     def _on_report_toggled(self, w):
         self.reporting = w.get_active()
+        if self.reporting:                        # what is in the box now, or nothing, is the message; not the one sent last time
+            self.message = self.msg_e.get_text().strip()
+            self._remember(message=self.message)
         self._tick()
 
     def _on_ident_changed(self, w):
@@ -414,7 +417,7 @@ class App(Gtk.Window):
             return None, None, "piHPSDR is not running, or has no frequency"
         if not int(p.get("waveform", 0) or 0):
             return None, None, "RADE is off"
-        if not self.present:                                    # a request is made as a reporter
+        if not self.listed:                                     # a request is made as a reporter
             return None, None, "reporting is off"
         mycall = (p.get("call") or "").strip().upper()
         if row[C_CALL].strip().upper() == mycall:
@@ -668,7 +671,7 @@ class App(Gtk.Window):
         rx_only = self.cfg.get("rx_only", False)
         srv, role, mode, freq, tx, why = core.decide(self.cfg, p, self.reporting, call, grid, rx_only,
                                                      allow_inverted=self.inv_chk.get_active())
-        self.present = role == "report"
+        self.listed = role == "report"
         self.link.software = core.software_name((p or {}).get("version"))
         self.link.set_target(srv, role, call, grid, freq, mode, tx, self.message,
                              live=bool(p and p.get("rx_sync") and isinstance(p.get("rx_snr"), (int, float))),
@@ -694,9 +697,10 @@ class App(Gtk.Window):
             "", "%.4f MHz" % (p.get("dial_hz", 0) / 1e6) if units == core.DIAL_FREQUENCY
             else core.wavelength_text(p.get("centre_hz") or p.get("dial_hz", 0), units), ", transmitting" if p.get("tx") else "")
             if p and p.get("linked") else "piHPSDR: not running")
-        self.status.set_text("%s    |    %s    |    %d stations" % (
-            link, "%s %s%s" % (srv["host"], self.state, " (reporting)" if self.present else "") if srv else "no server",
-            len(self.store)))
+        old = getattr(self, "_hidden_old", 0)
+        self.status.set_text("%s    |    %s    |    %d stations%s" % (
+            link, "%s %s%s" % (srv["host"], self.state, " (reporting)" if self.listed else "") if srv else "no server",
+            len(self.store), " (%d old entr%s hidden)" % (old, "y" if old == 1 else "ies") if old else ""))
         return True
 
     # ------------------------------------------------------------- receiving
@@ -775,11 +779,12 @@ class App(Gtk.Window):
         seen = set()
         structural = False
         filter_cols = False
-        for s in self.roster.snapshot():
+        stations, self._hidden_old = self.roster.current()
+        for s in stations:
             sid = s.sid
             dbg = core.distance_bearing(mygrid, s.grid)
             ts = iso_to_epoch(s.last_update)
-            # as freedv-gui: orange while transmitting; blue while receiving, i.e. an rx_report with an SNR arrived lately
+            # orange while transmitting; blue while receiving (receive-only stations too), i.e. an rx_report with an SNR arrived lately
             bg = "#ffe7c2" if s.transmitting else ("#d6ecff" if s.receiving_now(now) else None)
             snr = "" if s.rx_snr is None else ("%+d" % round(s.rx_snr))
             vals = [s.callsign, s.grid, "%d" % dbg[0] if dbg else "", "%d" % dbg[1] if dbg else "",

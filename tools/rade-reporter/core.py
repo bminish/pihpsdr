@@ -18,6 +18,7 @@ transmitting; and the receive reports (heard calls, SNR). There is one reporter
 for every mode, qso.freedv.org (V2 had its own until freedv-gui 3.0.0, December
 2026): the mode is part of what is sent, and the list shows every station.
 """
+import datetime
 import json
 import math
 import os
@@ -164,10 +165,34 @@ class Station:
         return "Receiving"
 
     def receiving_now(self, now):
-        """Shown as receiving, as freedv-gui does: not transmitting, not receive-only, and an rx_report with an SNR
-        arrived recently (20 s if it named a call, 5 s if not)."""
-        return (self.status == "Receiving" and self.rx_snr is not None and self.rx_time > 0 and
+        """Shown as receiving: not transmitting, and an rx_report with an SNR arrived recently (20 s if it named a call, 5 s if
+        not). freedv-gui leaves receive-only stations out; here they count, or an operator who reports as RX only never shows."""
+        return (not self.transmitting and self.rx_snr is not None and self.rx_time > 0 and
                 now - self.rx_time <= (RX_COLOUR_WITH_CALL_S if self.rx_call else RX_COLOUR_NO_CALL_S))
+
+
+def iso_epoch(iso):
+    try:
+        return datetime.datetime.fromisoformat((iso or "").replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def superseded(stations):
+    """The sids of old entries: the same callsign and program connected again later, and the older connection has said nothing since.
+    The server keeps a connection that was not closed properly, sometimes for hours, with the frequency it had. Two that are both in
+    use (a second radio, another program) are both kept, and an old entry that speaks again is shown again."""
+    groups, old = {}, set()
+    for s in stations:
+        if s.callsign:
+            groups.setdefault((s.callsign.strip().upper(), s.version), []).append(s)
+    for g in groups.values():
+        for s in g if len(g) > 1 else ():
+            last = iso_epoch(s.last_update) or iso_epoch(s.connect_time)
+            if last is not None and not s.transmitting and any(
+                    o is not s and (iso_epoch(o.connect_time) or 0) > last for o in g):
+                old.add(s.sid)
+    return old
 
 
 class Roster:
@@ -185,6 +210,12 @@ class Roster:
     def snapshot(self):
         with self.lock:
             return list(self.stations.values())
+
+    def current(self):
+        """(stations without the superseded ones, how many were left out)"""
+        every = self.snapshot()
+        old = superseded(every)
+        return [s for s in every if s.sid not in old], len(old)
 
     def event(self, name, d):
         """Apply one server event. Returns the name of what changed, or None."""
@@ -310,6 +341,7 @@ class Link:
         self.software = software
         self.factory = client_factory
         self.client = None
+        self.conn = None           # which connection we listen to
         self.key = None            # (host, port, secure, role, callsign, grid, rx_only)
         self.fully = False         # connection_successful seen
         self.sent = {}             # what the server has been told
@@ -350,7 +382,7 @@ class Link:
         """1 or 2: the RADE mode the station with this callsign is on, or None if it is not listed, is on another mode, or is
         listed more than once with different modes."""
         call = (callsign or "").strip().upper()
-        modes = {s.mode for s in self.roster.snapshot() if (s.callsign or "").strip().upper() == call}
+        modes = {s.mode for s in self.roster.current()[0] if (s.callsign or "").strip().upper() == call}
         return MODE_WAVE.get(modes.pop()) if len(modes) == 1 else None
 
     def emit(self, event, data):
@@ -408,13 +440,17 @@ class Link:
         self.sent = {}
         self.rx_calls, self.rx_blank, self.pulse = [], None, None
         self.role = role
+        # what a connection we have left still has to say must not reach the new one's list
+        me = self.conn = object()
         self.client = self.factory(server["host"], server["port"], server["secure"], auth,
-                                   self._event, self._state)
+                                   lambda n, d: self._event(n, d) if self.conn is me else None,
+                                   lambda st, msg: self._state(st, msg) if self.conn is me else None)
         self.client.start()
 
     def _detach(self):
         """Forget the connection (lock held); the caller stops it with _finish(), lock released."""
         c, self.client = self.client, None
+        self.conn = None
         self.key = None
         self.fully = False
         self.sent = {}
@@ -432,6 +468,7 @@ class Link:
             if st in ("disconnected", "error", "connecting"):
                 self.fully = False
                 self.sent = {}
+                self.roster.clear()       # the next connection lists everyone afresh, under new ids: what is kept would show twice
             self.state = st
         self.on_state(st, msg)
 
@@ -493,16 +530,23 @@ class Link:
                 else:
                     self.rx_blank = None
                 if self.live and since >= self.RX_KEEPALIVE_S:
-                    self.client.emit("rx_report", payload)
+                    self._emit_rx(payload)
                     sent("rx")
             elif since >= self.RX_GAP_S:             # changed: up to once a second
                 if item[0]:
                     self.rx_calls.pop(0)
                 else:
                     self.rx_blank = None
-                self.client.emit("rx_report", payload)
+                self._emit_rx(payload)
                 s["rx"] = payload
                 sent("rx")
+
+    def _emit_rx(self, payload):
+        """Sends a reception report and puts it in our own row too, so that it shows as receiving whether or not the server tells us."""
+        self.client.emit("rx_report", payload)
+        sid = getattr(self.client, "sid", None)
+        if sid:
+            self.roster.event("rx_report", dict(payload, sid=sid))
 
 
 # ------------------------------------------------------------------ pihpsdr link
