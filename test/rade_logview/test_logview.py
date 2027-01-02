@@ -45,6 +45,7 @@ more = ld.load_run(run_dir, prev=run)
 check("live: only the new complete lines are added, the half line waits", len(more.rxf["t"]) == 51 and more.rxf_off > run.rxf_off)
 open(run_dir + "/rx_full.csv", "a").write("0,-1.00,144,0,0,1.5,-1.00,3.0,9.00\n")
 check("live: the finished line arrives next time", len(ld.load_run(run_dir, prev=more).rxf["t"]) == 52)
+check("rx_full.csv: blanks at the start, in a row and at the end are blanks", np.array_equal(ld._numbers(b",1,,,2,\n3,,4,5,,6\n"), [[np.nan, 1, np.nan, np.nan, 2, np.nan], [3, np.nan, 4, 5, np.nan, 6]], equal_nan=True))
 check("same result as reading it all", np.allclose(ld.load_run(run_dir, prev=more).rxf["snr_db"], ld.load_run(run_dir).rxf["snr_db"]))
 hc = ld.heard_calls(run)
 check("V1 call pairs with its over", len(hc) == 1 and hc[0]["call"] == "EI6IZ" and not hc[0]["v2"] and abs(hc[0]["t_end"] - (T0 + 5.0)) < 1e-6)
@@ -115,16 +116,25 @@ check("and the line read once it is complete", len(ld.load_run(run_dir).rx["t"])
 if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
     import tkinter as tk
     import rade_logview as rv
+    from matplotlib.colors import to_hex
+    name = lambda a: a.get_title(loc="left")
+    def style(dashes):
+        return "-" if dashes is None else ":" if dashes[0] < 2 * dashes[1] else "--"     # dotted 1:1.65, dashed 3.7:1.6
+    def marks(a):
+        """(colour, solid or dotted) of every mark line on a graph"""
+        return [(to_hex(c.get_colors()[0]), style(c.get_linestyles()[0][1])) for c in a.collections if c.get_gid() == "mark" for _ in c.get_segments()]
+    GREEN = to_hex("green")
     root = tk.Tk(); root.withdraw()
     v = rv.Viewer(root, [run_dir, tgz.replace(".tar.gz", "") + ".tar.gz"])
     root.update()
     check("window: one run (same one not added twice)", len(v.runs) == 1)
     check("window: overs listed", len(v.tree.get_children()) == 3)
-    v.pvars["TX loudness (LUFS)"].set(True); v.evars["Key down/up"].set(True); v.evars["Dial / mode / settings"].set(True)
+    v.pvars["TX loudness (LUFS)"].set(True); v.evars["Keying"].set(True); v.evars["Settings"].set(True)
     v.replot(); root.update()
     check("window: three panels", len(v.axes) == 3)
-    check("window: no legend boxes over the data; the lines are named in the axis label", all(a.get_legend() is None for a in v.axes) and "solid mean" in v.axes[0].get_ylabel(), v.axes[0].get_ylabel())
-    v.evars["End-of-over / calls"].set(True); v.replot(); root.update()
+    check("window: no legend boxes over the data and no text at the left; name and lines are above the graph", all(a.get_legend() is None and not a.get_ylabel() for a in v.axes)
+          and name(v.axes[0]).startswith("SNR (dB)") and "\u2014 mean" in name(v.axes[0]), name(v.axes[0]))
+    v.evars["Calls"].set(True); v.replot(); root.update()
     run1 = v.runs[0]
     check("marks: end-of-over at the eoo event; the over with eoo=1 has it, the faded one (eoo=0) has none",
           [round(t - T0, 1) for t in v.eoo_times(run1)] == [5.2], str(v.eoo_times(run1)))
@@ -135,14 +145,14 @@ if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
     check("marks: an unrecorded eoo (old format) is not a mark", len(v.eoo_times(run1)) == 1)
     run1.events.append((T0 + 5.2, "eoo", ""))
     ax = v.axes[0]; v.replot(); root.update(); ax = v.axes[0]
-    cols = [(l.get_color(), l.get_linestyle()) for l in ax.get_lines() if len(l.get_xdata()) == 2]
-    check("marks: end-of-over light red, V1 call solid green", ("#d97777", "-") in cols and ("green", "-") in cols, str(cols))
+    cols = marks(ax)
+    check("marks: end-of-over light red, V1 call solid green", ("#d97777", "-") in cols and (GREEN, "-") in cols, str(cols))
     check("marks: V1 call labelled on the top graph only",
           [t.get_text() for t in ax.texts].count("EI6IZ") == 1 and not any(t.get_text() == "EI6IZ" for a in v.axes[1:] for t in a.texts))
     run1.events += [(T0 + 40.0, "sync_on", ""), (T0 + 40.0, "wave", "2"), (T0 + 43.0, "call", "G4XYZ snr=3.0"), (T0 + 44.0, "call", "G4XYZ snr=4.0")]
     v.replot(); root.update(); ax = v.axes[0]
-    cols = [(l.get_color(), l.get_linestyle()) for l in ax.get_lines() if len(l.get_xdata()) == 2]
-    check("marks: V2 first decode of the call dotted green, once", cols.count(("green", ":")) == 1, str(cols))
+    cols = marks(ax)
+    check("marks: V2 first decode of the call dotted green, once", cols.count((GREEN, ":")) == 1, str(cols))
     run1.events = [e for e in run1.events if e[0] < T0 + 39]
     v.replot(); root.update()
     v.tree.selection_set(v.tree.get_children()[1]); root.update()
@@ -204,18 +214,44 @@ if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
     check("window: a run that has ended is no longer live", not v2.runs[0].live and not v2.runlist.get(0).startswith("●"))
     check("window: Update with nothing live changed does nothing", v2.update_live() == 0)
     # frequency panel centred on 0, y zoom held on update, remove all, F5 opens the newest run
-    v2.pvars["Frequency offset (Hz)"].set(True); v2.replot(); root2.update()
-    fa = [a for a in v2.axes if a.get_ylabel().startswith("Frequency")][0]
+    v2.pvars["Offset (Hz)"].set(True); v2.replot(); root2.update()
+    fa = [a for a in v2.axes if name(a).startswith("Offset")][0]
     lo, hi = fa.get_ylim()
     check("window: frequency panel is centred on 0 Hz", abs(lo + hi) < 1e-9 and hi >= 2.0, str((lo, hi)))
     fa.set_ylim(-0.5, 0.5); v2.replot(); root2.update()
-    fa = [a for a in v2.axes if a.get_ylabel().startswith("Frequency")][0]
+    fa = [a for a in v2.axes if name(a).startswith("Offset")][0]
     check("window: the operator's frequency zoom is kept when the plot is redrawn", fa.get_ylim() == (-0.5, 0.5), str(fa.get_ylim()))
     v2.remove_all(); root2.update()
     check("window: remove all", not v2.runs and v2.runlist.size() == 0)
     v2.update_live()
     check("window: F5 with nothing open opens the newest run", len(v2.runs) == 1 and v2.runs[0].name == "20261016-130000", str([r.name for r in v2.runs]))
     check("window: and not twice", v2.open_newest() == 0 and len(v2.runs) == 1)
+    # a second start hands its runs to this window
+    import one_window, subprocess
+    pd = d + "/later/20261230-100000"; shutil.copytree(run_dir, pd)
+    os.environ["XDG_STATE_HOME"] = d + "/state"
+    lock, srv = one_window.claim([])
+    check("one window: the first start listens", lock is not None and srv is not None)
+    v2.listen(srv)
+    vp_, rp = os.path.join(HERE, "..", "..", "tools", "rade-logview", "rade_logview.py"), os.path.relpath(pd)
+    t0 = time.time()
+    r = subprocess.run([sys.executable, vp_, rp], capture_output=True, text=True, timeout=20)
+    check("one window: a second start ends by itself, at once", r.returncode == 0 and time.time() - t0 < 3 and not r.stderr, r.stderr)
+    for _ in range(20): root2.update(); time.sleep(0.02)
+    check("one window: its run is open here, and zoomed to", "20261230-100000" in [q.name for q in v2.runs] and v2.from_x(v2.axes[0].get_xlim()[1]) < T0 + 60, [q.name for q in v2.runs])
+    n = len(v2.runs); v2.show_for([pd]); root2.update()
+    check("one window: asked for a run that is open, nothing is added", len(v2.runs) == n)
+    srv.close()
+    check("one window: one that does not answer is not waited for long; a window of its own", one_window.claim([], wait_s=0.3) == (None, None))
+    lock.close()
+    lock, srv = one_window.claim([])
+    check("one window: what a killed viewer left is no hindrance", srv is not None); srv.close(); lock.close()
+    v2.root.withdraw()
+    # a live run that ends is packed by piHPSDR: the window goes on with the .tar.gz
+    gone = os.path.join(folder, "20261016-130000"); i = [q.name for q in v2.runs].index("20261016-130000")
+    with tarfile.open(gone + ".tar.gz", "w:gz") as tf: tf.add(gone, arcname="20261016-130000")
+    shutil.rmtree(gone); v2.update_live()
+    check("window: a live run that was packed is read from its .tar.gz", not v2.runs[i].live and v2.runs[i].source.endswith(".tar.gz"), v2.runs[i].source)
     v2.auto.set(True); v2.auto_changed(); root2.update(); v2.auto.set(False); v2.auto_changed()
     root2.destroy()
 
