@@ -160,8 +160,40 @@ worse than Single (-0.024 at -2 dB, -0.052 at -5 dB): the lost sync is mostly cu
 
 The end-of-over frame resets the receiver, so on good signals the fix's longer hold (1.2 s) costs nothing. Without it Dual may start 0.3 s later; 9 starts are too few to be sure.
 
+## Run 3 (rade_c `f474fda`, 2027-01-02) on the 160 m captures
+
+Run 3 changes the weights of the two-antenna decoder only. Run 2B's weights were loaded into the same receiver, so the two differ in nothing else. Single is pull request 50 on Diversity Sum.
+Run 3's training mix was set from a summary of these same captures (not from the paths themselves), so this is not a fully independent test.
+
+**Off the air**, all 16 captures of 1867 to 1984 kHz from 16:48 to 00:01 UTC. Data bits checked against the callsign that was sent, (right - wrong) / sent, 89 overs, 72 minutes; and Whisper's mean log
+probability on the 71 English overs of 8 s or more (nearer 0 is better):
+
+| | Single | Run 2B | Run 3 | Run 3 less 2B [95 %] | Run 3 less Single [95 %] |
+|---|---|---|---|---|---|
+| Data bits | 0.870 | 0.875 | 0.870 | -0.005 [-0.008, -0.002] | 0.000 [-0.006, +0.006] |
+| Whisper | -0.499 | -0.500 | -0.481 | +0.019 [+0.003, +0.038] | +0.018 [+0.002, +0.035] |
+| Whisper, station at 109 km (18 overs) | -0.583 | -0.514 | -0.512 | +0.002 [-0.029, +0.036] | +0.071 [+0.027, +0.124] |
+
+**With a reference**, two voices through the 51 paths of 160 m in both sets, 102 trials each, ESTOI (Single on the stand-in for Diversity Sum):
+
+| | Run 3 less 2B [95 %] | Run 3 less Single [95 %] |
+|---|---|---|
+| +1 dB, all | +0.004 [+0.002, +0.006] | +0.001 [-0.005, +0.006] |
+| +1 dB, long echoes | +0.008 [+0.005, +0.012] | -0.003 [-0.018, +0.008] |
+| +6 dB, all | +0.001 [-0.001, +0.003] | -0.008 [-0.014, -0.002] |
+| +6 dB, long echoes | +0.006 [+0.002, +0.010] | **-0.020 [-0.029, -0.013]** |
+| -2 dB, antenna 2 7 dB worse | +0.006 [+0.003, +0.009] | **-0.020 [-0.027, -0.013]** |
+
+Word errors do not separate Run 3 from Run 2B anywhere. Against Single, Run 3 makes more at +6 dB (+0.074 [+0.025, +0.123]) and at -2 dB (+0.097 [+0.051, +0.140]), and no more at +1 dB.
+
+So Run 3 is a small step forward in the speech, most on long echoes and with a poor second antenna, where it was aimed, and the data bits are a hair worse. It does not close the gap to Single there. Off the air
+Dual is level with Single or a little better, and clearly better on the near station; in simulation it is level or worse. The simulation leaves out interference and uses a stand-in for Diversity Sum, so the
+two need not agree, but which of the two causes it is not known.
+
 ## Open
 
 1. Dual with a weak signal and a much poorer second antenna: still worse than Single after `91c1ca1`, now in the decoding and not in the sync. For training.
-2. A further training run: unequal antennas at low SNR, and echoes of 1.2 to 2 ms spread, out to 8 ms. Test on this set, train on others.
+2. Run 3 was that further training run: a little better, but Single is still ahead in simulation with a weak, much poorer second antenna and on long echoes at good SNR. Find out why before training again: compare with Single on
+   what Dual's own combiner makes of the antennas, and with the real Diversity Sum in place of the stand-in.
 3. The recording with the change of transmit antenna, above: to be taken in.
+4. Score Run 3 on captures from another day; its training mix was set from a summary of these.
