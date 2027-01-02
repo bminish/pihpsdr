@@ -144,7 +144,8 @@ constant (including RADE V1's), signal density and interference studies
 (`sweep_*.py` run `run_ref` over the capture set, `score_*.py` and `agg_*.py`
 score and aggregate the CSVs, `catalogue.py` lists the captures). They
 assume the working directory is the repository root and the captures are in
-`captures/`. They are kept so a figure in `docs/test-findings.md` can be
+`captures/`. (Link them there from `archive-recordings/`: see "Older captures are in
+the archive" below.) They are kept so a figure in `docs/test-findings.md` can be
 rerun, not as a maintained interface.
 
 ### Scoring CW captures
@@ -249,6 +250,24 @@ every tool here takes the file as an argument, so
 ```
 
 is the shape of every command below with a real capture in it.
+
+**Older captures are in the archive.** Everything recorded before
+2026-12-30, in this tree and the other one (`~/sdr/bm-pihpsdr`,
+`~/sdr/bin-pihpsdr`), was moved on 2027-01-02 to
+`/sata/brendan/pihpsdr-archive-recordings`, one set for both trees, reached
+through the symlink `archive-recordings/` in each tree's root (git-excluded).
+Its `README.md` says what is there; `CATALOGUE.csv` lists every recording
+with its rate, length, dial, reference and the documents that discuss it.
+A `captures/<file>` named in the docs and not in `captures/` is
+`archive-recordings/captures/<file>`. The tools that take a file accept that
+path as it is. The sweeps look only in `captures/`, so link what they need
+first:
+
+```
+ln -s ../archive-recordings/captures/divcap-20260930-184835.divc captures/   # one
+ln -s ../archive-recordings/captures/*.divc captures/                        # the whole set
+find captures -type l -delete                                                # and away again
+```
 
 **Describing a capture.** On `TEST`, captures are started from the
 Capture button with pihpsdr launched from the desktop, so the
