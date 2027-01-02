@@ -25,6 +25,7 @@ Everything else in this file is done; this is what is left. Detail and the close
 | [LC-087](archive/diversity/changes/lc-engine.md#lc-087) | Fix | Following the RX filter, the Carrier reference's search window (AM, SAM, CW) and the CW tone pick are centred on the dial (the pitch in CW), not the middle of the filter | diversity_auto.c, diversity_auto.h, rx_panadapter.c | — | On `TEST`. Not run on the radio |
 | [LC-088](archive/diversity/changes/lc-engine.md#lc-088) | Fix | A mode change between a group set to Floor or NNR and one set to Sum, Null or Best starts or stops our engine (it left it off, with the weight frozen) | diversity_auto.c, radio.h | — | Here through `TEST`. Not run on the radio |
 | [LC-089](archive/diversity/changes/lc-engine.md#lc-089) | Fix | WDSP: an equaliser point at 0 Hz no longer turns all RX or TX audio into NaN; piHPSDR's default profiles have one, and the Contest and DX profiles switch the TX equaliser on | wdsp/eq.c | — | On `TEST`. Not run on the radio |
+| [LC-092](archive/diversity/changes/lc-engine.md#lc-092) | Fix | WDSP: ANF or ANR already on when a channel starts with a Low Latency filter no longer gives a loud burst, and ANF notches afterwards | wdsp/anf.c, wdsp/anr.c | — | On every branch since 2027-01-02. From TAPR issue 12; drop it when a WDSP release has a fix. `test_lms_start` (LT-047). Not run on the radio |
 
 LC-059 to LC-063 arrived in `30b327e2` (2026-10-27) and moved to [accepted.md](archive/diversity/changes/accepted.md); how that was checked: [upstream-reconcile.md](archive/diversity/changes/upstream-reconcile.md#2026-10-30-the-third-reconcile).
 
@@ -38,7 +39,7 @@ On `devel/wdsp220` (WDSP 2.20 work, plan in [wdsp220-plan.md](wdsp220-plan.md)):
 | LC-085 | Fix | Diversity menu: the Mode rows mapped to the modes by name, while upstream's rows and numbers were out of step (`770d2824`) | `c1c86ef9` (old devtest) | **Dropped 2026-12-29**: upstream `1cd218bd`'s rows match its numbers. `tools/props_div_mode_renumber.py` is kept for props saved before `770d2824` | `test_props` pins 0 to 6 |
 | LC-086 | Fix | Diversity menu: **WDSP is a mode**, the row after Best (`DIV_WDSP` = 6; until 2026-12-29 upstream's then empty `DIV_WDSP_FLOOR` slot). Its controls are a panel of the Diversity menu; there is no separate window or on/off. WDSP Null runs exactly in mode WDSP with diversity on (`wdsp_null_follow_mode()`), beside upstream's own Floor and NNR rows. Our engine applies only in Sum, Null and Best: since `770d2824`, run in Manual for Balance ATT or a capture, it overwrote the manual weight | `0c836035`; the no-apply guard in `697aed9f` | Row and panel: **`devtest/everything` only**. The guard is also on `feature/diversity-binaural`; `TEST` and `feature/rade-native` never run the engine outside Sum, Null and Best | `test_wdsp_null`, `test_modes_live`, `test_modal` 7, `test_split_path`. Not run on the radio |
 
-The next change takes **LC-095** (LC-092 is on `devtest/Joker`), the next tooling entry **LT-050** (numbering is shared with the experimental branches, see above).
+The next change takes **LC-096**, the next tooling entry **LT-051** (numbering is shared with the experimental branches, see above).
 
 ### Pending: on `feature/rade-native`, for `TEST` as a patch
 
