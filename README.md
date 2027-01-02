@@ -79,6 +79,7 @@ tools/rade/score/score_v2.py sim --gain2 -12 [--level equal]                    
 tools/rade/score/score_v2.py sim --paths tools/rade/score/paths/hf-20270101.npz       # through paths measured off the air (docs/rade/paths.md)
 tools/rade/score/score_v2.py air rade-captures/*_ears48.wav                           # off the air: sync, callsign, Whisper's confidence
 tools/rade/score/score_v2.py air --level equal captures/*.divc                        # raw recordings, which had no AGC
+tools/rade/score/agc_compare.py sim                                                  # linked or separate AGCs, unmatched gains (docs/rade/agc-link.md)
 ```
 
 To try a new rade_c before switching to it, build it beside the one in use and compare decodes on the captures:

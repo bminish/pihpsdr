@@ -27,7 +27,7 @@ upstream, not from `origin`.
 
 ## Numbers
 
-LC and LT numbers are shared by all branches. The next free ones are **LC-096** and **LT-051**; the master list is
+LC and LT numbers are shared by all branches. The next free ones are **LC-096** and **LT-052**; the master list is
 [changes.md](changes.md). Test findings T-026 to T-030 were each used twice, by two branches that have since met here;
 the heading of [test-findings.md](test-findings.md) says which is which. They are not renumbered.
 

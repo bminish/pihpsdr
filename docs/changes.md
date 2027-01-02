@@ -39,7 +39,7 @@ On `devel/wdsp220` (WDSP 2.20 work, plan in [wdsp220-plan.md](wdsp220-plan.md)):
 | LC-085 | Fix | Diversity menu: the Mode rows mapped to the modes by name, while upstream's rows and numbers were out of step (`770d2824`) | `c1c86ef9` (old devtest) | **Dropped 2026-12-29**: upstream `1cd218bd`'s rows match its numbers. `tools/props_div_mode_renumber.py` is kept for props saved before `770d2824` | `test_props` pins 0 to 6 |
 | LC-086 | Fix | Diversity menu: **WDSP is a mode**, the row after Best (`DIV_WDSP` = 6; until 2026-12-29 upstream's then empty `DIV_WDSP_FLOOR` slot). Its controls are a panel of the Diversity menu; there is no separate window or on/off. WDSP Null runs exactly in mode WDSP with diversity on (`wdsp_null_follow_mode()`), beside upstream's own Floor and NNR rows. Our engine applies only in Sum, Null and Best: since `770d2824`, run in Manual for Balance ATT or a capture, it overwrote the manual weight | `0c836035`; the no-apply guard in `697aed9f` | Row and panel: **`devtest/everything` only**. The guard is also on `feature/diversity-binaural`; `TEST` and `feature/rade-native` never run the engine outside Sum, Null and Best | `test_wdsp_null`, `test_modes_live`, `test_modal` 7, `test_split_path`. Not run on the radio |
 
-The next change takes **LC-096**, the next tooling entry **LT-051** (numbering is shared with the experimental branches, see above).
+The next change takes **LC-096**, the next tooling entry **LT-052** (numbering is shared with the experimental branches, see above).
 
 ### Pending: on `feature/rade-native`, for `TEST` as a patch
 
