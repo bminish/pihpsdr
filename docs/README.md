@@ -15,6 +15,7 @@
 - [branches.md](branches.md) - what each branch is for, and where old work goes.
 - [changes.md](changes.md) - the master register of local changes (LC), with [open items](changes/open-items.md), [settled decisions](changes/settled-decisions.md), [tooling](changes/tooling.md) and [history](changes/history.md).
 - [test-findings.md](test-findings.md) - what each capture taken on the radio showed.
+- `archive-recordings/` in the tree root (symlink, not in git) - the recordings from before 2026-12-30 and the RADE captures up to 2027-01-02, shared with `~/sdr/bm-pihpsdr`: see its `README.md` and `CATALOGUE.csv`.
 - [menu-notes-dl1ycf.md](menu-notes-dl1ycf.md) - what is still to discuss with dl1ycf.
 
 **Reference**

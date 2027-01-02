@@ -98,6 +98,8 @@ Consequences for cwlat before 2026-11-09:
 dit, dah, straight, short, hang and blip alternate on and off and were not affected (the status byte of a note-on and of a note-off differ).
 `midi_send()` and `midisend` now send a Program Change in front of every note, which changes the status, so every note carries its own status byte (checked on a spare virtual port: `C0 00 90 18 64 C0 00 90 17 64 C0 00 80 17 00 ...`); piHPSDR ignores Program Change. Squeeze and PTT mode were re-run on 2026-11-09 and are valid; results made before that date are not.
 
+The result groups of November 2026 are in `archive-recordings/cwlat-results/` (`bin/` from this tree, `bm/` from `~/sdr/bm-pihpsdr`); give that path in place of `results/`.
+
 ## Analysis of the KiwiSDR captures
     python3 -I analysis/cwlat_analyze.py run results/<group>/captures/<name> --plot     # one capture
     python3 -I analysis/cwlat_analyze.py all results/iambicB-subset results/ptt-and-straight --out results/analysis

@@ -40,6 +40,8 @@ timing working as they do for any mode, and avoids a sound-card hop that costs d
 | `tools/rade-logview/` | viewer for the parameter logs; `tidy_logs.py` finishes (compresses, removes) runs left unfinished | extra |
 | `test/rade_native/`, `test/rade_reporter/`, `test/rade_logview/` | offline tests, over-the-air test runner, analysis | extra |
 
+RADE captures up to 2027-01-02 14:16 are in `archive-recordings/rade-captures/` (symlink in the tree root; `README.md` and `CATALOGUE.csv` there); those from before 2026-12-30 without their `_speech.wav` decodes and `_tx.wav` transmit I/Q. A `rade-captures/<file>` named in these documents is there. `rade-calls.csv` stays in `rade-captures/`. For tools that read `rade-captures/`, link the files in, or set `RADE_CAPTURES=archive-recordings/rade-captures` for `trim_capture.py`. Parameter logs from before 2026-12-30 were deleted.
+
 (`src/rade_correlator.c` is the diversity work's V1 pilot correlator, not part of this; see `docs/archive/diversity/`.)
 
 ## What it touches in upstream files
