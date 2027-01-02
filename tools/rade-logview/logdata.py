@@ -57,6 +57,20 @@ def _columns(rows, t0):
     return cols
 
 
+def _numbers(raw):
+    """Lines of comma separated numbers, a blank for none, as an array. numpy's fast reader wants something in every field."""
+    text = raw.replace(b"\r", b"")
+    for _ in range(2):                                       # twice: in ",,," the matches share a comma
+        text = text.replace(b",,", b",nan,")
+    text = text.replace(b",\n", b",nan\n").replace(b"\n,", b"\nnan,")
+    if text.startswith(b","):
+        text = b"nan" + text
+    try:
+        return np.loadtxt(io.StringIO(text.decode()), delimiter=",", ndmin=2, comments=None)
+    except ValueError:                                       # something else in it
+        return np.genfromtxt(io.StringIO(raw.decode()), delimiter=",", ndmin=2)
+
+
 def load_rxfull(path, t0, prev=None):
     """rx_full.csv as arrays. With prev (the same run, loaded before) only the lines written since are read: at V2's 50 rows a second the
     whole file is too much to parse again at every update. Returns (columns, bytes taken)."""
@@ -79,8 +93,7 @@ def load_rxfull(path, t0, prev=None):
     if end == 0 or not head:
         return cols, off
     names = head.split(",")
-    new = np.genfromtxt(io.StringIO(raw[:end].decode()), delimiter=",", ndmin=2)
-    new = new.reshape(-1, len(names))
+    new = _numbers(raw[:end]).reshape(-1, len(names))
     out = {}
     for i, n in enumerate(names):
         col = new[:, i] + (t0 if n == "t" else 0.0)

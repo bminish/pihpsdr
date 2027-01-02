@@ -56,6 +56,7 @@ RADE V2 as a second RADE reference, side by side with V1 (decided 2026-10-22). B
 | [LC-090](changes/lc-rade.md#lc-090) | Fix | The V2 weight's phase no longer turns with the station's frequency offset (about 6 degrees per Hz): one cross term had the offset doubled, not removed. **Goes with LC-072 wherever that goes**: `TEST`, `devel/wdsp220` and dl1ycf | rade_v2_correlator.c | LC-072 | Local (branch). Not run on the radio |
 | [LC-091](changes/lc-rade.md#lc-091) | Fix | The RADE window on the panadapter (and LSB/USB in the menu) follows RX1's passband when our engine is not running: in WDSP's Floor and NNR it stayed on the USB side of an inverted RADE passband. Display only | diversity_auto.c, diversity_auto.h | none | Local (branch). Not run on the radio |
 | [LC-093](changes/lc-rade.md#lc-093) | Fix | RADE Reporter: each station listed once, the message is what is in the box, blue for receive-only stations and ourselves, the window can be raised | tools/rade-reporter |
+| [LC-094](changes/lc-rade.md#lc-094) | Improvement | RADE log viewer: one window, faster, short names above the graphs | tools/rade-logview |
 
 **Numbering (2026-11-11).** LC-064 to LC-066 are the CW series (the synthesised side tone and the two keyer fixes, from `feature/cw-synth-sidetone`; they went upstream under those numbers). The RADE V2 series was LC-064 to LC-068 until now and is renumbered LC-071 to LC-075 (064 to 071, 065 to 072, 066 to 073, 067 to 074, 068 to 075); old commit messages and the archive keep the old numbers.
 
