@@ -107,7 +107,7 @@ Updated with every commit that moves the work. Newest entry first.
   mic whose loudest syllables stay under -35 LUFS before the gain is not levelled at all, by design.
 
 - 2026-10-16 (Reporter V1/V2/All, toolbar, drive, leveller, log): (1) Reporter:
-  V2's host is `reporter-radev2.k6aq.net:443` TLS (from `../rade3_reporting.md`,
+  V2's host is `reporter-radev2.k6aq.net:443` TLS (from `rade3_reporting.md`,
   freedv-gui's hard-coded value; a view-only connection returned a station
   list); the "v3" placeholder is gone. **Show** V1 / V2 / All chooses the
   list; one connection per reporter; reports go only to the reporter of the
