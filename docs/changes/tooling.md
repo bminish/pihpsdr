@@ -9,6 +9,9 @@ covers this branch. The findings the tools produced so far are in
 recorded on the feature branches.
 Findings from captures taken on `TEST` itself are in
 `docs/test-findings.md`, numbered T-001 onwards.
+Captures from before 2026-12-30 are in `archive-recordings/` (a symlink to
+`/sata/brendan/pihpsdr-archive-recordings`, shared by both working trees;
+its `README.md` and `CATALOGUE.csv` say what is there).
 
 | ID | Summary | Where |
 |---|---|---|
