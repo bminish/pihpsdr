@@ -64,4 +64,4 @@ So 0.98 costs at most two frames in 2950 there; 0.95 begins to add a few changes
 
 ## Meanwhile
 
-piHPSDR opens librade afresh when it changes the input itself ([LC-092](../changes/lc-rade.md#lc-092)). Losses it does not know about still have the fault.
+piHPSDR opens librade afresh when it changes the input itself ([LC-095](../changes/lc-rade.md#lc-095)). Losses it does not know about still have the fault.

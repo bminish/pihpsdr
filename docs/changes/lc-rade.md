@@ -487,9 +487,11 @@ RX filter.
 **Where it has to go.** V1's overlay is older than this branch, so `TEST`, `devel/wdsp220` and dl1ycf have it for V1 in Floor
 and NNR. `devtest/everything` and `devtest/Joker` get it by merging this branch.
 
-<a id="lc-092"></a>
+<a id="lc-095"></a>
 
-## LC-092 — RADE V2: garbage speech for seconds after the ear split went up or down
+## LC-095 — RADE V2: garbage speech for seconds after the ear split went up or down
+
+Its commit, `b2d5d769`, calls it LC-092 and its test LT-047. Those numbers went to `devel/wdsp220`'s ANF/ANR fix the same day, so this one was renumbered 2027-01-02.
 
 **Problem.** Seen on 40 m, 2027-01-01 17:40:55: after changing from Dual to Single, Single stayed in lock at about 10 dB and gave garbage for
 10 s, on a signal a fresh decoder read perfectly. A V2 frame is a pair of OFDM symbols. Changing between the WDSP receiver's
@@ -502,7 +504,7 @@ that place (`path_fresh()`) and finds its lock again. Both decoders; the vocoder
 nothing changes source, so nothing restarts. In the RADE window the SYNC line now begins with *Single* or *Dual*, the decoder its figures
 belong to (Dual in Both); only with the two-antenna librade and V2.
 
-**Checks.** `test_rx_engine --pair --single-at T --lose N` (LT-047) on `20270101-173327`, four places, seconds of bad symbols in the 23 s after the change:
+**Checks.** `test_rx_engine --pair --single-at T --lose N` (LT-050) on `20270101-173327`, four places, seconds of bad symbols in the 23 s after the change:
 
 | Lost (OFDM symbols) | Before | After |
 |---|---|---|
