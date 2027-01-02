@@ -430,3 +430,32 @@ switch the TX equaliser on. The CFC frequencies have the same gap in `profiles.c
 
 **Checked.** `test/wdsp` (LT-045): RX, TX, and TX with the Contest / DX values, each finite and at the level
 it has with the point at 1 Hz; all three fail on the unpatched library. Not run on the radio.
+
+<a id="lc-092"></a>
+
+## LC-092 — WDSP: ANF and ANR diverge when already on at a channel start
+
+**Kind:** Fix. **Files:** `wdsp/anf.c`, `wdsp/anr.c` (one expression and a comment in each).
+**Depends on:** nothing. Suggested in TAPR/OpenHPSDR-wdsp issue 12, open on 2027-01-01: drop this
+when a WDSP release has a fix.
+
+**When.** In piHPSDR, a start with ANF or ANR saved on and Low Latency (minimum phase) chosen. Not with Linear
+Phase, and not when ANF or ANR is switched on while receiving.
+
+**Cause, as the report reads it** (inferred there, not traced). The LMS step is divided by the energy of the delayed
+window. A minimum-phase filter's output starts abruptly, so for the first samples that window is at rounding level while the
+current sample is at full scale. WDSP 2.2.0's floor of 1e-30 does not bound the step, and one update throws the weights far out.
+
+**Change.** The current sample's energy is added to the normalisation. That bounds the first steps at any signal level, so the
+weak-signal behaviour 2.2.0 lowered the floor for stays.
+
+**Checked.** `test/wdsp/test_lms_start` (LT-047): a 1 kHz tone in noise, 2048 taps, 8 s, AGC off. Output over input (3.51 with the filter off):
+
+| Tone | Filter | Low Latency before: loudest block / last second | After | Linear Phase, last second, before / after |
+|---|---|---|---|---|
+| 0.05 | ANR | 34.3 / 3.81 | 3.54 / 3.39 | 3.39 / 3.39 |
+| 0.05 | ANF | 33.1 / 3.26 | 3.11 / 0.51 | 0.50 / 0.51 |
+| 1e-6 | ANR | 3.54 / 3.39 | 3.54 / 3.39 | 3.39 / 3.39 |
+| 1e-6 | ANF | 2.72 / 0.51 | 3.11 / 0.51 | 0.51 / 0.51 |
+
+Not run on the radio.
