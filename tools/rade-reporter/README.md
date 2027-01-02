@@ -29,7 +29,7 @@ window; it is a separate program and keeps running when piHPSDR is closed.
   are in `~/.config/pihpsdr-rade/reporter.json`.
 - Needs a callsign and a Maidenhead grid square (4, 6 or 8 characters). Changes to
   either are announced only after 1.5 s without typing.
-- Kept between runs: the message (sent on every connection until Clear), Track, band and idle
+- Kept between runs: the message (what is in the box when Reporting is ticked, nothing if it is empty; sent again after a reconnect), Track, band and idle
   filters, grid, server. Not kept: reporting itself, or the sort: every launch starts with the nearest
   station first (stations with no locator last), and a click on a heading changes it for that run.
 - The Msg column starts 32 characters wide, longer text cut with an ellipsis (the
@@ -60,7 +60,8 @@ not reported. The RADE window and the received-calls log show "-" rather than 0 
 - **Callsign**: not entered here; it is always the one set in piHPSDR's RADE window (shown as "Call ..."). **Reporting** is the former "Report my presence".
 - **RX only** (next to Reporting): reports you as Receive Only, as freedv-gui's "Force RX Only reporting": `rx_only` is sent at connect (so changing it while reporting reconnects) and you are never listed as transmitting. Remembered.
 - **Report inverted** (next to RX only): while piHPSDR's Invert is on (state.json `invert`; RADE V1 or V2 on the other sideband from usual) nothing is reported, and the line under the list says why; tick this to report anyway. Never remembered: off every time the Reporter starts. A piHPSDR that does not send `invert` is taken as not inverted.
-- **Colours**, as freedv-gui: orange while a station transmits; blue only while its status is Receiving and an rx_report with an SNR arrived in the last 20 s (5 s if the report had no call). Your own row is no longer marked.
+- **Each connection once**: the list is emptied when the link is lost, and what an old link still says is ignored. An entry is hidden while the same call and program has connected again since it was last heard from (`core.superseded`); the status line counts these.
+- **Colours**, as freedv-gui: orange while a station transmits; blue while it is not transmitting and an rx_report with an SNR arrived in the last 20 s (5 s if the report had no call), receive-only stations too (freedv-gui leaves those out), and our own row when we send one. Your own row is no longer marked.
 - **Traffic to the server is kept to what is new** (`Link._push`): while the dial is being tuned nothing is sent at all (no frequency, transmit state, message or reception report); the frequency (our dial to the nearest 100 Hz, never to the Hz: `report_hz`) goes out once the dial has stood still for 5 s, or at once when a signal is in sync with an SNR. After that, at most one event of each kind (frequency, transmit, message) per 5 s; reception reports are limited by their own rule: a changed SNR up to once a second, an unchanged one repeated every 20 s only while genuinely in sync with an SNR (a keep-alive, so the station stays shown as receiving), otherwise not at all; what is waiting is merged so the newest goes out when its turn comes (a decoded call goes before a live SNR), and anything identical to what the server already has is not sent.  A transmit on/off still goes out, delayed to the next 5 s slot if it follows another within 5 s. Tests: `pacing()` in `test/rade_reporter/test_reporter.py`.
 
 ## Tuning piHPSDR from the Reporter

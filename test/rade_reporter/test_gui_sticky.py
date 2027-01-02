@@ -49,7 +49,7 @@ check(app.band.get_active_text() == "40 m", "band filter is back")
 check(app.track.get_active() and app.t_freq.get_active() and not app.t_band.get_active(), "Track on, by frequency")
 check(app.idle.get_active_text() == "15 min", "idle filter is back")
 col, order = app.sort.get_sort_column_id()
-check(col == 11 and order == Gtk.SortType.DESCENDING, "sort column and direction are back")
+check(col == rr.C_KMV and order == Gtk.SortType.ASCENDING, "the sort is not kept: nearest first at every start")
 check(not hasattr(app, "snr_chk") and not hasattr(app, "call_e"), "no SNR tick and no callsign box")
 GLib.timeout_add(1000, lambda: (put(), True)[1])
 rx = lambda: [e for c in mock.clients for e in c["events"] if e[0] == "rx_report"]
@@ -114,7 +114,7 @@ app.link.close()
 print("a new start")
 app2 = rr.App(show=False)
 check(app2.msg_e.get_text() == "QSY 40.5" and app2.band.get_active_text() == "All" and not app2.track.get_active()
-      and app2.sort.get_sort_column_id()[0] == 5 and app2.reporting is False and not app2.rep_chk.get_active(),
+      and app2.sort.get_sort_column_id()[0] == rr.C_KMV and app2.reporting is False and not app2.rep_chk.get_active(),
       "the changes are there next time, and reporting starts off")
 app2.link.close(); mock.stop()
 print("FAILED %d" % fails if fails else "all passed")
