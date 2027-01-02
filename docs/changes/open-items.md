@@ -24,6 +24,7 @@ Outstanding work comes first (as of 2026-12-29), then what is closed. Nothing he
 - [ ] CW, on marginal captures: whether the LC-012 floor binds (it does on strong ones, by 0.07 dB); re-sweep LC-019's 0.2 s.
 - [ ] LC-013 (notches): a capture with a steady interferer inside a weaker station's passband. None so far; the mechanism is confirmed on air only.
 - [ ] LC-090 (V2 weight phase, one sign) goes with the RADE V2 series: to `TEST` and dl1ycf folded into LC-072, to `devel/wdsp220` if V2 goes there, to `devtest/everything` and `devtest/Joker` by merge. None of `TEST`, `devel/wdsp220` or upstream has the file today, so there is nothing to send dl1ycf yet.
+- [ ] rade_c's long-echo sync fix (LT-049) is built in from a patch of ours and has not been on air from this branch. Drop `tools/rade/patches/` and its lines in `build_rade.sh` when upstream rade_c has it.
 - [ ] LC-091 (the RADE window's side with our engine off) still has to go to `TEST`, `devel/wdsp220` and dl1ycf: V1 in Floor and NNR has the fault there.
 - [ ] RADE V2 (LC-071 to LC-074, on `feature/rade-native`, not `TEST`): built; **the operator's on-air evaluation is the next step**, then cutting the series for `TEST`. What it needs and what is open:
   - A/B on one station and band, V2 reference against Window and FSK/Digital, with a capture (`make DIVCAP=1`) of each run and the RADE engine's log from the same time; what to watch is in [diversity-radeV2-cp.md](../diversity-radeV2-cp.md#9-logging-and-on-air-evaluation). Decode scoring is deferred on purpose.

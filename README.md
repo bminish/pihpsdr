@@ -33,6 +33,13 @@ make
 
 The script follows rade_c's latest commit and prints the one it built (also in `third_party/rade_c-build/librade.rev`).
 `RADE_REV=<commit|tag|branch> tools/rade/build_rade.sh` builds a particular revision instead.
+
+It puts one fix of ours on top that rade_c does not have yet (2027-01-02): RADE V2 no longer loses lock on echoes of more than 4 ms
+(`tools/rade/patches/rade_c-long-echo-sync.patch`). The revision then reads, for example, `9728c28+long-echo`. Once rade_c has the fix the
+script leaves the patch out. The price: another station that starts on the same frequency at once, without an end-of-over frame from the
+first, is picked up after about 1.8 s in place of 0.5 s. `RADE_PATCHES=0` builds rade_c as it is, and is needed for
+revisions too old for the patch (`28d4483` and later take it).
+
 This branch is built and tested against rade_c **`28d4483`** (2026-12-14; librade API 2.5, Opus 1.6.1; V1 and V2 checked on air
 2026-12-15), so `RADE_REV=28d4483` gives the same build. rade_c from that revision on needs `72874135` (Opus's own `kiss_fft.h` in
 `src/rade_native.c`); with it the previous pin `23c3746` (2026-11-21, the oldest with `rade_mistune()` for the V2 tuning indicator) still builds.
